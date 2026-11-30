@@ -16,6 +16,19 @@ If you discover a security vulnerability, please report it to us using the priva
 
 Please do not open a public issue or pull request for a vulnerability.
 
+## Support
+
+SitRep is maintained by volunteers, and we give no service level guarantee.
+
+- **Scope:** only the latest minor release of the application and the latest Helm chart receive
+  bug fixes and security updates. We do not backport fixes to older releases.
+- **Duration:** a release is supported until the next minor release is published. From then on it
+  receives no further bug fixes and no security updates. Upgrade to the latest release to get fixes.
+- **Questions and help:** ask in the
+  [discussions](https://github.com/f-eld-ch/sitrep/discussions), and report bugs as
+  [issues](https://github.com/f-eld-ch/sitrep/issues). Report vulnerabilities as described above,
+  never in a public issue.
+
 ## Our Response Process
 
 We follow a coordinated vulnerability disclosure process:
