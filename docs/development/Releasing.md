@@ -4,7 +4,8 @@ SitRep uses **CalVer**: `YY.M.PATCH` — two-digit year, unpadded month, patch c
 releases within that month. `v26.9.2` is the third release of September 2026. The patch
 resets to `0` whenever the year or month rolls over.
 
-Releases are cut from `develop`. The `main` branch is not part of the release flow.
+Releases are cut from `develop`. There is no separate release branch: a release is a signed tag on
+a `develop` commit.
 
 ---
 

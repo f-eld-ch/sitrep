@@ -130,7 +130,7 @@ Reference the issue the change belongs to in the description (for example `Close
 
 ## Submitting a pull request
 
-1. Fork the repository and create a branch from **`develop`** (not `main`), for example
+1. Fork the repository and create a branch from **`develop`**, for example
    `fix/triage-division-translation`.
 2. Make your change and run the checks above.
 3. Open a pull request against `develop`. Describe what changed and why, how you tested it, and what
