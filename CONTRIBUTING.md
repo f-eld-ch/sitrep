@@ -151,6 +151,19 @@ checks, and make sure you understand the change and are allowed to contribute it
 SitRep is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). By
 submitting a contribution you agree that it is licensed under the same terms.
 
+### Developer Certificate of Origin (DCO)
+
+Every contributor has to certify that they have the right to submit their contribution under this
+licence. SitRep uses the [Developer Certificate of Origin](https://developercertificate.org/) (DCO)
+for this, and enforces it with [CLA Assistant](https://cla-assistant.io/f-eld-ch/sitrep):
+
+- When you open your first pull request, CLA Assistant comments on it with a link. Follow the link
+  and accept the agreement with your GitHub account. This is needed only once.
+- The status check `license/cla` runs on every pull request and passes once every commit author in
+  it has accepted. The check is required, so a pull request cannot be merged before it passes.
+- If you contribute on behalf of an employer or another party, make sure you are allowed to
+  contribute the code under the licence above.
+
 ## Questions
 
 If something here is unclear, open an issue or start a discussion in the pull request. We are happy
