@@ -14,6 +14,7 @@ import { isUndefined, omitBy } from "lodash";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FeatureForm, type FeatureFormProps } from "./FeatureForm";
+import { FreeColorControls } from "./FreeColorControls";
 import { PanelShell } from "./PanelShell";
 import { SymbolPanel } from "./SymbolPanel";
 import { useKeepFeatureVisible } from "./useKeepFeatureVisible";
@@ -114,20 +115,43 @@ function TypePanel({
   const current = feature.properties?.[field] as string | undefined;
   // A type this version does not list (an older one, say) is still a type: the form stays
   // reachable, and the list is behind "Ändern".
-  const hasType = Boolean(current);
+  // A line or an area can also have no type but a colour of its own: that is told what it is, too.
+  const ownColor = current ? undefined : (feature.properties?.color as string | undefined);
+  const hasType = Boolean(current) || Boolean(ownColor);
   const known = current ? types[current] : undefined;
+  const area = field === "zoneType";
+  const noFill = feature.properties?.noFill === true;
   const [changing, setChanging] = useState(!hasType);
 
   if (!catalogueReady) return null;
 
   const choose = (type: SelectableType) => {
     const properties: GeoJsonProperties = omitBy(
-      { ...feature.properties, [field]: type.name, color: type.color },
+      { ...feature.properties, [field]: type.name, color: type.color, noFill: undefined },
       isEmptyValue,
     );
     onUpdate({ features: [{ ...feature, properties }], action: "featureDetail" });
     setChanging(false);
   };
+
+  /** A colour of its own instead of a type: the type goes, the colour (and the fill) stay. */
+  const chooseColor = (color: string, outlineOnly: boolean) => {
+    const properties: GeoJsonProperties = omitBy(
+      {
+        ...feature.properties,
+        [field]: undefined,
+        color,
+        noFill: area && outlineOnly ? true : undefined,
+      },
+      isEmptyValue,
+    );
+    onUpdate({ features: [{ ...feature, properties }], action: "featureDetail" });
+    setChanging(false);
+  };
+
+  const freeColors = (
+    <FreeColorControls area={area} color={ownColor} noFill={noFill} onChoose={chooseColor} />
+  );
 
   if (hasType && !changing) {
     return (
@@ -135,6 +159,13 @@ function TypePanel({
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-3">
+              {ownColor && (
+                <span
+                  aria-hidden
+                  className="block h-6 w-6 shrink-0 rounded-full border-2"
+                  style={{ borderColor: ownColor, backgroundColor: ownColor }}
+                />
+              )}
               {known && (
                 <BabsIcon
                   icon={known.thumbnail}
@@ -145,13 +176,26 @@ function TypePanel({
                 />
               )}
               <span className="min-w-0 flex-1 text-sm font-semibold wrap-break-word">
-                {known ? iconLabel(known.thumbnail) : current}
+                {ownColor
+                  ? t("mapview.freeColor.title")
+                  : known
+                    ? iconLabel(known.thumbnail)
+                    : current}
               </span>
               <Button variant="light" size="sm" onClick={() => setChanging(true)}>
                 {t("mapview.iconPicker.change")}
               </Button>
             </div>
           </div>
+          {ownColor && (
+            <FreeColorControls
+              withoutTitle
+              area={area}
+              color={ownColor}
+              noFill={noFill}
+              onChoose={chooseColor}
+            />
+          )}
           <div>{form}</div>
         </div>
       </PanelShell>
@@ -188,6 +232,7 @@ function TypePanel({
               </li>
             ))}
           </ul>
+          {freeColors}
           {hasType && (
             <Button variant="light" size="sm" onClick={() => setChanging(false)}>
               {t("cancel")}

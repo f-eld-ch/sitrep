@@ -16,9 +16,17 @@ export const Colors = {
   Blue: "#0000ff",
   Black: "#000000",
   Orange: "#F38D11",
+  Yellow: "#ffd600",
+  Green: "#00a000",
   /** Fill wash for contaminated-area zones, which are outlined in black. */
   LightGray: "#535353aa",
 } as const;
+
+/**
+ * How opaque the wash of an area without a type of its own is: as light as the wash of the
+ * contaminated-area zones (`LightGray`, #535353aa, drawn at half opacity: about a third).
+ */
+export const AREA_FILL_OPACITY = 0.33;
 
 export interface SelectableType {
   /** Persisted verbatim as `properties.lineType` / `properties.zoneType`. */
@@ -235,7 +243,14 @@ export const LineTypes: SelectableTypes = {
  * that is not listed sorts last rather than first, so adding one cannot silently jump the
  * queue.
  */
-const COLOR_ORDER: readonly string[] = [Colors.Red, Colors.Blue, Colors.Orange, Colors.Black];
+const COLOR_ORDER: readonly string[] = [
+  Colors.Red,
+  Colors.Blue,
+  Colors.Orange,
+  Colors.Black,
+  Colors.Yellow,
+  Colors.Green,
+];
 
 const colorRank = (color: string): number => {
   const index = COLOR_ORDER.indexOf(color);
@@ -276,3 +291,19 @@ export const ColorForCategory: Record<BabsCategoryNumber, string> = {
   "8": Colors.Red, // Bildhafte Signaturen
   "9": Colors.Black, // Spezial
 };
+
+/**
+ * The colours a line or an area can be given freely, besides the types above: a short, quiet
+ * choice, not the whole palette. Blue, red and orange are the colours the types already use.
+ * The key names the colour in the translations (`mapview.freeColor.colors.<key>`).
+ */
+export const FREE_COLORS = [
+  { key: "blue", color: Colors.Blue },
+  { key: "red", color: Colors.Red },
+  { key: "orange", color: Colors.Orange },
+  { key: "black", color: Colors.Black },
+  { key: "yellow", color: Colors.Yellow },
+  { key: "green", color: Colors.Green },
+] as const;
+
+export type FreeColorKey = (typeof FREE_COLORS)[number]["key"];

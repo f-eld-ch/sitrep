@@ -190,6 +190,19 @@
       "stoffnummerPlaceholder": "Numéro ONU à 4 chiffres",
       "stoffbezeichnung": "Désignation de la substance"
     },
+    "freeColor": {
+      "title": "Couleur libre",
+      "filled": "Avec remplissage",
+      "outline": "Contour seul",
+      "colors": {
+        "blue": "Bleu",
+        "red": "Rouge",
+        "orange": "Orange",
+        "black": "Noir",
+        "yellow": "Jaune",
+        "green": "Vert"
+      }
+    },
     "changeTime": {
       "label": "Valable dès",
       "hint": "L'objet est placé à ce moment sur la ligne du temps, plus tôt ou plus tard, mais pas dans le futur."
