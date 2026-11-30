@@ -4,7 +4,7 @@
 [![License: AGPL v3](https://img.shields.io/github/license/f-eld-ch/sitrep)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/f-eld-ch/sitrep)](go.mod)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/10863/badge)](https://www.bestpractices.dev/projects/10863)
-[![OpenSSF Baseline](https://www.bestpractices.dev/projects/10863/baseline)](https://www.bestpractices.dev/projects/10863/baseline-1)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/10863/baseline)](https://www.bestpractices.dev/projects/10863)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/f-eld-ch/sitrep/badge)](https://scorecard.dev/viewer/?uri=github.com/f-eld-ch/sitrep)
 
 ## Turn Crisis Into Clarity
