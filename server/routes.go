@@ -38,6 +38,19 @@ func (s *Server) RegisterRoutes() {
 	oidc.GET("/userinfo", s.UserInfoHandler)
 }
 
+// skipTracing reports whether a request produces no trace (and no HTTP metrics): the health,
+// liveness and readiness probes, which Kubernetes calls every few seconds and which would drown
+// out the real traffic, and static assets and map tiles. route is the matched route pattern,
+// urlPath the requested path.
+func skipTracing(route, urlPath string) bool {
+	switch route {
+	case "/health", "/ping", "/ready", "/api/v2/health":
+		return true
+	}
+
+	return strings.HasPrefix(route, "/assets") || strings.HasPrefix(route, "/map") || isTileDataPath(urlPath)
+}
+
 func (s *Server) RegisterMiddlewares() {
 	s.router.Use(middleware.Recover())
 	s.router.Use(middleware.Secure())
@@ -61,10 +74,7 @@ func (s *Server) RegisterMiddlewares() {
 	s.router.Use(echootel.NewMiddlewareWithConfig(echootel.Config{
 		ServerName: "server",
 		Skipper: func(c *echo.Context) bool {
-			// Skip tracing for health check endpoints
-			return c.Path() == "/health" || strings.HasPrefix(c.Path(), "/assets") ||
-				strings.HasPrefix(c.Path(), "/map") ||
-				isTileDataPath(c.Request().URL.Path)
+			return skipTracing(c.Path(), c.Request().URL.Path)
 		},
 	}))
 
