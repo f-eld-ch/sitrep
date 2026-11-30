@@ -1,3 +1,16 @@
+## [26.11.9](https://github.com/f-eld-ch/sitrep/compare/v26.11.8..v26.11.9) - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- *(server)* Do not trace the liveness, readiness and health probes ([#2197](https://github.com/f-eld-ch/sitrep/issues/2197)) - ([d528fcc](https://github.com/f-eld-ch/sitrep/commit/d528fccbca88c28762c6eb11b5b9cef06c4f24be))
+
+### ⚙️  Other
+
+- *(deps)* Bump @uiw/react-md-editor from 4.2.4 to 4.2.5 in /ui ([#2195](https://github.com/f-eld-ch/sitrep/issues/2195)) - ([454ba23](https://github.com/f-eld-ch/sitrep/commit/454ba2345770440e6631f48cbac4ca30074798bd))
+- *(deps)* Bump i18next from 27.2.9 to 27.2.10 in /ui ([#2193](https://github.com/f-eld-ch/sitrep/issues/2193)) - ([24da4ee](https://github.com/f-eld-ch/sitrep/commit/24da4ee08770cd917f911684e7b58c0b22f96f01))
+- *(deps)* Bump maplibre-gl from 6.19.0 to 6.20.0 in /ui ([#2194](https://github.com/f-eld-ch/sitrep/issues/2194)) - ([53e246c](https://github.com/f-eld-ch/sitrep/commit/53e246ca609a1968e59d4ac40122db15efad125e))
+
+
 ## [26.11.8](https://github.com/f-eld-ch/sitrep/compare/v26.11.7..v26.11.8) - 2026-11-27
 
 ### 🐛 Bug Fixes
