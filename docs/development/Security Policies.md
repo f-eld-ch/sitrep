@@ -69,9 +69,13 @@ reason in the dismissal comment, so the decision can be checked.
 
 ### Before a release
 
-A maintainer checks the open Dependabot alerts before cutting a release (see
-[Releasing](Releasing.md)). A release is not cut while a critical or high alert that affects SitRep
-is open and neither fixed nor dismissed with a reason.
+A release is not cut while a critical or high Dependabot or code scanning alert is open. An alert
+that is fixed, or dismissed with a reason because it does not affect SitRep, is not open.
+`scripts/release.sh` enforces this for stable releases: it reads the open alerts with the `gh` CLI
+and stops if there is one. It also stops if it cannot read the alerts, for example because `gh` is
+not logged in. Use `--skip-security-check` only after you have checked the alerts by hand and have a
+reason to release anyway. Release candidates and Helm chart releases are not checked. See
+[Releasing](Releasing.md).
 
 ## 3. Static analysis (SAST)
 

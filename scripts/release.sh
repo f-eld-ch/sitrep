@@ -10,6 +10,13 @@
 #   ./scripts/release.sh --version 26.10.0
 #   ./scripts/release.sh --dry-run
 #
+# A stable release refuses to run while a critical or high Dependabot or code scanning alert is
+# open (docs/development/Security Policies.md). This needs the gh CLI, logged in with access to the
+# alerts. Release candidates and chart releases are not checked. If you have checked the alerts by
+# hand and have a reason to release anyway:
+#
+#   ./scripts/release.sh --skip-security-check
+#
 # Tags are signed (git tag -s), so a signing key must be configured and registered on GitHub;
 # see docs/development/Releasing.md. The release workflow rejects an unsigned tag.
 #
@@ -24,6 +31,7 @@ set -euo pipefail
 
 RELEASE_BRANCH="develop"
 REMOTE="origin"
+REPO="f-eld-ch/sitrep"
 
 rc=false
 chart=false
@@ -31,6 +39,7 @@ bump=""
 app_version=""
 dry_run=false
 assume_yes=false
+skip_security_check=false
 explicit_version=""
 
 die() {
@@ -59,6 +68,7 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--dry-run) dry_run=true ;;
 	--yes | -y) assume_yes=true ;;
+	--skip-security-check) skip_security_check=true ;;
 	--version)
 		explicit_version="${2:-}"
 		[[ -n $explicit_version ]] || die "--version needs an argument"
@@ -82,6 +92,49 @@ run() {
 		printf '  would run: %s\n' "$*"
 	else
 		"$@"
+	fi
+}
+
+# alerts_of KIND ENDPOINT JQ-FILTER — prints the alerts the filter selects, one per line. It stops
+# the script when the alerts cannot be read, so a missing login or permission never passes silently.
+alerts_of() {
+	local err out
+	err="$(mktemp)"
+	if ! out="$(gh api --paginate "$2" --jq "$3" 2>"$err")"; then
+		out="$(cat "$err")"
+		rm -f "$err"
+		die "could not read the $1 alerts: ${out:-unknown error}
+Check that you are logged in (gh auth status) and may read security alerts. If you have checked
+them by hand, run again with --skip-security-check."
+	fi
+	rm -f "$err"
+	printf '%s' "$out"
+}
+
+# check_security_alerts — the release rule of docs/development/Security Policies.md: no open critical
+# or high Dependabot or code scanning alert. A fixed alert, or one dismissed with a reason, is not
+# open, so a documented dismissal passes.
+check_security_alerts() {
+	if $skip_security_check; then
+		printf 'warning: skipping the security alert check (--skip-security-check)\n' >&2
+		return
+	fi
+	command -v gh >/dev/null ||
+		die "gh is not installed, so the security alerts cannot be checked (https://cli.github.com).
+If you have checked them by hand, run again with --skip-security-check."
+
+	printf 'Checking for open critical or high security alerts\n'
+	local dependabot code
+	dependabot="$(alerts_of Dependabot "repos/$REPO/dependabot/alerts?state=open&per_page=100" \
+		'.[] | select(.security_advisory.severity | IN("critical", "high")) | "  Dependabot [\(.security_advisory.severity)] \(.dependency.package.name): \(.html_url)"')"
+	code="$(alerts_of "code scanning" "repos/$REPO/code-scanning/alerts?state=open&per_page=100" \
+		'.[] | select((.rule.security_severity_level // "") | IN("critical", "high")) | "  Code scanning [\(.rule.security_severity_level)] \(.rule.id): \(.html_url)"')"
+
+	if [[ -n $dependabot || -n $code ]]; then
+		printf 'Open critical or high alerts:\n' >&2
+		printf '%s\n%s\n' "$dependabot" "$code" | sed '/^$/d' >&2
+		die "fix them, or dismiss them with a reason if they do not affect SitRep, then run again.
+Details: docs/development/Security Policies.md"
 	fi
 }
 
@@ -261,6 +314,12 @@ fi
 
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null && die "$tag already exists locally"
 [[ -z "$(git ls-remote --tags "$REMOTE" "refs/tags/$tag")" ]] || die "$tag already exists on $REMOTE"
+
+if $rc; then
+	printf 'Candidate release — not checking the security alerts.\n'
+else
+	check_security_alerts
+fi
 
 printf 'Releasing %s (previous stable: %s)\n' "$tag" "${latest_stable:-none}"
 $dry_run && printf '(dry run — nothing will be changed)\n'

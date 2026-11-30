@@ -33,9 +33,12 @@ first). GitHub shows a *Verified* badge on the tag and on the release.
 
 ## Cutting a release
 
-Before you cut a release, check the open Dependabot and code scanning alerts. A release is not cut
-while a critical or high alert that affects SitRep is open and neither fixed nor dismissed with a
-reason, see [Security policies](Security%20Policies.md).
+For a stable release the script first checks that no critical or high Dependabot or code scanning
+alert is open, and stops if there is one (see [Security policies](Security%20Policies.md)). It needs
+the `gh` CLI, logged in with access to the alerts. Fix the alert, or dismiss it with a reason if it
+does not affect SitRep, and run the script again. `--skip-security-check` skips the check; use it
+only after you have checked the alerts by hand and have a reason to release anyway. Release
+candidates and chart releases are not checked.
 
 ```bash
 ./scripts/release.sh              # next stable      → v26.9.2
