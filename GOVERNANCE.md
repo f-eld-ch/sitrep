@@ -29,6 +29,27 @@ request needs a review from it. Maintainers:
 - handle vulnerability reports (see the [Security Policy](.github/SECURITY.md));
 - act as the community leaders for the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+#### Current maintainers and access to sensitive resources
+
+Only the people in this table have write access to the repository. With that access they can
+approve and merge changes and manage issues and pull requests. The organisation owners can in
+addition manage the repository and organisation settings, cut releases (which includes the release
+signing workflow and the package registry) and read private vulnerability reports.
+
+| GitHub account                                      | Role in the project                          | Access on GitHub                  |
+| --------------------------------------------------- | -------------------------------------------- | --------------------------------- |
+| [@nimdanitro](https://github.com/nimdanitro)        | Maintainer                                   | Organisation owner, repository admin |
+| [@raphaelthomas](https://github.com/raphaelthomas)  | Maintainer                                   | Organisation owner, repository admin |
+| [@lukastresch](https://github.com/lukastresch)      | Maintainer                                   | Organisation owner, repository admin |
+| [@nicolawipfli](https://github.com/nicolawipfli)    | Contributor with extended repository access  | Repository role "Maintain"        |
+| [@damianarnold1993](https://github.com/damianarnold1993) | Contributor with extended repository access | Repository role "Maintain"    |
+| [@SimJau](https://github.com/SimJau)                | Contributor with extended repository access  | Repository role "Maintain"        |
+
+The maintainers are the members of the team
+[`@f-eld-ch/core-development`](https://github.com/orgs/f-eld-ch/teams/core-development). Every
+change to the team or to the repository access is accompanied by a pull request that updates this
+table.
+
 ### The board of directors of the Verein F-ELD
 
 The board of directors (*Vorstand*) of the Verein is accountable for the project as a whole.

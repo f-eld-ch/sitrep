@@ -13,3 +13,26 @@ We follow [calendar versioning](https://calver.org/) for our releases. Only the 
 
 If you discover a security vulnerability, please report it to us using the private security vulnerability reporting feature of GitHub. You can find this feature under the "Security" tab of this repository or under this URL:
 [https://github.com/f-eld-ch/sitrep/security](https://github.com/f-eld-ch/sitrep/security)
+
+Please do not open a public issue or pull request for a vulnerability.
+
+## Our Response Process
+
+We follow a coordinated vulnerability disclosure process:
+
+| Step                    | Target                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| Acknowledge the report  | Within 5 working days                                                           |
+| Initial assessment      | Within 14 days: we confirm whether we can reproduce the problem and its severity |
+| Fix                     | As soon as possible, in a new release of the latest version                      |
+| Public disclosure       | After the fix is released, coordinated with the reporter                         |
+
+These are targets, not guarantees. SitRep is maintained by volunteers, so a fix can take longer for
+a complex problem. We keep the reporter informed about the progress.
+
+## Publishing Vulnerability Information
+
+Once a fix is released, we publish a
+[GitHub security advisory](https://github.com/f-eld-ch/sitrep/security/advisories) that names the
+affected and the fixed versions and describes how to mitigate the problem. We request a CVE for
+vulnerabilities that warrant one, and we credit the reporter unless they prefer to stay anonymous.
