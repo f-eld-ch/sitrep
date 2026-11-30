@@ -13,6 +13,7 @@ before a commit and explains the database migrations. Contribution rules are in
 | [Feature Flags](FeatureFlag.md) | hide a UI feature behind a flag or remove a flag |
 | [Releasing](Releasing.md) | cut a release of the application or the Helm chart (maintainers) |
 | [Assurance](Assurance.md) | review the security assurance case: threat model, trust boundaries, known limitations |
+| [Security policies](Security%20Policies.md) | handle a secret, a vulnerable dependency or a static analysis finding |
 
 Related guides that live next to the code:
 

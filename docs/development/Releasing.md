@@ -33,6 +33,10 @@ first). GitHub shows a *Verified* badge on the tag and on the release.
 
 ## Cutting a release
 
+Before you cut a release, check the open Dependabot and code scanning alerts. A release is not cut
+while a critical or high alert that affects SitRep is open and neither fixed nor dismissed with a
+reason, see [Security policies](Security%20Policies.md).
+
 ```bash
 ./scripts/release.sh              # next stable      → v26.9.2
 ./scripts/release.sh --rc         # next candidate   → v26.9.2-rc.1
