@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -93,4 +94,21 @@ type UserRepository interface {
 type FirstUserRepository interface {
 	UserRepository
 	UpsertAndReportFirst(ctx context.Context, sub, email, name string) (bool, error)
+}
+
+// TourCompletion is the newest version of a tour of the UI that a user has completed.
+type TourCompletion struct {
+	TourID      string
+	Version     int
+	CompletedAt time.Time
+}
+
+// TourCompletionRepository persists which tours of the UI each user has completed.
+// Like users, completions are not event-sourced — the table is keyed on sub and tour.
+type TourCompletionRepository interface {
+	// ListTourCompletions returns the tours the user has completed, ordered by tour ID.
+	ListTourCompletions(ctx context.Context, sub string) ([]TourCompletion, error)
+	// SaveTourCompletion records that the user completed the given version of a tour at the given time.
+	// A tour keeps the newest version completed: completing an older version changes nothing.
+	SaveTourCompletion(ctx context.Context, sub, tourID string, version int, at time.Time) error
 }
