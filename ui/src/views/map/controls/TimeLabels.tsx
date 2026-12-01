@@ -1,11 +1,12 @@
 import type { Feature, FeatureCollection } from "geojson";
 import dayjs from "dayjs";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo } from "react";
 import { Layer, Source } from "react-map-gl/maplibre";
 import { LayerContext } from "../LayerContext";
 import { MapTimeContext } from "../MapTimeContext";
 import { createTimeLabelStyle } from "../styleGenerator";
 import { formatTimeLabel } from "../timeLabel";
+import { useToday } from "../useToday";
 
 const SOURCE_ID = "time-labels";
 const STYLE = createTimeLabelStyle();
@@ -18,11 +19,9 @@ const STYLE = createTimeLabelStyle();
 export function TimeLabels() {
   const { state } = useContext(LayerContext);
   const { asOf } = useContext(MapTimeContext);
-  const [mountedAt] = useState(() => new Date());
+  const today = useToday();
   // The labels only depend on the day of the reference, so only a change of day rebuilds them.
-  const referenceDay = dayjs(asOf ?? mountedAt)
-    .startOf("day")
-    .valueOf();
+  const referenceDay = asOf ? dayjs(asOf).startOf("day").valueOf() : today;
 
   const data = useMemo<FeatureCollection>(() => {
     const reference = new Date(referenceDay);
