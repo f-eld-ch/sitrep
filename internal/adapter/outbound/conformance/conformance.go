@@ -34,6 +34,8 @@ type Backend struct {
 	Lock outbound.ProjectorLock
 	// Users, when non-nil, runs the user repository sub-suite.
 	Users outbound.FirstUserRepository
+	// Tours, when non-nil, runs the tour completion repository sub-suite.
+	Tours outbound.TourCompletionRepository
 
 	// Project drains the event log into every read model synchronously.
 	// Called after each write in query/projection sub-suites.
@@ -104,5 +106,9 @@ func Run(t *testing.T, f Factory) {
 
 	t.Run("Users", func(t *testing.T) {
 		RunUsers(t, f)
+	})
+
+	t.Run("TourCompletions", func(t *testing.T) {
+		RunTourCompletions(t, f)
 	})
 }
