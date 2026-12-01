@@ -1314,6 +1314,8 @@ describe("createTimeLabelStyle", () => {
 
     expect(shape.layout?.["symbol-placement"]).toBe("line");
     expect(shape.layout?.["text-offset"]).toEqual([0, -1]);
+    // Sparse: the time repeats only every 600px along the outline.
+    expect(shape.layout?.["symbol-spacing"]).toBe(600);
   });
 
   it("keeps the time of a symbol above it on the screen when the map is rotated or tilted", () => {

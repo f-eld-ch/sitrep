@@ -1,6 +1,7 @@
 import type { Feature, FeatureCollection } from "geojson";
 import { useContext, useMemo } from "react";
 import { Layer, Source } from "react-map-gl/maplibre";
+import { smoothedOutlines } from "components/map/enrichment/enrichFeature";
 import { LayerContext } from "../LayerContext";
 import { MapTimeContext } from "../MapTimeContext";
 import { createTimeLabelStyle } from "../styleGenerator";
@@ -28,15 +29,27 @@ export function TimeLabels() {
       for (const f of layer.features) {
         if (!f?.placedAt) continue;
 
-        features.push({
+        const properties = {
+          color: f.properties?.color,
+          timeLabel: formatTimeLabel(f.placedAt, reference),
+        };
+
+        // A zone drawn as a curve is labelled along the curve, not along the polygon it is stored
+        // as: the straight edges are not on the map.
+        const outlines = smoothedOutlines({
           type: "Feature",
           id: f.id,
           geometry: f.geometry,
-          properties: {
-            color: f.properties?.color,
-            timeLabel: formatTimeLabel(f.placedAt, reference),
-          },
+          properties: f.properties,
         });
+        if (outlines.length > 0) {
+          for (const outline of outlines) {
+            features.push({ ...outline, properties });
+          }
+          continue;
+        }
+
+        features.push({ type: "Feature", id: f.id, geometry: f.geometry, properties });
       }
     }
 
