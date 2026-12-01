@@ -84,16 +84,14 @@ export function FeatureSelectionReporter({
   }, [listening, dispatch]);
 
   // The host cleared its filter: forget the selection too.
-  // The local selection is reset while rendering, the shared one from an effect.
-  const [seenToken, setSeenToken] = useState<typeof deselectToken>();
-  if (deselectToken !== seenToken) {
-    setSeenToken(deselectToken);
-    if (deselectToken !== undefined) setClicked(undefined);
-  }
-
   useEffect(() => {
     if (deselectToken === undefined) return;
 
+    // Both go in one batch. Clearing the click alone, earlier, lets the feature the layer state
+    // still has selected show through for a render, and report an unrelated feature to the host
+    // just after it cleared its filter.
+    // oxlint-disable-next-line react/set-state-in-effect -- Must be batched with the dispatch.
+    setClicked(undefined);
     dispatch({ type: "DESELECT_FEATURE", payload: null });
   }, [deselectToken, dispatch]);
 
