@@ -33,6 +33,36 @@ const capFeature = (
 };
 
 /**
+ * The outline of a zone drawn as a curve, one line per ring (holes included), or nothing for a
+ * zone type that is drawn with its straight edges. The style leaves the straight stroke of these
+ * zone types out, so these lines are the only outline there is. Anything that has to follow the
+ * outline on the map, such as the time label, must follow these and not the stored polygon.
+ */
+export const smoothedOutlines = (f: SyntheticFeature): SyntheticFeature[] => {
+  if (EnrichPolygonMap[f.properties?.zoneType]?.smooth !== true) {
+    return [];
+  }
+
+  const rings: Position[][] =
+    f.geometry.type === "Polygon"
+      ? f.geometry.coordinates
+      : f.geometry.type === "MultiPolygon"
+        ? f.geometry.coordinates.flat()
+        : [];
+
+  return rings.map((ring, index) => {
+    const open = ring.slice(0, ring.length > 1 ? -1 : undefined);
+
+    return {
+      type: "Feature",
+      id: `${f.id}:outline-${index}`,
+      geometry: { type: "LineString", coordinates: open.length < 3 ? ring : smoothRing(open) },
+      properties: { parent: f.id, color: f.properties?.color, opacity: 1 },
+    };
+  });
+};
+
+/**
  * The extra features a stored feature is drawn with, derived from its own geometry.
  *
  * Returns only the synthetic additions — never the feature itself, which the draw and display
@@ -91,30 +121,7 @@ export const enrichFeature = (f: SyntheticFeature): SyntheticFeature[] => {
 
   if (f.geometry.type === "Polygon" || f.geometry.type === "MultiPolygon") {
     const smooth = EnrichPolygonMap[f.properties?.zoneType]?.smooth === true;
-    if (smooth) {
-      // Every ring of every part, holes included: the style leaves the straight stroke of these
-      // zone types out, so this is the only outline there is.
-      const rings: Position[][] =
-        f.geometry.type === "Polygon" ? f.geometry.coordinates : f.geometry.coordinates.flat();
-      rings.forEach((ring, index) => {
-        const open = ring.slice(0, ring.length > 1 ? -1 : undefined);
-        if (open.length < 3) {
-          features.push({
-            type: "Feature",
-            id: `${f.id}:outline-${index}`,
-            geometry: { type: "LineString", coordinates: ring },
-            properties: { parent: f.id, color: f.properties?.color, opacity: 1 },
-          });
-          return;
-        }
-        features.push({
-          type: "Feature",
-          id: `${f.id}:outline-${index}`,
-          geometry: { type: "LineString", coordinates: smoothRing(open) },
-          properties: { parent: f.id, color: f.properties?.color, opacity: 1 },
-        });
-      });
-    }
+    features.push(...smoothedOutlines(f));
     const flowArrow = EnrichPolygonMap[f.properties?.zoneType]?.flowArrow;
     if (flowArrow !== undefined) {
       // Outer rings only. A hole is interior detail, and an arrow springing off one would
