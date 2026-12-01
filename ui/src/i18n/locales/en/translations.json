@@ -337,7 +337,11 @@
     "placeholder": "Place or coordinates",
     "searching": "Searching…",
     "noResults": "No results",
-    "error": "The search failed. Please try again later."
+    "error": "The search failed. Please try again later.",
+    "kind": {
+      "kantone": "Canton",
+      "gg25": "Municipality"
+    }
   },
   "wmsLayerMenu": {
     "selectServer": "Select WMS server",

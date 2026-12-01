@@ -95,7 +95,7 @@ describe("Searchbox", () => {
         searchText: "Bern",
         type: "locations",
         geometryFormat: "geojson",
-        origins: "address,gazetteer,parcel",
+        origins: "address,gazetteer,parcel,kantone,gg25",
         // places come in degrees, so their extent needs no reprojection
         sr: "4326",
         lang: "de",
@@ -183,6 +183,35 @@ describe("Searchbox", () => {
       expect(screen.getByText("Kanton", { selector: "i" })).toBeInTheDocument();
       expect(screen.getByText("Bernex (GE)")).toBeInTheDocument();
       expect(options()).toHaveLength(2);
+    });
+
+    it("says whether a result is a canton or a municipality, which the service does not", async () => {
+      respond([
+        geoAdminResult(1, "<b>Bern (BE)</b>", 7.44, 46.95, { origin: "gg25" }),
+        geoAdminResult(2, "<b>Bern</b>", 7.64, 46.82, { origin: "kantone" }),
+        geoAdminResult(3, "<i>Ort</i> <b>Bern</b> (BE)", 7.44, 46.95, { origin: "gazetteer" }),
+      ]);
+      render(<SearchControl />);
+
+      type("Bern");
+      await settle();
+
+      const [municipality, canton, place] = options();
+      expect(municipality).toHaveTextContent("mapSearch.kind.gg25 Bern (BE)");
+      expect(canton).toHaveTextContent("mapSearch.kind.kantone Bern");
+      // a place already says what it is
+      expect(place).toHaveTextContent(/^Ort Bern \(BE\)$/);
+    });
+
+    it("names the pin after the canton with its kind, too", async () => {
+      respond([geoAdminResult(2, "<b>Aargau</b>", 8.21, 47.38, { origin: "kantone" })]);
+      render(<SearchControl />);
+      type("Aargau");
+      await settle();
+
+      fireEvent.click(options()[0]);
+
+      expect(screen.getByTitle("mapSearch.kind.kantone Aargau")).toBeInTheDocument();
     });
 
     it("keeps one space where the service breaks a line inside a tag", async () => {

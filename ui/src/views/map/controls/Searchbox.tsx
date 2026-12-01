@@ -24,6 +24,9 @@ const FLIGHT_MS = 2500;
 
 type Status = "idle" | "loading" | "ready" | "error";
 
+/** The origins whose labels do not say what they are: the canton of Bern, the municipality of Bern. */
+const KIND_ORIGINS = ["kantone", "gg25"];
+
 /** A label as the service writes it: the kind of place in italics, its name in bold. */
 function Label({ parts }: { parts: LabelPart[] }) {
   return parts.map((part, index) => {
@@ -58,6 +61,15 @@ function SearchControl() {
   const listId = `${id}-results`;
   const language = i18n.resolvedLanguage;
 
+  /** The label of a hit, with its kind in italics (as the service does for places) where it has none. */
+  const labelOf = useCallback(
+    (hit: SearchHit): LabelPart[] =>
+      hit.origin !== undefined && KIND_ORIGINS.includes(hit.origin)
+        ? [{ text: t(`mapSearch.kind.${hit.origin}`), italic: true }, { text: " " }, ...hit.label]
+        : hit.label,
+    [t],
+  );
+
   /** Calls off the search the typing has scheduled and the one that is under way. */
   const cancelPending = useCallback(() => {
     clearTimeout(timer.current);
@@ -73,7 +85,7 @@ function SearchControl() {
   const choose = useCallback(
     (target: SearchHit) => {
       cancelPending();
-      setFound({ lng: target.lon, lat: target.lat, label: labelText(target.label) });
+      setFound({ lng: target.lon, lat: target.lat, label: labelText(labelOf(target)) });
       if (hasExtent(target.bounds)) {
         const [west, south, east, north] = target.bounds;
         map?.fitBounds(
@@ -98,7 +110,7 @@ function SearchControl() {
       setActive(-1);
       setInput("");
     },
-    [map, cancelPending],
+    [map, cancelPending, labelOf],
   );
 
   const runSearch = useCallback(
@@ -291,7 +303,7 @@ function SearchControl() {
                 onClick={() => choose(hit)}
                 className={`block cursor-pointer px-3 py-2 text-sm text-gray-900 hover:bg-gray-100 ${index === active ? "bg-gray-100" : ""}`}
               >
-                <Label parts={hit.label} />
+                <Label parts={labelOf(hit)} />
               </li>
             ))}
           </ul>

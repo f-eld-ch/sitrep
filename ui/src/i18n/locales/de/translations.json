@@ -337,7 +337,11 @@
     "placeholder": "Ort oder Koordinaten",
     "searching": "Suche läuft…",
     "noResults": "Keine Treffer",
-    "error": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen."
+    "error": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen.",
+    "kind": {
+      "kantone": "Kanton",
+      "gg25": "Gemeinde"
+    }
   },
   "wmsLayerMenu": {
     "selectServer": "WMS-Server auswählen",

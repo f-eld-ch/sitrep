@@ -24,6 +24,8 @@ export interface SearchHit {
   /** Stable and unique among the hits of one search. */
   key: string;
   label: LabelPart[];
+  /** What kind of thing the service found, as it calls it ("gazetteer", "kantone", ...). */
+  origin?: string;
   lon: number;
   lat: number;
   /** The extent of the place, when it has one worth framing (a lake, a municipality). */
@@ -152,6 +154,7 @@ function hitsFromResponse(data: unknown): SearchHit[] {
       // The ids are only unique within an origin.
       key: `${typeof origin === "string" ? origin : "place"}-${feature.id ?? hits.length}-${hits.length}`,
       label: parts,
+      origin: typeof origin === "string" ? origin : undefined,
       lon: at[0],
       lat: at[1],
       bounds: toBounds(feature.bbox),
@@ -177,7 +180,9 @@ export async function searchLocations(
     searchText: text,
     type: "locations",
     geometryFormat: "geojson",
-    origins: "address,gazetteer,parcel",
+    // The cantons are "kantone" for the service ("cantons" is refused with a 400), the
+    // municipalities "gg25".
+    origins: "address,gazetteer,parcel,kantone,gg25",
     sr: "4326",
     limit: "10",
   });

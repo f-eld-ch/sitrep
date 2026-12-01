@@ -125,6 +125,27 @@ describe("searchLocations", () => {
     expect(labelText(hit.label)).toBe("Thun (BE) - Heimberg,Thun");
   });
 
+  it("asks for the cantons ('kantone', the name the service has for them) and the municipalities", async () => {
+    const fetchMock = answer([]);
+
+    await searchLocations("Aargau");
+
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("origins")).toBe(
+      "address,gazetteer,parcel,kantone,gg25",
+    );
+  });
+
+  it("tells where a place was found", async () => {
+    answer([
+      { ...thun, properties: { ...thun.properties, origin: "gg25", label: "<b>Thun (BE)</b>" } },
+    ]);
+
+    const [hit] = await searchLocations("Thun");
+
+    expect(hit.origin).toBe("gg25");
+    expect(labelText(hit.label)).toBe("Thun (BE)");
+  });
+
   it("passes the signal on, and the language the service has", async () => {
     const fetchMock = answer([]);
     const signal = new AbortController().signal;

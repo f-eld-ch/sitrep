@@ -337,7 +337,11 @@
     "placeholder": "Lieu ou coordonnées",
     "searching": "Recherche en cours…",
     "noResults": "Aucun résultat",
-    "error": "La recherche a échoué. Veuillez réessayer plus tard."
+    "error": "La recherche a échoué. Veuillez réessayer plus tard.",
+    "kind": {
+      "kantone": "Canton",
+      "gg25": "Commune"
+    }
   },
   "wmsLayerMenu": {
     "selectServer": "Sélectionner le serveur WMS",
