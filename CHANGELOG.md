@@ -1,83 +1,100 @@
+## [unreleased]
+
+### ⛰️  Features
+
+- *(release)* Add security policies and check alerts before a stable release ([#2199](https://github.com/f-eld-ch/sitrep/issues/2199)) - ([426f8be](https://github.com/f-eld-ch/sitrep/commit/426f8bed8cff9ad028b6472a2b71722bc4a6535a))
+
+### 📚 Documentation
+
+- Document the security response process, maintainers and DCO ([#2198](https://github.com/f-eld-ch/sitrep/issues/2198)) - ([929e237](https://github.com/f-eld-ch/sitrep/commit/929e23756a19c631aac649d56eeec9aa59121f44))
+
+### ⚙️  Other
+
+- *(deps)* Bump @uiw/react-md-editor from 4.2.5 to 4.2.6 in /ui ([#2203](https://github.com/f-eld-ch/sitrep/issues/2203)) - ([d0ad9cd](https://github.com/f-eld-ch/sitrep/commit/d0ad9cd713e994226d11dee2f6eccbb61cb00a37))
+- *(deps)* Bump github.com/pressly/goose/v3 from 3.30.1 to 3.30.2 ([#2201](https://github.com/f-eld-ch/sitrep/issues/2201)) - ([738cef8](https://github.com/f-eld-ch/sitrep/commit/738cef8f1f79661afc24fa15f78826533c2c4ce9))
+- Stop building the retired main branch ([#2200](https://github.com/f-eld-ch/sitrep/issues/2200)) - ([9d17970](https://github.com/f-eld-ch/sitrep/commit/9d17970366aeb689a820c9fe3414a189e9f14dc3))
+
+
 ## [26.11.9](https://github.com/f-eld-ch/sitrep/compare/v26.11.8..v26.11.9) - 2026-11-30
 
 ### 🐛 Bug Fixes
 
-- *(server)* Do not trace the liveness, readiness and health probes ([#2197](https://github.com/f-eld-ch/sitrep/issues/2197)) - ([d528fcc](https://github.com/f-eld-ch/sitrep/commit/d528fccbca88c28762c6eb11b5b9cef06c4f24be))
+- *(server)* Do not trace the liveness, readiness and health probes ([#2197](https://github.com/f-eld-ch/sitrep/issues/2197)) - ([fa12809](https://github.com/f-eld-ch/sitrep/commit/fa12809dbc852259c5a5874b300fe1a48cf1f992))
 
 ### ⚙️  Other
 
-- *(deps)* Bump @uiw/react-md-editor from 4.2.4 to 4.2.5 in /ui ([#2195](https://github.com/f-eld-ch/sitrep/issues/2195)) - ([454ba23](https://github.com/f-eld-ch/sitrep/commit/454ba2345770440e6631f48cbac4ca30074798bd))
-- *(deps)* Bump i18next from 27.2.9 to 27.2.10 in /ui ([#2193](https://github.com/f-eld-ch/sitrep/issues/2193)) - ([24da4ee](https://github.com/f-eld-ch/sitrep/commit/24da4ee08770cd917f911684e7b58c0b22f96f01))
-- *(deps)* Bump maplibre-gl from 6.19.0 to 6.20.0 in /ui ([#2194](https://github.com/f-eld-ch/sitrep/issues/2194)) - ([53e246c](https://github.com/f-eld-ch/sitrep/commit/53e246ca609a1968e59d4ac40122db15efad125e))
+- *(deps)* Bump @uiw/react-md-editor from 4.2.4 to 4.2.5 in /ui ([#2195](https://github.com/f-eld-ch/sitrep/issues/2195)) - ([967eba9](https://github.com/f-eld-ch/sitrep/commit/967eba9bfd419ae9a84fca8e33454395be71210c))
+- *(deps)* Bump i18next from 27.2.9 to 27.2.10 in /ui ([#2193](https://github.com/f-eld-ch/sitrep/issues/2193)) - ([42dcf50](https://github.com/f-eld-ch/sitrep/commit/42dcf50ef3e8818bb981d70bf732f935290eecc1))
+- *(deps)* Bump maplibre-gl from 6.19.0 to 6.20.0 in /ui ([#2194](https://github.com/f-eld-ch/sitrep/issues/2194)) - ([8f15d98](https://github.com/f-eld-ch/sitrep/commit/8f15d98a2ae233b28d68ca18cd853c1a42fbe70e))
 
 
 ## [26.11.8](https://github.com/f-eld-ch/sitrep/compare/v26.11.7..v26.11.8) - 2026-11-27
 
 ### 🐛 Bug Fixes
 
-- *(map)* Date a feature at the time given, and open messages of the active Nachrichtenkarte ([#2192](https://github.com/f-eld-ch/sitrep/issues/2192)) - ([44303b2](https://github.com/f-eld-ch/sitrep/commit/44303b2f208b818a81d399a74833c19d96a3aaaf))
-- *(ui)* Import the style type from maplibre-gl ([#2162](https://github.com/f-eld-ch/sitrep/issues/2162)) - ([2a2caa4](https://github.com/f-eld-ch/sitrep/commit/2a2caa48b2f25076058b94a98def63ed6126fec0))
+- *(map)* Date a feature at the time given, and open messages of the active Nachrichtenkarte ([#2192](https://github.com/f-eld-ch/sitrep/issues/2192)) - ([9ba99d8](https://github.com/f-eld-ch/sitrep/commit/9ba99d86cf4072a8408d74170461edf2ed3ab37a))
+- *(ui)* Import the style type from maplibre-gl ([#2162](https://github.com/f-eld-ch/sitrep/issues/2162)) - ([bcef19b](https://github.com/f-eld-ch/sitrep/commit/bcef19b50f1b44bcb5d6d895a29b86131ac8232a))
 
 ### ⚙️  Other
 
-- *(deps)* Bump react-router from 8.5.2 to 8.5.3 in /ui ([#2185](https://github.com/f-eld-ch/sitrep/issues/2185)) - ([24a2f83](https://github.com/f-eld-ch/sitrep/commit/24a2f832bb399991f68d690409a2d58f421e90d8))
-- *(deps)* Bump modernc.org/sqlite from 1.62.0 to 1.63.0 ([#2182](https://github.com/f-eld-ch/sitrep/issues/2182)) - ([45c4aac](https://github.com/f-eld-ch/sitrep/commit/45c4aac14ebbf987fe05643e4f66146b6cb1ca49))
-- *(deps)* Bump i18next from 27.2.7 to 27.2.9 in /ui ([#2186](https://github.com/f-eld-ch/sitrep/issues/2186)) - ([b164c10](https://github.com/f-eld-ch/sitrep/commit/b164c103f547c7a12271feed781623b9c1c8b88f))
-- *(deps)* Bump github.com/zitadel/oidc/v3 from 3.52.0 to 3.53.0 ([#2189](https://github.com/f-eld-ch/sitrep/issues/2189)) - ([81a8464](https://github.com/f-eld-ch/sitrep/commit/81a84647a0d0313e8ad0224edc073beef6de39ee))
+- *(deps)* Bump react-router from 8.5.2 to 8.5.3 in /ui ([#2185](https://github.com/f-eld-ch/sitrep/issues/2185)) - ([ef50cf4](https://github.com/f-eld-ch/sitrep/commit/ef50cf424e327307a38599cb712b5a7c53c93b72))
+- *(deps)* Bump modernc.org/sqlite from 1.62.0 to 1.63.0 ([#2182](https://github.com/f-eld-ch/sitrep/issues/2182)) - ([6ad2801](https://github.com/f-eld-ch/sitrep/commit/6ad28010b72dd4a4156f8bc8e40e523b676f1768))
+- *(deps)* Bump i18next from 27.2.7 to 27.2.9 in /ui ([#2186](https://github.com/f-eld-ch/sitrep/issues/2186)) - ([81490cd](https://github.com/f-eld-ch/sitrep/commit/81490cd43348dab51c147236260e89e03fd91339))
+- *(deps)* Bump github.com/zitadel/oidc/v3 from 3.52.0 to 3.53.0 ([#2189](https://github.com/f-eld-ch/sitrep/issues/2189)) - ([2a5041a](https://github.com/f-eld-ch/sitrep/commit/2a5041a54a8fa70579d7a297ec8651639840796c))
 
 
 ## [26.11.7](https://github.com/f-eld-ch/sitrep/compare/v26.11.6..v26.11.7) - 2026-11-25
 
 ### 🐛 Bug Fixes
 
-- *(map)* Show the time a saved feature was placed at in the time field ([#2187](https://github.com/f-eld-ch/sitrep/issues/2187)) - ([9a9ccfd](https://github.com/f-eld-ch/sitrep/commit/9a9ccfd747f822185bbc00820634c51c05b2df68))
+- *(map)* Show the time a saved feature was placed at in the time field ([#2187](https://github.com/f-eld-ch/sitrep/issues/2187)) - ([08ef636](https://github.com/f-eld-ch/sitrep/commit/08ef63625301e9ff52f271a397b855e0d54b118f))
 
 
 ## [26.11.6](https://github.com/f-eld-ch/sitrep/compare/v26.11.5..v26.11.6) - 2026-11-25
 
 ### ⛰️  Features
 
-- *(feature)* Date a feature before its first placement time ([#2181](https://github.com/f-eld-ch/sitrep/issues/2181)) - ([f73a9c9](https://github.com/f-eld-ch/sitrep/commit/f73a9c93c67c4120b668b9230b37ad2bfbf31b7b))
+- *(feature)* Date a feature before its first placement time ([#2181](https://github.com/f-eld-ch/sitrep/issues/2181)) - ([301b7d6](https://github.com/f-eld-ch/sitrep/commit/301b7d6f258fb9a6eebcf36c5aa32314784f9cb0))
 
 ### 🐛 Bug Fixes
 
-- *(map)* Draw the features of a layer switched to after the map has loaded ([#2180](https://github.com/f-eld-ch/sitrep/issues/2180)) - ([f735c64](https://github.com/f-eld-ch/sitrep/commit/f735c649976da37087fe714d484c66659f874e66))
+- *(map)* Draw the features of a layer switched to after the map has loaded ([#2180](https://github.com/f-eld-ch/sitrep/issues/2180)) - ([2cad003](https://github.com/f-eld-ch/sitrep/commit/2cad0034cb258f92021e41e5bc2d1899f600a009))
 
 
 ## [26.11.5](https://github.com/f-eld-ch/sitrep/compare/v26.11.4..v26.11.5) - 2026-11-25
 
 ### ⛰️  Features
 
-- *(layer)* A new incident starts with the message map only ([#2173](https://github.com/f-eld-ch/sitrep/issues/2173)) - ([c289352](https://github.com/f-eld-ch/sitrep/commit/c28935289b60256c3c014b1c0539618ef4be4502))
-- *(map)* Upgrade the map export to v6 and add a BABS map header ([#2174](https://github.com/f-eld-ch/sitrep/issues/2174)) - ([bb5020b](https://github.com/f-eld-ch/sitrep/commit/bb5020b90f5e5fe2b6baaee69a15b584173046ce))
-- *(map)* Improve map edit panel with with symbol search and curved flooded areas ([#2172](https://github.com/f-eld-ch/sitrep/issues/2172)) - ([de5e1df](https://github.com/f-eld-ch/sitrep/commit/de5e1dfef4c2b0b157fc113cb16978c545b0f508))
-- *(map)* Put a marker where the search took the map ([#2171](https://github.com/f-eld-ch/sitrep/issues/2171)) - ([db9f226](https://github.com/f-eld-ch/sitrep/commit/db9f226f5aa9792013ccc195114137df3a87e22e))
+- *(layer)* A new incident starts with the message map only ([#2173](https://github.com/f-eld-ch/sitrep/issues/2173)) - ([4993438](https://github.com/f-eld-ch/sitrep/commit/4993438180fa246b5399662c37a695a771de603d))
+- *(map)* Upgrade the map export to v6 and add a BABS map header ([#2174](https://github.com/f-eld-ch/sitrep/issues/2174)) - ([4af9517](https://github.com/f-eld-ch/sitrep/commit/4af95176d386efc93f3d9d5501a5a7bf9b1735f2))
+- *(map)* Improve map edit panel with with symbol search and curved flooded areas ([#2172](https://github.com/f-eld-ch/sitrep/issues/2172)) - ([cf1ddeb](https://github.com/f-eld-ch/sitrep/commit/cf1ddebba37cd2cd4c97d5ac8edf241c8f388349))
+- *(map)* Put a marker where the search took the map ([#2171](https://github.com/f-eld-ch/sitrep/issues/2171)) - ([abfd99c](https://github.com/f-eld-ch/sitrep/commit/abfd99c17dbfe126a20418fb736a5ddcb9178bb0))
 
 ### 🐛 Bug Fixes
 
 - *(map)* Translate the message map layer in the layer card of read-only maps ([#2146](https://github.com/f-eld-ch/sitrep/issues/2146)) - ([6ffa6d8](https://github.com/f-eld-ch/sitrep/commit/6ffa6d87db71e0b6d7db60c9e5e601f5006be9e4))
-- *(service)* Don't flag expected conflicts and domain errors as trace errors ([#2159](https://github.com/f-eld-ch/sitrep/issues/2159)) - ([106bdb1](https://github.com/f-eld-ch/sitrep/commit/106bdb119476b685e1065a4474d836c3230c861e))
+- *(service)* Don't flag expected conflicts and domain errors as trace errors ([#2159](https://github.com/f-eld-ch/sitrep/issues/2159)) - ([41a7011](https://github.com/f-eld-ch/sitrep/commit/41a7011cfc15ab089570b6de5cd7209b9f8359f2))
 - *(ui)* Compute the pie slices without reassigning during render ([#2145](https://github.com/f-eld-ch/sitrep/issues/2145)) - ([75071d9](https://github.com/f-eld-ch/sitrep/commit/75071d9d47eba3455b7a52951f73866fb437b96e))
 
 ### 📚 Documentation
 
-- *(readme)* Dev.sitrep.ch is restricted to selected users ([#2178](https://github.com/f-eld-ch/sitrep/issues/2178)) - ([444f873](https://github.com/f-eld-ch/sitrep/commit/444f873a0b981b56ec7a1827f0a6698b4645426c))
+- *(readme)* Dev.sitrep.ch is restricted to selected users ([#2178](https://github.com/f-eld-ch/sitrep/issues/2178)) - ([b7ec19e](https://github.com/f-eld-ch/sitrep/commit/b7ec19e89011fb6fa60599d197a0120a0215ffa0))
 - *(security)* Add the security assurance case ([#2153](https://github.com/f-eld-ch/sitrep/issues/2153)) - ([e9c801c](https://github.com/f-eld-ch/sitrep/commit/e9c801c4f9f82cfb15924fc2992a2979b446b539))
-- Refresh README and developer documentation ([#2177](https://github.com/f-eld-ch/sitrep/issues/2177)) - ([f9ef7c1](https://github.com/f-eld-ch/sitrep/commit/f9ef7c1d65ba2fd31a775a0e4d8312a5e0f2ef0f))
-- Move the administrator documentation to sitrep.ch ([#2158](https://github.com/f-eld-ch/sitrep/issues/2158)) - ([d864f96](https://github.com/f-eld-ch/sitrep/commit/d864f96fdb1ffc669bd4ae192487b5f1669f03fb))
+- Refresh README and developer documentation ([#2177](https://github.com/f-eld-ch/sitrep/issues/2177)) - ([c972df4](https://github.com/f-eld-ch/sitrep/commit/c972df4c7f9535e0288324365939ea1d5eb9259b))
+- Move the administrator documentation to sitrep.ch ([#2158](https://github.com/f-eld-ch/sitrep/issues/2158)) - ([b4db2ed](https://github.com/f-eld-ch/sitrep/commit/b4db2edab649ae6fef189183ee407663eebf1c48))
 
 ### 🧪 Testing
 
-- *(postgres)* Run PostgreSQL integration tests with testcontainers ([#2160](https://github.com/f-eld-ch/sitrep/issues/2160)) - ([dc70510](https://github.com/f-eld-ch/sitrep/commit/dc70510663f1e8960b8a33e89b6498d4612df899))
+- *(postgres)* Run PostgreSQL integration tests with testcontainers ([#2160](https://github.com/f-eld-ch/sitrep/issues/2160)) - ([1d4fe61](https://github.com/f-eld-ch/sitrep/commit/1d4fe610d3b9110a4353dade3b97225508a7ffee))
 - *(ui)* Improve the UI test harness and fix the bugs it found ([#2150](https://github.com/f-eld-ch/sitrep/issues/2150)) - ([2a96a5c](https://github.com/f-eld-ch/sitrep/commit/2a96a5cce1ff29185f73604dbfa8c73dba0bfd9d))
 - Raise the Go test coverage and fix the bugs it found ([#2149](https://github.com/f-eld-ch/sitrep/issues/2149)) - ([eed9fdf](https://github.com/f-eld-ch/sitrep/commit/eed9fdf60766dd8c0500749788898c688220b2d6))
 
 ### ⚙️  Other
 
-- *(deps)* Bump i18next from 27.2.6 to 27.2.7 in /ui ([#2176](https://github.com/f-eld-ch/sitrep/issues/2176)) - ([a9cb849](https://github.com/f-eld-ch/sitrep/commit/a9cb849ec221adbdaf3581fea63142b4648b44f7))
-- *(deps)* Bump github.com/labstack/echo/v5 from 5.4.6 to 5.4.7 ([#2175](https://github.com/f-eld-ch/sitrep/issues/2175)) - ([40101d5](https://github.com/f-eld-ch/sitrep/commit/40101d5c9944b3b4426bb89c50519e5c9dc97cb3))
-- *(deps)* Bump i18next from 27.2.2 to 27.2.6 in /ui ([#2165](https://github.com/f-eld-ch/sitrep/issues/2165)) - ([ad4835f](https://github.com/f-eld-ch/sitrep/commit/ad4835ff40f43bdf201acd533f17c56a1225aa6a))
-- *(deps)* Bump react-i18next from 18.0.2 to 18.0.3 in /ui ([#2154](https://github.com/f-eld-ch/sitrep/issues/2154)) - ([3d19e14](https://github.com/f-eld-ch/sitrep/commit/3d19e14787107716daa53900fef3c453e56882e9))
+- *(deps)* Bump i18next from 27.2.6 to 27.2.7 in /ui ([#2176](https://github.com/f-eld-ch/sitrep/issues/2176)) - ([e0b4a39](https://github.com/f-eld-ch/sitrep/commit/e0b4a39835960a557d1b8af78de04936a8755ab4))
+- *(deps)* Bump github.com/labstack/echo/v5 from 5.4.6 to 5.4.7 ([#2175](https://github.com/f-eld-ch/sitrep/issues/2175)) - ([3836273](https://github.com/f-eld-ch/sitrep/commit/3836273a130719d86a66ac963d244f27aec50609))
+- *(deps)* Bump i18next from 27.2.2 to 27.2.6 in /ui ([#2165](https://github.com/f-eld-ch/sitrep/issues/2165)) - ([e72c428](https://github.com/f-eld-ch/sitrep/commit/e72c428f7d62b7b08d65e65327901c2283bc33ef))
+- *(deps)* Bump react-i18next from 18.0.2 to 18.0.3 in /ui ([#2154](https://github.com/f-eld-ch/sitrep/issues/2154)) - ([3286653](https://github.com/f-eld-ch/sitrep/commit/3286653e80e7e6bc32cfa86104832388c404b7ed))
 - *(deps)* Bump react-dropzone from 20.2.0 to 20.2.1 in /ui ([#2155](https://github.com/f-eld-ch/sitrep/issues/2155)) - ([131d0f8](https://github.com/f-eld-ch/sitrep/commit/131d0f8a8492a40914d1c65ee605f09160626107))
 - *(deps)* Bump i18next from 27.1.5 to 27.2.2 in /ui ([#2157](https://github.com/f-eld-ch/sitrep/issues/2157)) - ([8f13e07](https://github.com/f-eld-ch/sitrep/commit/8f13e079343c95d638782751013aa44f2f048e97))
 - *(go)* Run the tests under the race detector ([#2151](https://github.com/f-eld-ch/sitrep/issues/2151)) - ([2f764e0](https://github.com/f-eld-ch/sitrep/commit/2f764e07baae5d1b28c5b6db5dd1ec82b0433976))
