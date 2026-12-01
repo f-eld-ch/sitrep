@@ -35,7 +35,7 @@ export function FreeColorControls({
   const { t } = useTranslation();
 
   const row = (outline: boolean, caption?: string) => (
-    <div className="flex items-center gap-2" role="group" aria-label={caption}>
+    <fieldset className="flex min-w-0 items-center gap-2" aria-label={caption}>
       {caption && <span className="w-20 shrink-0 text-[11px] text-gray-500">{caption}</span>}
       <div className="flex gap-1.5">
         {FREE_COLORS.map(({ key, color: value }) => {
@@ -67,7 +67,7 @@ export function FreeColorControls({
           );
         })}
       </div>
-    </div>
+    </fieldset>
   );
 
   return (
