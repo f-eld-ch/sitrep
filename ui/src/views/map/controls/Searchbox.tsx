@@ -204,12 +204,15 @@ function SearchControl() {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const text = input.trim();
+    // What is listed was found for what is typed: while typing goes on, the list still shows what
+    // was found for the text before, which is not what Enter or the arrow keys are for.
+    const current = hitsFor === text;
 
     if (e.key === "Enter") {
       e.preventDefault();
-      if (open && hits[active]) {
+      if (current && open && hits[active]) {
         choose(hits[active]);
-      } else if (hitsFor === text && hits[0]) {
+      } else if (current && hits[0]) {
         choose(hits[0]);
       } else if (text.length >= MIN_QUERY_LENGTH) {
         // Not answered yet: ask at once and take the first place of the answer.
@@ -218,7 +221,7 @@ function SearchControl() {
         runSearch(text);
       }
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      if (hits.length === 0) return;
+      if (hits.length === 0 || !current) return;
       e.preventDefault();
       setOpen(true);
       const step = e.key === "ArrowDown" ? 1 : -1;
@@ -227,8 +230,14 @@ function SearchControl() {
           ? hits.length - 1
           : (current + step + hits.length) % hits.length,
       );
-    } else if (e.key === "Escape" && open) {
+    } else if (e.key === "Escape") {
+      // Dismissing also calls off what is on its way: a search that is waiting or under way, and
+      // the wish to take its first place. Neither may open the list or move the map afterwards.
+      const working = timer.current !== undefined || status === "loading";
+      if (!open && !working) return;
       e.preventDefault();
+      cancelPending();
+      if (working) setStatus("idle");
       setOpen(false);
       setActive(-1);
     }

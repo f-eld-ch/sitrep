@@ -834,6 +834,112 @@ describe("Searchbox", () => {
       expect(screen.getByRole("listbox")).toBeInTheDocument();
     });
 
+    it("calls off the search that is waiting when the list is dismissed", async () => {
+      respond([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]);
+      render(<SearchControl />);
+
+      type("Bern");
+      press("Escape");
+      await settle();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("calls off the search that is under way when the list is dismissed", async () => {
+      let answer!: (features: unknown[]) => void;
+      fetchMock.mockReturnValue(
+        new Promise((resolve) => {
+          answer = (features) => resolve({ ok: true, json: () => Promise.resolve({ features }) });
+        }),
+      );
+      render(<SearchControl />);
+      type("Bern");
+      await settle();
+      expect(screen.getByRole("status")).toHaveTextContent("mapSearch.searching");
+      const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+
+      press("Escape");
+      // nothing is loading any more, and the answer that comes after is not for anybody
+      expect(signal.aborted).toBe(true);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(input()).toHaveAttribute("aria-busy", "false");
+      await act(async () => answer([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]));
+
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    });
+
+    it("does not take the first place of a search that Escape called off", async () => {
+      let answer!: (features: unknown[]) => void;
+      fetchMock.mockReturnValue(
+        new Promise((resolve) => {
+          answer = (features) => resolve({ ok: true, json: () => Promise.resolve({ features }) });
+        }),
+      );
+      render(<SearchControl />);
+      type("Bern");
+      press("Enter");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      press("Escape");
+      await act(async () => answer([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]));
+
+      expect(mocks.flyTo).not.toHaveBeenCalled();
+      expect(input()).toHaveValue("Bern");
+    });
+
+    it("does not leave the list shown for the text before when the typing it replaced is dismissed", async () => {
+      respond([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]);
+      render(<SearchControl />);
+      type("Bern");
+      await settle();
+      expect(options()).toHaveLength(1);
+
+      type("Berneck");
+      press("Escape");
+      await settle();
+      act(() => input().focus());
+
+      // what was found for "Bern" is not what "Berneck" is, and the search for it was called off
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    });
+
+    it("does not choose a result of the text before with Enter, whichever is marked", async () => {
+      respond([
+        geoAdminResult(1, "Bern (BE)", 7.44, 46.95),
+        geoAdminResult(2, "Bernex (GE)", 6.07, 46.17),
+      ]);
+      render(<SearchControl />);
+      type("Bern");
+      await settle();
+      press("ArrowDown");
+      expect(options()[0]).toHaveAttribute("aria-selected", "true");
+
+      // typing goes on; the old list stays until the answer for "Berneck" is there
+      respond([geoAdminResult(3, "Berneck (SG)", 9.6, 47.4)]);
+      type("Berneck");
+      press("ArrowDown");
+      press("Enter");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(mocks.flyTo).toHaveBeenCalledTimes(1);
+      expect(mocks.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [9.6, 47.4] }));
+    });
+
+    it("does not mark a result of the text before with the arrow keys", async () => {
+      respond([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]);
+      render(<SearchControl />);
+      type("Bern");
+      await settle();
+
+      type("Berneck");
+      press("ArrowDown");
+
+      expect(options()[0]).toHaveAttribute("aria-selected", "false");
+      expect(input()).not.toHaveAttribute("aria-activedescendant");
+    });
+
     it("closes the list when something else is clicked, the map included", async () => {
       await resultsFor();
 
