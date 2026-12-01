@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import { useReducer } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LayerContext, type LayerState } from "../LayerContext";
 import { MapSelectionContext } from "../MapSelectionContext";
@@ -201,6 +202,44 @@ describe("FeatureSelectionReporter cursor", () => {
       rerender(tree({ onSelect, deselectToken: 2 }));
 
       expect(dispatch).toHaveBeenCalledWith({ type: "DESELECT_FEATURE", payload: null });
+      expect(onSelect).toHaveBeenLastCalledWith(undefined, undefined);
+    });
+
+    it("does not report the layer state's own selection while the click is being cleared", () => {
+      // A passive feature "a" is clicked while the draw control has "b" selected. Clearing only
+      // the click would let "b" through for a render, before the reducer drops it.
+      mocks.hits.current = [icon("a")];
+      const onSelect = vi.fn();
+      const reduce = (s: LayerState, action: { type: string }): LayerState =>
+        action.type === "DESELECT_FEATURE" ? { ...s, selectedFeature: undefined } : s;
+
+      function Harness({ deselectToken }: { deselectToken?: number }) {
+        const [layerState, layerDispatch] = useReducer(reduce, {
+          ...state,
+          selectedFeature: "b",
+        } as LayerState);
+
+        return (
+          <LayerContext.Provider
+            value={{ state: layerState, dispatch: layerDispatch as unknown as typeof dispatch }}
+          >
+            <MapTimeContext.Provider value={{}}>
+              <MapSelectionContext.Provider value={{ onSelect, deselectToken }}>
+                <FeatureSelectionReporter clickLayerIds={["layer"]} />
+              </MapSelectionContext.Provider>
+            </MapTimeContext.Provider>
+          </LayerContext.Provider>
+        );
+      }
+
+      const { rerender } = render(<Harness />);
+      click();
+      expect(onSelect).toHaveBeenLastCalledWith("a", undefined);
+      onSelect.mockClear();
+
+      rerender(<Harness deselectToken={1} />);
+
+      expect(onSelect).not.toHaveBeenCalledWith("b", undefined);
       expect(onSelect).toHaveBeenLastCalledWith(undefined, undefined);
     });
 

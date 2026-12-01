@@ -4,7 +4,6 @@ import { babsSprites } from "@f-eld-ch/babs-sprites/vite";
 import { execSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import * as git from "git-rev-sync";
 import { defineConfig } from "vite";
 import { analyzer } from "vite-bundle-analyzer";
 import fs from "node:fs";
@@ -12,24 +11,13 @@ import path from "node:path";
 import { VitePWA } from "vite-plugin-pwa";
 import svgrPlugin from "vite-plugin-svgr";
 
-const buildSha = process.env.VITE_SHA_VERSION || git.long("../") || "dev";
-
 /**
- * `git describe` output, e.g. `v26.8.0` on a tag or `v26.8.0-64-g136b9bf0` past one.
- *
- * The same command the Ko Build step runs, deliberately (including `--match`, which keeps chart-v*
- * tags out of the version): the backend serves its version on
- * /version and the update prompt shows it, so any difference in scheme would have the app
- * displaying two different version strings at once.
- *
- * git-rev-sync has no equivalent — its `tag()` passes --abbrev=0 (nearest tag, no count)
- * and its `count()` is total commits, not commits since the tag — so this shells out.
- * Falls back to the nearest tag when git or the tags are unavailable, e.g. a build from a
- * shallow clone or an exported tree.
+ * Runs a git command in the repository root and returns its trimmed stdout, or "" when git is
+ * unavailable or this is not a checkout, e.g. a build from an exported tree.
  */
-function describeVersion(): string {
+function git(args: string): string {
   try {
-    return execSync("git describe --tags --always --match 'v[0-9]*'", {
+    return execSync(`git ${args}`, {
       cwd: "..",
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -39,7 +27,21 @@ function describeVersion(): string {
   }
 }
 
-const buildVersion = process.env.VITE_VERSION || describeVersion() || git.tag(false) || "dev";
+const buildSha = process.env.VITE_SHA_VERSION || git("rev-parse HEAD") || "dev";
+
+/**
+ * `git describe` output, e.g. `v26.8.0` on a tag or `v26.8.0-64-g136b9bf0` past one.
+ *
+ * The same command the Ko Build step runs, deliberately (including `--match`, which keeps chart-v*
+ * tags out of the version): the backend serves its version on
+ * /version and the update prompt shows it, so any difference in scheme would have the app
+ * displaying two different version strings at once.
+ *
+ * `--always` makes git fall back to the abbreviated commit hash when there are no tags (e.g. a
+ * shallow clone), so the result is only empty when git itself is unavailable.
+ */
+const buildVersion =
+  process.env.VITE_VERSION || git("describe --tags --always --match 'v[0-9]*'") || "dev";
 
 function licensesPlugin() {
   return {

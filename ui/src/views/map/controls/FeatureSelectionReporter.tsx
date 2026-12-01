@@ -68,11 +68,6 @@ export function FeatureSelectionReporter({
     };
   }, [map, listening, clickLayerIds]);
 
-  const clear = () => {
-    setClicked(undefined);
-    dispatch({ type: "DESELECT_FEATURE", payload: null });
-  };
-
   useEffect(() => {
     if (!listening) return;
 
@@ -92,9 +87,13 @@ export function FeatureSelectionReporter({
   useEffect(() => {
     if (deselectToken === undefined) return;
 
-    clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new token clears
-  }, [deselectToken]);
+    // Both go in one batch. Clearing the click alone, earlier, lets the feature the layer state
+    // still has selected show through for a render, and report an unrelated feature to the host
+    // just after it cleared its filter.
+    // oxlint-disable-next-line react/set-state-in-effect -- Must be batched with the dispatch.
+    setClicked(undefined);
+    dispatch({ type: "DESELECT_FEATURE", payload: null });
+  }, [deselectToken, dispatch]);
 
   // A feature that has not been saved yet has no messages to look up.
   const selected = clicked ?? state.selectedFeature;
