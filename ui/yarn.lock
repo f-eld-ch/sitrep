@@ -1420,13 +1420,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@f-eld-ch/babs-assets@npm:^0.9.0":
-  version: 0.9.0
-  resolution: "@f-eld-ch/babs-assets@npm:0.9.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-assets%2F0.9.0%2F6818ee7954ed14b622f37a3fb8a6f2b41ee93111"
-  checksum: 10/9ff30df7fe1200d292e4aab78b85345a0d71f03a5f6f67d5dc97ed351f6d51ab9e01768587013fe5fa2a1f97fbf7a8f71c37943c01ce666f70b1cb32c8acab2b
-  languageName: node
-  linkType: hard
-
 "@f-eld-ch/babs-core@npm:^0.9.0":
   version: 0.9.0
   resolution: "@f-eld-ch/babs-core@npm:0.9.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-core%2F0.9.0%2Fc41e34059f204ac912018f7ad6fff916ec4c3756"
@@ -10875,7 +10868,6 @@ __metadata:
   resolution: "sitrep@workspace:."
   dependencies:
     "@apollo/client": "npm:^4.3.8"
-    "@f-eld-ch/babs-assets": "npm:^0.9.0"
     "@f-eld-ch/babs-core": "npm:^0.9.0"
     "@f-eld-ch/babs-react": "npm:^0.9.0"
     "@f-eld-ch/babs-sprites": "npm:^0.9.0"
@@ -10950,7 +10942,6 @@ __metadata:
     tailwindcss: "npm:^4.3.5"
     typescript: "npm:^7.0.2"
     usehooks-ts: "npm:^3.1.1"
-    uuid: "npm:^14.0.3"
     vite: "npm:^8.4.0"
     vite-bundle-analyzer: "npm:^1.3.9"
     vite-plugin-pwa: "npm:^2.0.0"
@@ -12118,15 +12109,6 @@ __metadata:
   dependencies:
     base64-arraybuffer: "npm:^1.0.2"
   checksum: 10/0c9458380bf3113f425a268e3d605aef163bfbaea62bf24de517b62b6e6744394d8ef1cdd9b07423359aec5ed402baab4bb2c5beec64f674ec635dc2f8dbd4bf
-  languageName: node
-  linkType: hard
-
-"uuid@npm:^14.0.3":
-  version: 14.0.3
-  resolution: "uuid@npm:14.0.3"
-  bin:
-    uuid: dist-node/bin/uuid
-  checksum: 10/a6ab4e6ef84ff77b574846215c425c915de035395710e09f083f3bc1d4744df63db78598da0d04619a0a60a15a9cce2bc7c1ef10bf302349e761838816d798a7
   languageName: node
   linkType: hard
 

@@ -27,7 +27,6 @@
   },
   "dependencies": {
     "@apollo/client": "^4.3.8",
-    "@f-eld-ch/babs-assets": "^0.9.0",
     "@f-eld-ch/babs-core": "^0.9.0",
     "@f-eld-ch/babs-react": "^0.9.0",
     "@f-eld-ch/babs-sprites": "^0.9.0",
@@ -77,8 +76,7 @@
     "react-to-print": "^3.3.0",
     "rehype-sanitize": "^6.0.0",
     "rxjs": "^7.8.2",
-    "usehooks-ts": "^3.1.1",
-    "uuid": "^14.0.3"
+    "usehooks-ts": "^3.1.1"
   },
   "devDependencies": {
     "@fast-check/vitest": "^0.6.0",
