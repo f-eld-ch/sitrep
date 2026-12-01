@@ -1,7 +1,7 @@
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
 import { apiErrorFromApolloError, rethrowAsApiError } from "../errors";
-import { omit } from "lodash";
+import { omitBy } from "utils/omitBy";
 import type { CommandHook, CommandState } from "../result";
 import { featureChangeVariable, layersVariables, type FeatureChangeArgs } from "./variables";
 import {
@@ -13,18 +13,23 @@ import {
   RESTORE_FEATURE,
 } from "./documents";
 
+/** Set by the server; they come back on a feature but are not part of what is saved. */
+const SERVER_SET_PROPERTIES = new Set([
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+  "layerId",
+  "featureId",
+]);
+
 export function cleanFeature(f: Feature): Feature<Geometry, GeoJsonProperties> {
   return {
     type: "Feature",
     id: f.id,
     geometry: f.geometry,
-    properties: omit(f.properties as Record<string, unknown>, [
-      "createdAt",
-      "updatedAt",
-      "deletedAt",
-      "layerId",
-      "featureId",
-    ]) as GeoJsonProperties,
+    properties: omitBy(f.properties, (_value, key) =>
+      SERVER_SET_PROPERTIES.has(key),
+    ) as GeoJsonProperties,
   };
 }
 

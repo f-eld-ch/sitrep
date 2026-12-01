@@ -10,7 +10,7 @@ import {
 import { PICKER_ICON_SIZE } from "components/babs/pickerConfig";
 import { useBabsIcons } from "components/babs/useBabsIcons";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
-import { isUndefined, omitBy } from "lodash";
+import { omitBy } from "utils/omitBy";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FeatureForm, type FeatureFormProps } from "./FeatureForm";
@@ -21,7 +21,7 @@ import { useKeepFeatureVisible } from "./useKeepFeatureVisible";
 
 type Shape = Feature<Geometry, GeoJsonProperties>;
 
-const isEmptyValue = (v: unknown): boolean => isUndefined(v) || v === "";
+const isEmptyValue = (v: unknown): boolean => v === undefined || v === "";
 
 /**
  * Everything about the selected feature in one place under the draw controls: what it is (its

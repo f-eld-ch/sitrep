@@ -1,4 +1,4 @@
-import { throttle } from "lodash";
+import throttle from "lodash/throttle";
 import { useContext, useEffect, useState } from "react";
 import { useMap } from "react-map-gl/maplibre";
 import { LayerContext } from "../LayerContext";

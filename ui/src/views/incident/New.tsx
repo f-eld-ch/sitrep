@@ -6,8 +6,6 @@ import {
   faPlus,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import iteratee from "lodash/iteratee";
-import unionBy from "lodash/unionBy";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -296,19 +294,18 @@ function IncidentForm(props: { incident: Incident | undefined }) {
             onClick={(e) => {
               e.preventDefault();
               if (assignmentName.trim() === "" || assignmentDescription.trim() === "") return;
+              // One assignment per name: an earlier one with the same name wins.
+              const added = [
+                ...assignments,
+                {
+                  id: "",
+                  name: assignmentName,
+                  description: assignmentDescription,
+                  kind: "STANDARD" as const,
+                },
+              ];
               setAssignments(
-                unionBy(
-                  assignments,
-                  [
-                    {
-                      id: "",
-                      name: assignmentName,
-                      description: assignmentDescription,
-                      kind: "STANDARD",
-                    },
-                  ],
-                  iteratee("name"),
-                ),
+                added.filter((a, i) => added.findIndex((b) => b.name === a.name) === i),
               );
               setAssignmentName("");
               setAssignmentDescription("");

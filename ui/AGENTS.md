@@ -252,9 +252,10 @@ Draw flow:
 1. `MapboxDraw` fires create/update/delete; [Map.tsx](src/views/map/Map.tsx) handles them in
    `onCreate` / `onUpdate` / `onDelete`.
 2. Those call `useAddFeature` / `useModifyFeature` / `useDeleteFeature` from `api`.
-3. New feature IDs are derived with **`uuidv3(drawId, uuidv3.URL)`**
-   ([Map.tsx:381](src/views/map/Map.tsx#L381)) — deterministic, not random. Changing this breaks
-   idempotency of re-sent creates.
+3. The UI never makes up a feature ID. It sends the draw id as `clientKey`
+   ([usePendingFeature.ts](src/views/map/usePendingFeature.ts)) and the backend derives the ID from
+   it (`feature.DeriveID`, see the root `AGENTS.md`), so re-sending the same key and payload is
+   idempotent.
 4. `useLayersForIncident` polls every **2 seconds** to sync across clients.
 
 ### Measures and Resource — stubs
