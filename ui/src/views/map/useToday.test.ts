@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useToday } from "./useToday";
+import { MIDNIGHT_SLACK_MS, useToday } from "./useToday";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -39,18 +39,19 @@ describe("useToday", () => {
     expect(renders).toBe(rendersBefore);
   });
 
-  it("moves on to the next day exactly at midnight", () => {
+  it("moves on to the next day just after midnight, with the slack", () => {
     vi.setSystemTime(new Date(2026, 11, 1, 23, 59, 59));
 
     const { result } = renderHook(() => useToday());
 
+    // Midnight is 1s away; the day only changes once the slack has passed as well.
     act(() => {
-      vi.advanceTimersByTime(500);
+      vi.advanceTimersByTime(1000 + MIDNIGHT_SLACK_MS - 1);
     });
     expect(result.current).toBe(new Date(2026, 11, 1).getTime());
 
     act(() => {
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(1);
     });
     expect(result.current).toBe(new Date(2026, 11, 2).getTime());
   });
