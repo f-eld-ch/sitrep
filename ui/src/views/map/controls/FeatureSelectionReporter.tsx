@@ -68,11 +68,6 @@ export function FeatureSelectionReporter({
     };
   }, [map, listening, clickLayerIds]);
 
-  const clear = () => {
-    setClicked(undefined);
-    dispatch({ type: "DESELECT_FEATURE", payload: null });
-  };
-
   useEffect(() => {
     if (!listening) return;
 
@@ -89,12 +84,18 @@ export function FeatureSelectionReporter({
   }, [listening, dispatch]);
 
   // The host cleared its filter: forget the selection too.
+  // The local selection is reset while rendering, the shared one from an effect.
+  const [seenToken, setSeenToken] = useState<typeof deselectToken>();
+  if (deselectToken !== seenToken) {
+    setSeenToken(deselectToken);
+    if (deselectToken !== undefined) setClicked(undefined);
+  }
+
   useEffect(() => {
     if (deselectToken === undefined) return;
 
-    clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new token clears
-  }, [deselectToken]);
+    dispatch({ type: "DESELECT_FEATURE", payload: null });
+  }, [deselectToken, dispatch]);
 
   // A feature that has not been saved yet has no messages to look up.
   const selected = clicked ?? state.selectedFeature;

@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { forwardRef, useMemo } from "react";
+import { forwardRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Message } from "types";
 import { PageTitle } from "components/ui";
@@ -17,8 +17,7 @@ const MessageTable = (
 ) => {
   const { t } = useTranslation();
   const { assignmentFilter, priorityFilter, triageFilter } = props;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const now = useMemo(() => new Date(), []);
+  const [now] = useState(() => new Date());
 
   const isFiltered =
     assignmentFilter !== "all" || triageFilter !== "all" || priorityFilter !== "all";

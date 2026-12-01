@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection } from "geojson";
-import { useContext, useMemo } from "react";
+import dayjs from "dayjs";
+import { useContext, useMemo, useState } from "react";
 import { Layer, Source } from "react-map-gl/maplibre";
 import { LayerContext } from "../LayerContext";
 import { MapTimeContext } from "../MapTimeContext";
@@ -17,10 +18,14 @@ const STYLE = createTimeLabelStyle();
 export function TimeLabels() {
   const { state } = useContext(LayerContext);
   const { asOf } = useContext(MapTimeContext);
-  // Live follows the clock only as far as the day: re-reading it on every render is enough.
-  const reference = asOf ?? new Date();
+  const [mountedAt] = useState(() => new Date());
+  // The labels only depend on the day of the reference, so only a change of day rebuilds them.
+  const referenceDay = dayjs(asOf ?? mountedAt)
+    .startOf("day")
+    .valueOf();
 
   const data = useMemo<FeatureCollection>(() => {
+    const reference = new Date(referenceDay);
     const features: Feature[] = [];
     for (const { layer, isVisible } of state.layers) {
       if (!isVisible || !layer) continue;
@@ -41,9 +46,7 @@ export function TimeLabels() {
     }
 
     return { type: "FeatureCollection", features };
-    // The label only depends on the day of the reference, so a new Date each render must not rebuild it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.layers, reference.toDateString()]);
+  }, [state.layers, referenceDay]);
 
   return (
     <Source id={SOURCE_ID} type="geojson" data={data}>
