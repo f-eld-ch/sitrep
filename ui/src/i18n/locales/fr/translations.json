@@ -332,6 +332,13 @@
   "reloadNow": "Recharger maintenant",
   "applyNextVisit": "Appliquer lors de la prochaine visite",
   "later": "Plus tard",
+  "mapSearch": {
+    "label": "Rechercher un lieu ou des coordonnées",
+    "placeholder": "Lieu ou coordonnées",
+    "searching": "Recherche en cours…",
+    "noResults": "Aucun résultat",
+    "error": "La recherche a échoué. Veuillez réessayer plus tard."
+  },
   "wmsLayerMenu": {
     "selectServer": "Sélectionner le serveur WMS",
     "customServer": "Serveur personnalisé",
