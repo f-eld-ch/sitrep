@@ -1,107 +1,64 @@
 import { faLocationDot, faSearch } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import parse from "html-react-parser";
-import debounce from "lodash/debounce";
-import { useCallback, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Marker, useMap } from "react-map-gl/maplibre";
-import { coordinateFromString } from "utils/coordinates";
-import proj4 from "proj4";
+import { Marker, type MapRef, useMap } from "react-map-gl/maplibre";
+import {
+  coordinateHit,
+  hasExtent,
+  labelText,
+  type LabelPart,
+  searchLocations,
+  type Bounds,
+  type SearchHit,
+} from "./locationSearch";
 
-const BASE_URL = "https://api3.geo.admin.ch/rest/services/api/SearchServer";
+/** How long typing has to pause before the search service is asked. */
+const DEBOUNCE_MS = 300;
+/** Shorter text finds too much to be of use. */
+const MIN_QUERY_LENGTH = 2;
+/** How close the map comes to a place that has no extent, or whose extent is tiny. */
+const POINT_ZOOM = 17;
+/** The air around a framed place, in pixels. */
+const FRAME_PADDING = 40;
+const FLIGHT_MS = 2500;
+/** Zoomed out further than this, the map shows no place the user is at, so no place is near it. */
+const NEARBY_MIN_ZOOM = 12;
+/** The view is enlarged by this much of its size on each side: a street just off screen is near. */
+const NEARBY_MARGIN = 0.5;
 
-interface SearchResult {
-  bbox?: number[];
-  features: SearchFeature[];
+/** What the places nearest to the map are searched in, or nothing when the map is zoomed out. */
+function nearView(map: MapRef | undefined): Bounds | undefined {
+  if (!map || map.getZoom() < NEARBY_MIN_ZOOM) return undefined;
+
+  const view = map.getBounds();
+  const [west, south, east, north] = [
+    view.getWest(),
+    view.getSouth(),
+    view.getEast(),
+    view.getNorth(),
+  ];
+  const [dx, dy] = [(east - west) * NEARBY_MARGIN, (north - south) * NEARBY_MARGIN];
+
+  return [west - dx, south - dy, east + dx, north + dy];
 }
 
-interface SearchFeature {
-  bbox?: number[];
-  geometry: {
-    coordinates: number[];
-    type: string;
-  };
-  id?: number | string;
-  properties: {
-    detail?: string;
-    label: string;
-    rank?: number;
-    type?: string;
-    geom_quadindex?: string;
-    lat: number;
-    lon: number;
-    objectclass?: string;
-    origin?: string;
-    weight?: number;
-    x?: number;
-    y?: number;
-    zoomlevel?: number;
-  };
-}
+type Status = "idle" | "loading" | "ready" | "error";
 
-/**
- * The text of a result's label, which comes with markup.
- *
- * Read by the browser's own parser into a document that is never shown, not stripped with a
- * pattern: a pattern is easily fooled by broken or nested tags ("<scr<script>ipt>"), and the
- * parser also decodes entities. Nothing in that document is run or loaded.
- */
-const plainText = (label: string): string =>
-  (new DOMParser().parseFromString(label, "text/html").body.textContent ?? "").trim();
+/** The origins whose labels do not say what they are: the canton of Bern, the municipality of Bern, the postcode 3011. */
+const KIND_ORIGINS = ["kantone", "gg25", "zipcode"];
 
-function search(input: string, show: (results: SearchFeature[]) => void) {
-  fetch(
-    `${BASE_URL}?${new URLSearchParams({
-      searchText: input,
-      type: "locations",
-      geometryFormat: "geojson",
-      origins: "address,gazetteer,parcel",
-      limit: "10",
-    })}`,
-  )
-    .then((response) => response.json())
-    .then((data) => {
-      show(Array.isArray(data.features) ? data.features : []);
-    })
-    .catch((error) => {
-      console.error("Error:", error);
-      show([]);
-    });
-}
+/** A label as the service writes it: the kind of place in italics, its name in bold. */
+function Label({ parts }: { parts: LabelPart[] }) {
+  return parts.map((part, index) => {
+    let node: React.ReactNode = part.text;
+    if (part.italic) node = <i>{node}</i>;
+    if (part.bold) node = <b>{node}</b>;
 
-function executeSearch(input: string, show: (results: SearchFeature[]) => void) {
-  try {
-    const coord = coordinateFromString(input);
-    if (coord) {
-      // reproject the coordinate to WGS84 for maplibre
-      const transformed = proj4(coord.coordinateSystem.epsg, "EPSG:4326", coord.coordinate);
-
-      if (transformed) {
-        const searchResult: SearchResult = {
-          features: [
-            {
-              geometry: {
-                coordinates: transformed,
-                type: "Point",
-              },
-              properties: {
-                label: `${coord.coordinateSystem.label} <strong>${coord.coordinate[1].toFixed(3)}, ${coord.coordinate[0].toFixed(3)}</strong>`,
-                detail: "",
-                lat: transformed[1],
-                lon: transformed[0],
-              },
-            },
-          ] as SearchFeature[],
-        };
-        show(searchResult.features);
-      }
-    } else {
-      search(input, show);
-    }
-  } catch (error) {
-    console.error("Error parsing coordinate:", error);
-    search(input, show);
-  }
+    // The parts have no identity but their place in the label.
+    // oxlint-disable-next-line react/no-array-index-key
+    return <Fragment key={index}>{node}</Fragment>;
+  });
 }
 
 function SearchControl() {
@@ -109,43 +66,207 @@ function SearchControl() {
   const { current: map } = useMap();
   // Where the last search took the map, so the place can still be found once the map has settled.
   const [found, setFound] = useState<{ lng: number; lat: number; label: string } | undefined>();
-  const [searchResults, setSearchResults] = useState<SearchFeature[]>([]);
-  const [input, setInput] = useState<string>("");
-  const executeSearchNow = useCallback(
-    (value: string) => executeSearch(value, setSearchResults),
-    [],
-  );
-  // One debounce for the life of the control, so a pending search can be called off: choosing a
-  // result or pressing Enter must not be followed by the search the typing had scheduled.
-  const debouncedSearch = useMemo(() => debounce(executeSearchNow, 1000), [executeSearchNow]);
+  const [input, setInput] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  // What the hits were found for, so Enter does not take the first of an earlier search.
+  const [hitsFor, setHitsFor] = useState("");
+  const [status, setStatus] = useState<Status>("idle");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const request = useRef<AbortController | undefined>(undefined);
+  // Enter was pressed before the results of what is typed arrived: take the first one when they do.
+  const chooseFirst = useRef(false);
+  const id = useId();
+  const listId = `${id}-results`;
 
-  const flyTo = useCallback(
-    (target: SearchFeature) => {
-      debouncedSearch.cancel();
-      setFound({
-        lng: target.properties.lon,
-        lat: target.properties.lat,
-        label: plainText(target.properties.label),
-      });
-      map?.flyTo({
-        center: [target.properties.lon, target.properties.lat],
-        zoom: 17,
-        animate: true,
-        duration: 2500,
-      });
-      setSearchResults([]);
+  /** The label of a hit, with its kind in italics (as the service does for places) where it has none. */
+  const labelOf = useCallback(
+    (hit: SearchHit): LabelPart[] =>
+      hit.origin !== undefined && KIND_ORIGINS.includes(hit.origin)
+        ? [{ text: t(`mapSearch.kind.${hit.origin}`), italic: true }, { text: " " }, ...hit.label]
+        : hit.label,
+    [t],
+  );
+
+  /** Whether the user is still at the control: what arrives later does not open a list elsewhere. */
+  const hasFocus = () => wrapper.current?.contains(document.activeElement) ?? false;
+
+  /** Calls off the search the typing has scheduled and the one that is under way. */
+  const cancelPending = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    request.current?.abort();
+    request.current = undefined;
+    chooseFirst.current = false;
+  }, []);
+
+  // A search that outlives the control would set the state of something that is gone.
+  useEffect(() => cancelPending, [cancelPending]);
+
+  const choose = useCallback(
+    (target: SearchHit) => {
+      cancelPending();
+      setFound({ lng: target.lon, lat: target.lat, label: labelText(labelOf(target)) });
+      if (hasExtent(target.bounds)) {
+        const [west, south, east, north] = target.bounds;
+        map?.fitBounds(
+          [
+            [west, south],
+            [east, north],
+          ],
+          { padding: FRAME_PADDING, maxZoom: POINT_ZOOM, animate: true, duration: FLIGHT_MS },
+        );
+      } else {
+        map?.flyTo({
+          center: [target.lon, target.lat],
+          zoom: POINT_ZOOM,
+          animate: true,
+          duration: FLIGHT_MS,
+        });
+      }
+      setHits([]);
+      setHitsFor("");
+      setStatus("idle");
+      setOpen(false);
+      setActive(-1);
       setInput("");
     },
-    [map, debouncedSearch],
+    [map, cancelPending, labelOf],
+  );
+
+  const runSearch = useCallback(
+    (text: string) => {
+      // The wish to take the first result belongs to this search, so it survives the abort.
+      const wantsFirst = chooseFirst.current;
+      cancelPending();
+      chooseFirst.current = wantsFirst;
+      const controller = new AbortController();
+      request.current = controller;
+      setStatus("loading");
+      setOpen(hasFocus());
+
+      searchLocations(text, { signal: controller.signal, near: nearView(map) })
+        .then((found) => {
+          if (controller.signal.aborted) return;
+          setHits(found);
+          setHitsFor(text);
+          setStatus("ready");
+          setActive(-1);
+          setOpen(hasFocus());
+          const takeFirst = chooseFirst.current;
+          chooseFirst.current = false;
+          if (takeFirst && found[0]) choose(found[0]);
+        })
+        .catch(() => {
+          // An aborted search is one that was replaced or called off: nothing to say about it.
+          if (controller.signal.aborted) return;
+          chooseFirst.current = false;
+          setHits([]);
+          setHitsFor("");
+          setStatus("error");
+          setActive(-1);
+          setOpen(hasFocus());
+        });
+    },
+    [cancelPending, choose, map],
   );
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
+    const text = value.trim();
     setInput(value);
-    debouncedSearch(value);
+    cancelPending();
+    setActive(-1);
+
+    // A coordinate needs no search service: it is offered as typed.
+    const coordinate = text === "" ? undefined : coordinateHit(text);
+    if (coordinate) {
+      setHits([coordinate]);
+      setHitsFor(text);
+      setStatus("ready");
+      setOpen(true);
+      return;
+    }
+
+    if (text.length < MIN_QUERY_LENGTH) {
+      setHits([]);
+      setHitsFor("");
+      setStatus("idle");
+      setOpen(false);
+      return;
+    }
+
+    // What was found before stays until the new answer is there, so the list does not flicker.
+    timer.current = setTimeout(() => runSearch(text), DEBOUNCE_MS);
   };
 
-  const id = useId();
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const text = input.trim();
+    // What is listed was found for what is typed: while typing goes on, the list still shows what
+    // was found for the text before, which is not what Enter or the arrow keys are for.
+    const current = hitsFor === text;
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (current && open && hits[active]) {
+        choose(hits[active]);
+      } else if (current && hits[0]) {
+        choose(hits[0]);
+      } else if (text.length >= MIN_QUERY_LENGTH) {
+        // Not answered yet: ask at once and take the first place of the answer.
+        cancelPending();
+        chooseFirst.current = true;
+        runSearch(text);
+      }
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (hits.length === 0 || !current) return;
+      e.preventDefault();
+      setOpen(true);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((current) =>
+        current === -1 && step === -1
+          ? hits.length - 1
+          : (current + step + hits.length) % hits.length,
+      );
+    } else if (e.key === "Escape") {
+      // Dismissing also calls off what is on its way: a search that is waiting or under way, and
+      // the wish to take its first place. Neither may open the list or move the map afterwards.
+      const working = timer.current !== undefined || status === "loading";
+      if (!open && !working) return;
+      e.preventDefault();
+      cancelPending();
+      if (working) setStatus("idle");
+      setOpen(false);
+      setActive(-1);
+    }
+  };
+
+  // Clicking anywhere else, the map included, closes the list.
+  useEffect(() => {
+    if (!open) return;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrapper.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  const listOpen = open && hits.length > 0;
+  const message =
+    !open || hits.length > 0
+      ? undefined
+      : status === "loading"
+        ? t("mapSearch.searching")
+        : status === "error"
+          ? t("mapSearch.error")
+          : status === "ready"
+            ? t("mapSearch.noResults")
+            : undefined;
+
   return (
     <div className="mt-3 flex items-center justify-center">
       {found && (
@@ -162,19 +283,32 @@ function SearchControl() {
           </button>
         </Marker>
       )}
-      <div className="relative">
+      <div
+        className="relative"
+        ref={wrapper}
+        onBlur={(e) => {
+          if (!wrapper.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+        }}
+      >
         <div className="flex">
           <div className="relative flex-1">
             <input
               className="w-full rounded border border-gray-300 bg-white py-1.5 pr-3 pl-9 text-sm text-gray-900 focus:ring-1 focus:ring-blue-500 focus:outline-none"
               type="search"
+              role="combobox"
+              aria-label={t("mapSearch.label")}
+              aria-autocomplete="list"
+              aria-expanded={listOpen}
+              aria-controls={listOpen ? listId : undefined}
+              aria-activedescendant={listOpen && active >= 0 ? `${listId}-${active}` : undefined}
+              aria-busy={status === "loading"}
+              autoComplete="off"
               value={input}
-              placeholder=""
+              placeholder={t("mapSearch.placeholder")}
               onChange={onChange}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                debouncedSearch.cancel();
-                executeSearchNow(input);
+              onKeyDown={onKeyDown}
+              onFocus={() => {
+                if (hits.length > 0 && hitsFor === input.trim()) setOpen(true);
               }}
             />
             <span className="pointer-events-none absolute inset-y-0 left-0 flex w-9 items-center justify-center text-sm text-gray-400">
@@ -182,21 +316,35 @@ function SearchControl() {
             </span>
           </div>
         </div>
-        {searchResults.length > 0 && (
-          <div
+        {listOpen && (
+          /* eslint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role -- a listbox of rich rows (the label is in bold and italics) cannot be a native <select> */
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={t("mapSearch.label")}
             className="absolute right-0 left-0 z-50 mt-1 rounded border border-gray-200 bg-white shadow-lg"
-            id={id}
           >
-            {searchResults?.map((result: SearchFeature) => (
-              <a
-                onClick={() => flyTo(result)}
-                key={result.id}
-                className="block cursor-pointer px-3 py-2 text-sm hover:bg-gray-100"
+            {hits.map((hit, index) => (
+              <li
+                key={hit.key}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={index === active}
+                // The input keeps the focus, so the click does not blur it before it counts.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(hit)}
+                className={`block cursor-pointer px-3 py-2 text-sm text-gray-900 hover:bg-gray-100 ${index === active ? "bg-gray-100" : ""}`}
               >
-                {parse(result.properties.label)}
-              </a>
+                <Label parts={labelOf(hit)} />
+              </li>
             ))}
-          </div>
+          </ul>
+          /* eslint-enable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role */
+        )}
+        {message && (
+          <output className="absolute right-0 left-0 z-50 mt-1 block rounded border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600 shadow-lg">
+            {message}
+          </output>
         )}
       </div>
     </div>

@@ -332,6 +332,18 @@
   "reloadNow": "Reload now",
   "applyNextVisit": "Use on your next visit",
   "later": "Later",
+  "mapSearch": {
+    "label": "Search for a place or coordinates",
+    "placeholder": "Place or coordinates",
+    "searching": "Searching…",
+    "noResults": "No results",
+    "error": "The search failed. Please try again later.",
+    "kind": {
+      "kantone": "Canton",
+      "gg25": "Municipality",
+      "zipcode": "Postcode"
+    }
+  },
   "wmsLayerMenu": {
     "selectServer": "Select WMS server",
     "customServer": "User-defined server",

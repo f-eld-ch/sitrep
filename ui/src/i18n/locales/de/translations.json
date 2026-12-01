@@ -332,6 +332,18 @@
   "reloadNow": "Jetzt neu laden",
   "applyNextVisit": "Beim nächsten Besuch anwenden",
   "later": "Später",
+  "mapSearch": {
+    "label": "Ort oder Koordinaten suchen",
+    "placeholder": "Ort oder Koordinaten",
+    "searching": "Suche läuft…",
+    "noResults": "Keine Treffer",
+    "error": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen.",
+    "kind": {
+      "kantone": "Kanton",
+      "gg25": "Gemeinde",
+      "zipcode": "PLZ"
+    }
+  },
   "wmsLayerMenu": {
     "selectServer": "WMS-Server auswählen",
     "customServer": "Benutzerdefinierter Server",

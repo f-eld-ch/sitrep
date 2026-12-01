@@ -332,6 +332,18 @@
   "reloadNow": "Aggiorna ora",
   "applyNextVisit": "Da utilizzare alla prossima visita",
   "later": "Più tardi",
+  "mapSearch": {
+    "label": "Cercare un luogo o delle coordinate",
+    "placeholder": "Luogo o coordinate",
+    "searching": "Ricerca in corso…",
+    "noResults": "Nessun risultato",
+    "error": "La ricerca non è riuscita. Riprovare più tardi.",
+    "kind": {
+      "kantone": "Cantone",
+      "gg25": "Comune",
+      "zipcode": "NPA"
+    }
+  },
   "wmsLayerMenu": {
     "selectServer": "Selezionare il server WMS",
     "customServer": "Server personalizzato",
