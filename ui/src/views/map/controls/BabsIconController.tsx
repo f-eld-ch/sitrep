@@ -1,6 +1,5 @@
 import { BabsIconProvider } from "@f-eld-ch/babs-react";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
-import { first } from "lodash";
 import { useCallback, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMap } from "react-map-gl/maplibre";
@@ -22,7 +21,11 @@ const BabsIconController = () => {
   const { state } = useContext(LayerContext);
   const { i18n } = useTranslation();
   const layer = useMemo(
-    () => first(state.layers.filter((l) => l.layer.id === state.activeLayer).map((l) => l.layer)),
+    () =>
+      state.layers
+        .filter((l) => l.layer.id === state.activeLayer)
+        .map((l) => l.layer)
+        .at(0),
     [state.layers, state.activeLayer],
   );
   const { current: map } = useMap();
@@ -34,7 +37,7 @@ const BabsIconController = () => {
     [layer, state.pendingFeatures, state.draftFeatures],
   );
   const selectedFeature = useMemo(
-    () => first(featureCollection.features.filter((f) => f.id === state.selectedFeature)),
+    () => featureCollection.features.filter((f) => f.id === state.selectedFeature).at(0),
     [featureCollection, state.selectedFeature],
   );
   const pending = usePendingFeature(selectedFeature?.id?.toString());

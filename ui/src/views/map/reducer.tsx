@@ -1,6 +1,5 @@
 import type MapboxDraw from "@mapbox/mapbox-gl-draw";
 import type { GeoJsonProperties, Geometry } from "geojson";
-import { first } from "lodash";
 import type { Layer } from "types/layer";
 import type {
   ActiveLayerState,
@@ -340,7 +339,7 @@ export const activeLayerReducer = (state: ActiveLayerState, action: LayersAction
           layer.sourceIncidentId === action.payload.viewedIncidentId,
       );
       const firstEditableLayer = (
-        ownLayers.find((layer) => layer.kind === action.payload.preferredKind) ?? first(ownLayers)
+        ownLayers.find((layer) => layer.kind === action.payload.preferredKind) ?? ownLayers.at(0)
       )?.id;
 
       if (state === undefined) {

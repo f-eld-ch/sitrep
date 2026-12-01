@@ -7,7 +7,8 @@ import { BABS_SPRITE_BASE } from "components/babs/iconResolver";
 import EnrichedLayerFeatures, { EnrichedSymbolSource } from "components/map/EnrichedLayerFeatures";
 import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from "geojson";
 import { clsx } from "clsx";
-import { first, isEqual, omitBy, throttle } from "lodash";
+import isEqual from "lodash/isEqual";
+import throttle from "lodash/throttle";
 import * as maplibre from "maplibre-gl";
 import { setMaxParallelImageRequests, setWorkerCount, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -66,6 +67,7 @@ import { PendingFeaturesGuard } from "./controls/PendingFeaturesGuard";
 import { LayerContext, LayersProvider } from "./LayerContext";
 import { useMapLoaded } from "./useMapLoaded";
 import { IncidentContext } from "utils";
+import { omitBy } from "utils/omitBy";
 import { createMapStyle } from "./styleGenerator";
 
 // Initialize maplibregl globals once at module load to avoid repeated side-effects
@@ -651,7 +653,11 @@ function ActiveLayer() {
   const { drawingMessage } = useContext(MapTimeContext);
   const { incidentId } = useParams();
   const activeLayer = useMemo(
-    () => first(state.layers.filter((l) => l.layer.id === state.activeLayer).map((l) => l.layer)),
+    () =>
+      state.layers
+        .filter((l) => l.layer.id === state.activeLayer)
+        .map((l) => l.layer)
+        .at(0),
     [state.layers, state.activeLayer],
   );
   const activeLayerDrawn = useActiveLayerDrawn();
@@ -784,7 +790,7 @@ function Draw() {
       }
 
       if (features?.length > 0) {
-        const feature = first(features);
+        const feature = features.at(0);
         dispatch({
           type: "SELECT_FEATURE",
           payload: { id: feature?.id?.toString() },
@@ -837,7 +843,10 @@ function Draw() {
       const isGeometryOnly = e.action === "reverseDirection";
       // The saved state of a feature, to tell whether pressing save changes anything.
       const savedFeatures = layerToFeatureCollection(
-        first(state.layers.filter((l) => l.layer.id === state.activeLayer).map((l) => l.layer)),
+        state.layers
+          .filter((l) => l.layer.id === state.activeLayer)
+          .map((l) => l.layer)
+          .at(0),
       ).features;
       const meaningful = (properties: GeoJsonProperties) =>
         omitBy(properties, (v) => v === undefined || v === "");

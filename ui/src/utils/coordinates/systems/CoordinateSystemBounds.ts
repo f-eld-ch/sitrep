@@ -5,7 +5,6 @@ import { type Coord, lineString, points } from "@turf/helpers";
 import { lineSplit } from "@turf/line-split";
 
 import type { Feature, FeatureCollection, GeoJsonProperties, LineString } from "geojson";
-import { sortBy } from "lodash";
 import type { SingleCoordinate } from "utils/coordinates";
 
 interface CoordinateSystemBoundsProps {
@@ -42,12 +41,16 @@ function reassembleLineSegments(
   let candidateFeatures = path.features;
   const orderedFeatures: Feature<LineString, GeoJsonProperties>[] = [];
   while (candidateFeatures.length > 0) {
-    candidateFeatures = sortBy(candidateFeatures, (f) => {
-      if (f.geometry) {
-        return distance(origin, f.geometry.coordinates[0]);
-      }
-      throw new Error("Feature missing geometry");
-    });
+    candidateFeatures = candidateFeatures
+      .map((f) => {
+        if (!f.geometry) {
+          throw new Error("Feature missing geometry");
+        }
+        // Measured once per feature, not once per comparison.
+        return { f, away: distance(origin, f.geometry.coordinates[0]) };
+      })
+      .sort((a, b) => a.away - b.away)
+      .map(({ f }) => f);
     const closest = candidateFeatures.shift() as Feature<LineString, GeoJsonProperties>;
     // biome-ignore lint/style/noParameterAssign: upstream solution
     origin = closest.geometry.coordinates[closest.geometry.coordinates.length - 1];

@@ -2,7 +2,6 @@ import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
 import { faPaperclip, faSpinner, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import uniq from "lodash/uniq";
 import React, {
   useCallback,
   useContext,
@@ -57,6 +56,9 @@ export { ReactEditor } from "./MarkdownEditor";
 export { ReactPreview } from "./Markdown";
 
 const EMPTY_MESSAGES: Message[] = [];
+
+/** Each distinct value once, in the order it first appears. */
+const uniq = <T,>(items: T[]): T[] => [...new Set(items)];
 
 function Editor() {
   const { t } = useTranslation();

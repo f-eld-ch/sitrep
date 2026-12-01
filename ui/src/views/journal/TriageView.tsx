@@ -11,8 +11,6 @@ import {
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { clsx } from "clsx";
-import reject from "lodash/reject";
-import union from "lodash/union";
 import {
   Fragment,
   type ReactNode,
@@ -1197,7 +1195,7 @@ export function DivisionFlowChips({
               <button
                 type="button"
                 className="bg-primary/20 px-2 py-0.5 text-primary transition-colors hover:bg-primary/30"
-                onClick={() => onChange(reject(assignments, (e) => e.id === d.id))}
+                onClick={() => onChange(assignments.filter((e) => e.id !== d.id))}
               >
                 <FontAwesomeIcon icon={faMinus} />
               </button>
@@ -1205,7 +1203,7 @@ export function DivisionFlowChips({
               <button
                 type="button"
                 className="bg-success/20 px-2 py-0.5 text-success transition-colors hover:bg-success/30"
-                onClick={() => onChange(union(assignments, [d]))}
+                onClick={() => onChange([...new Set([...assignments, d])])}
               >
                 <FontAwesomeIcon icon={faPlus} />
               </button>

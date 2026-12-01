@@ -1,11 +1,11 @@
 import type { BabsCategoryNumber, BabsIconId } from "@f-eld-ch/babs-core";
 import type { GeoJsonProperties } from "geojson";
-import { isUndefined, omitBy } from "lodash";
+import { omitBy } from "utils/omitBy";
 import { aliasFor } from "./iconResolver";
 import { rotationAllowed, unsupportedLabelKeys } from "./labelSchema";
 import { ColorForCategory } from "./lineAndZoneTypes";
 
-const isEmptyValue = (v: unknown): boolean => isUndefined(v) || v === "";
+const isEmptyValue = (v: unknown): boolean => v === undefined || v === "";
 
 /**
  * The properties of a point after a symbol was chosen for it, from wherever it was chosen: the

@@ -13,7 +13,8 @@ import {
 import { EnrichLineStringMap, EnrichPolygonMap } from "components/map/enrichment/registry";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
 import dayjs from "dayjs";
-import { isEqual, isUndefined, omitBy } from "lodash";
+import isEqual from "lodash/isEqual";
+import { omitBy } from "utils/omitBy";
 import { Button } from "components/ui";
 import { useCallback, useContext, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +22,7 @@ import { useMap } from "react-map-gl/maplibre";
 import { LayerContext } from "../LayerContext";
 import { hasType, registerSaveOfOpenFeature } from "../pending";
 
-const isEmptyValue = (v: unknown): boolean => isUndefined(v) || v === "";
+const isEmptyValue = (v: unknown): boolean => v === undefined || v === "";
 const UN_SIGN_ICON = "2109a";
 const UN_SIGN_FIELDS = {
   kemler: "kemler",
@@ -113,7 +114,7 @@ export function FeatureForm({
   const [values, setValues] = useState<Record<string, string>>(valuesFromFeature);
   const [rotation, setRotation] = useState<number>(selectedFeature?.properties?.iconRotation ?? 0);
   const [rotationFixed, setRotationFixed] = useState<boolean>(
-    canRotate && !isUndefined(selectedFeature?.properties?.iconRotation),
+    canRotate && selectedFeature?.properties?.iconRotation !== undefined,
   );
 
   /** Where the arrow is: what is stored, else the default of its kind (see `defaultArrowAt`). */
@@ -130,7 +131,7 @@ export function FeatureForm({
     setSyncedFeature(selectedFeature);
     setValues(valuesFromFeature());
     setRotation(selectedFeature?.properties?.iconRotation ?? 0);
-    setRotationFixed(canRotate && !isUndefined(selectedFeature?.properties?.iconRotation));
+    setRotationFixed(canRotate && selectedFeature?.properties?.iconRotation !== undefined);
     setArrowAt(arrowAtOf());
   }
 
