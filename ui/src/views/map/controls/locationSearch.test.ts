@@ -125,13 +125,47 @@ describe("searchLocations", () => {
     expect(labelText(hit.label)).toBe("Thun (BE) - Heimberg,Thun");
   });
 
-  it("asks for the cantons ('kantone', the name the service has for them) and the municipalities", async () => {
+  const searchParamsOf = (fetchMock: ReturnType<typeof vi.fn>, call = 0) =>
+    new URL(fetchMock.mock.calls[call][0]).searchParams;
+
+  it("asks the documented endpoint for places in degrees", async () => {
     const fetchMock = answer([]);
 
-    await searchLocations("Aargau");
+    await searchLocations("Thun");
 
-    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("origins")).toBe(
-      "address,gazetteer,parcel,kantone,gg25",
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(url.origin + url.pathname).toBe(
+      "https://api3.geo.admin.ch/rest/services/ech/SearchServer",
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      searchText: "Thun",
+      type: "locations",
+      geometryFormat: "geojson",
+      origins: "zipcode,address,gazetteer,kantone,gg25",
+      sr: "4326",
+      limit: "10",
+    });
+  });
+
+  it("asks for the postcodes, cantons ('kantone', as the service names them) and municipalities, but not the parcels", async () => {
+    const fetchMock = answer([]);
+
+    await searchLocations("3011");
+
+    const origins = searchParamsOf(fetchMock).get("origins")!.split(",");
+    expect(origins).toEqual(expect.arrayContaining(["zipcode", "kantone", "gg25"]));
+    // a parcel is found by its number: "3011" would bring up one in every municipality
+    expect(origins).not.toContain("parcel");
+    expect(origins).not.toContain("cantons");
+  });
+
+  it("asks with the first ten words of a longer text, which the service would refuse", async () => {
+    const fetchMock = answer([]);
+
+    await searchLocations("  eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf  ");
+
+    expect(searchParamsOf(fetchMock).get("searchText")).toBe(
+      "eins zwei drei vier fünf sechs sieben acht neun zehn",
     );
   });
 
@@ -146,14 +180,13 @@ describe("searchLocations", () => {
     expect(labelText(hit.label)).toBe("Thun (BE)");
   });
 
-  it("passes the signal on, and the language the service has", async () => {
+  it("passes the signal on", async () => {
     const fetchMock = answer([]);
     const signal = new AbortController().signal;
 
-    await searchLocations("Thun", { signal, language: "it" });
+    await searchLocations("Thun", { signal });
 
     expect(fetchMock.mock.calls[0][1]).toEqual({ signal });
-    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("lang")).toBe("it");
   });
 
   it("gives no bounds for a place whose box is not one", async () => {
@@ -197,6 +230,154 @@ describe("searchLocations", () => {
 
     expect(error).not.toBeInstanceOf(SearchError);
     expect(controller.signal.aborted).toBe(true);
+  });
+});
+
+describe("searchLocations near the map", () => {
+  const place = (id: number, label: string, lon: number, lat: number, bbox?: number[]) => ({
+    id,
+    bbox,
+    properties: { label, lon, lat, origin: "address" },
+  });
+
+  /** The places of the whole country, and those near the map: the two requests are told apart by their projection. */
+  const service = (everywhere: unknown[] | Error, nearby: unknown[] | Error) => {
+    const fetchMock = vi.fn((url: string) => {
+      const answers = new URL(url).searchParams.get("sr") === "2056" ? nearby : everywhere;
+      return answers instanceof Error
+        ? Promise.reject(answers)
+        : Promise.resolve({ ok: true, json: () => Promise.resolve({ features: answers }) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    return fetchMock;
+  };
+
+  // What the map of Bern shows, in degrees.
+  const NEAR: [number, number, number, number] = [7.4, 46.93, 7.47, 46.97];
+
+  it("does not ask for the places near the map when it is not told where the map is", async () => {
+    const fetchMock = service([], []);
+
+    await searchLocations("Bahnhofstrasse");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for a few places in a box in LV95, nearest first, and for those of the whole country", async () => {
+    const fetchMock = service([], []);
+
+    await searchLocations("Bahnhofstrasse", { near: NEAR });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const calls = fetchMock.mock.calls.map(([url]) => new URL(url).searchParams);
+    const everywhere = calls.find((p) => p.get("sr") === "4326")!;
+    const nearby = calls.find((p) => p.get("sr") === "2056")!;
+    expect(everywhere.has("bbox")).toBe(false);
+    expect(everywhere.get("limit")).toBe("10");
+    expect(nearby.get("limit")).toBe("4");
+    expect(nearby.get("sortbbox")).toBe("true");
+    // an area that has the map inside it is near any map: only what is somewhere in particular
+    expect(nearby.get("origins")).toBe("address,gazetteer");
+    expect(everywhere.get("origins")).toBe("zipcode,address,gazetteer,kantone,gg25");
+    // the south west and the north east of Bern's map, in the Swiss grid
+    const [west, south, east, north] = nearby.get("bbox")!.split(",").map(Number);
+    expect(west).toBeGreaterThan(2_590_000);
+    expect(east).toBeGreaterThan(west);
+    expect(south).toBeGreaterThan(1_190_000);
+    expect(north).toBeGreaterThan(south);
+    expect(west).toBeLessThan(2_600_000);
+    expect(north).toBeLessThan(1_210_000);
+  });
+
+  it("lists the places near the map first, then those of the whole country", async () => {
+    service(
+      [
+        place(1, "Bahnhofstrasse 1 Zürich", 8.54, 47.37),
+        place(2, "Bahnhofstrasse 2 Zürich", 8.54, 47.37),
+      ],
+      [place(3, "Bahnhofstrasse 1 Belp", 7.5, 46.89)],
+    );
+
+    const hits = await searchLocations("Bahnhofstrasse", { near: NEAR });
+
+    expect(hits.map((h) => labelText(h.label))).toEqual([
+      "Bahnhofstrasse 1 Belp",
+      "Bahnhofstrasse 1 Zürich",
+      "Bahnhofstrasse 2 Zürich",
+    ]);
+  });
+
+  it("lists a place that is near the map and in the whole country once, in front", async () => {
+    const belp = place(3, "Bahnhofstrasse 1 Belp", 7.5, 46.89);
+    service([place(1, "Bahnhofstrasse 1 Zürich", 8.54, 47.37), { ...belp, id: 9 }], [belp]);
+
+    const hits = await searchLocations("Bahnhofstrasse", { near: NEAR });
+
+    expect(hits.map((h) => labelText(h.label))).toEqual([
+      "Bahnhofstrasse 1 Belp",
+      "Bahnhofstrasse 1 Zürich",
+    ]);
+  });
+
+  it("lists no more than ten places, and gives each its own key even when the ids are the same", async () => {
+    service(
+      Array.from({ length: 10 }, (_, i) => place(i, `Weg ${i}`, 8 + i / 100, 47)),
+      Array.from({ length: 4 }, (_, i) => place(i, `Gasse ${i}`, 7 + i / 100, 46.9)),
+    );
+
+    const hits = await searchLocations("Weg", { near: NEAR });
+
+    expect(hits).toHaveLength(10);
+    // the four near places, then the first six of the others
+    expect(labelText(hits[0].label)).toBe("Gasse 0");
+    expect(labelText(hits[9].label)).toBe("Weg 5");
+    expect(new Set(hits.map((h) => h.key)).size).toBe(10);
+  });
+
+  it("projects the box of a place near the map back to degrees", async () => {
+    // a box of a kilometre in LV95, at the origin of the grid in Bern
+    service([], [place(1, "Bern", 7.4386, 46.9511, [2_600_000, 1_200_000, 2_601_000, 1_201_000])]);
+
+    const [hit] = await searchLocations("Bern", { near: NEAR });
+
+    const [west, south, east, north] = hit.bounds!;
+    expect(west).toBeCloseTo(7.4386, 3);
+    expect(south).toBeCloseTo(46.9511, 3);
+    // about 1.3 km east, 1.1 km north: a few thousandths of a degree
+    expect(east - west).toBeGreaterThan(0.005);
+    expect(east - west).toBeLessThan(0.02);
+    expect(north - south).toBeGreaterThan(0.005);
+    expect(north - south).toBeLessThan(0.02);
+  });
+
+  it("still gives the places of the whole country when the search near the map fails", async () => {
+    service([place(1, "Bahnhofstrasse 1 Zürich", 8.54, 47.37)], new Error("offline"));
+
+    const hits = await searchLocations("Bahnhofstrasse", { near: NEAR });
+
+    expect(hits).toHaveLength(1);
+  });
+
+  it("fails when the search of the whole country fails, whatever was found near the map", async () => {
+    service(new Error("offline"), [place(3, "Bahnhofstrasse 1 Belp", 7.5, 46.89)]);
+
+    await expect(searchLocations("Bahnhofstrasse", { near: NEAR })).rejects.toThrow(SearchError);
+  });
+
+  it("rejects when it is aborted, and not with the places near the map", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        controller.abort();
+        return Promise.reject(controller.signal.reason);
+      }),
+    );
+
+    await expect(
+      searchLocations("Bahnhofstrasse", { near: NEAR, signal: controller.signal }),
+    ).rejects.not.toBeInstanceOf(SearchError);
   });
 });
 

@@ -1,10 +1,29 @@
 import proj4 from "proj4";
 import { coordinateFromString } from "utils/coordinates";
 
-const BASE_URL = "https://api3.geo.admin.ch/rest/services/api/SearchServer";
+const BASE_URL = "https://api3.geo.admin.ch/rest/services/ech/SearchServer";
 
-/** The languages the search service writes its labels in. */
-const SERVICE_LANGUAGES = ["de", "fr", "it", "rm", "en"];
+/**
+ * What is searched, as the service names it: the postcodes, the addresses, the places of the
+ * gazetteer, the cantons ("kantone": "cantons" is refused with a 400) and the municipalities
+ * ("gg25"). Parcels are left out on purpose: they are found by their number, so a postcode or a
+ * house number brings up the parcels of every municipality with it.
+ */
+const ORIGINS = "zipcode,address,gazetteer,kantone,gg25";
+
+/**
+ * What is searched near the map. Only what is somewhere in particular: a canton or a municipality
+ * that has the map inside it is near any map, and would be listed in front of the one that was
+ * meant ("Bern" with the map on Thun) for being so.
+ */
+const NEARBY_ORIGINS = "address,gazetteer";
+
+/** The service refuses a text of more words than this. */
+const MAX_WORDS = 10;
+/** How many places are listed. */
+const LIMIT = 10;
+/** How many of them are the places nearest to what the map shows, listed first. */
+const NEARBY_LIMIT = 4;
 
 /** A box of geographic degrees: west, south, east, north. */
 export type Bounds = [west: number, south: number, east: number, north: number];
@@ -128,15 +147,38 @@ interface ServiceFeature {
   };
 }
 
-/** The places of a response of the search service; nothing in it is trusted to be there. */
-function hitsFromResponse(data: unknown): SearchHit[] {
+/** A place as it comes out of a response, before it has its place in the list. */
+type Found = Omit<SearchHit, "key"> & { id: number | string | undefined };
+
+/** The box of an LV95 box, in degrees: its four corners, as the grid is turned against north. */
+function lv95ToDegrees(box: unknown): Bounds | undefined {
+  if (!Array.isArray(box) || box.length < 4 || !box.every(isFiniteNumber)) return undefined;
+
+  const [west, south, east, north] = box as number[];
+  const corners = [
+    [west, south],
+    [east, south],
+    [west, north],
+    [east, north],
+  ].map(([x, y]) => proj4("EPSG:2056", "EPSG:4326", [x, y]));
+  const lons = corners.map(([lon]) => lon);
+  const lats = corners.map(([, lat]) => lat);
+
+  return toBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]);
+}
+
+/**
+ * The places of a response of the search service; nothing in it is trusted to be there.
+ * `boxIn` is the projection the boxes of the places are in: `lat` and `lon` are degrees whichever
+ * projection was asked for, but a box comes in the one that was.
+ */
+function foundInResponse(data: unknown, boxIn: "4326" | "2056"): Found[] {
   const features = (data as { features?: unknown } | null)?.features;
   if (!Array.isArray(features)) {
     throw new SearchError("The search service did not answer with places");
   }
 
-  const seen = new Set<string>();
-  const hits: SearchHit[] = [];
+  const found: Found[] = [];
   for (const feature of features as ServiceFeature[]) {
     const { label, lon, lat, origin } = feature?.properties ?? {};
     const at = position(lon, lat);
@@ -145,48 +187,50 @@ function hitsFromResponse(data: unknown): SearchHit[] {
     const parts = parseLabel(label);
     if (parts.length === 0) continue;
 
-    // The service lists the same place twice at times, once with a line break in its name.
-    const sameAs = `${labelText(parts)}|${at[0].toFixed(5)}|${at[1].toFixed(5)}`;
-    if (seen.has(sameAs)) continue;
-    seen.add(sameAs);
-
-    hits.push({
-      // The ids are only unique within an origin.
-      key: `${typeof origin === "string" ? origin : "place"}-${feature.id ?? hits.length}-${hits.length}`,
+    found.push({
+      id: feature.id,
       label: parts,
       origin: typeof origin === "string" ? origin : undefined,
       lon: at[0],
       lat: at[1],
-      bounds: toBounds(feature.bbox),
+      bounds: boxIn === "4326" ? toBounds(feature.bbox) : lv95ToDegrees(feature.bbox),
     });
   }
 
-  return hits;
+  return found;
 }
 
-/**
- * Asks the swisstopo search service for the places called `text`, in `language` when the service
- * knows it. The geometry is requested in WGS84 (`sr=4326`), so a place's bounding box comes as
- * degrees and needs no reprojection here.
- *
- * Rejects with the abort reason when `signal` is aborted, and with a `SearchError` when the
- * service fails or answers with something else than places.
- */
-export async function searchLocations(
-  text: string,
-  { signal, language }: { signal?: AbortSignal; language?: string } = {},
-): Promise<SearchHit[]> {
+/** The first `MAX_WORDS` words: the service refuses more, and what follows is rarely needed. */
+const limitWords = (text: string): string => text.trim().split(/\s+/).slice(0, MAX_WORDS).join(" ");
+
+interface Request {
+  text: string;
+  limit: number;
+  signal?: AbortSignal;
+  /** Only the places inside this box (degrees), nearest to its middle first. */
+  near?: Bounds;
+}
+
+/** One request to the service, and what it found. */
+async function request({ text, limit, signal, near }: Request): Promise<Found[]> {
+  // Places come in degrees, so their box needs no reprojection. The service takes a box only in
+  // the Swiss grids and only with the same projection for the places, so a request for the places
+  // near the map is made in LV95 and its boxes are projected back.
   const params = new URLSearchParams({
-    searchText: text,
+    searchText: limitWords(text),
     type: "locations",
     geometryFormat: "geojson",
-    // The cantons are "kantone" for the service ("cantons" is refused with a 400), the
-    // municipalities "gg25".
-    origins: "address,gazetteer,parcel,kantone,gg25",
-    sr: "4326",
-    limit: "10",
+    origins: near ? NEARBY_ORIGINS : ORIGINS,
+    sr: near ? "2056" : "4326",
+    limit: String(limit),
   });
-  if (language && SERVICE_LANGUAGES.includes(language)) params.set("lang", language);
+  if (near) {
+    const [west, south, east, north] = near;
+    const [minX, minY] = proj4("EPSG:4326", "EPSG:2056", [west, south]);
+    const [maxX, maxY] = proj4("EPSG:4326", "EPSG:2056", [east, north]);
+    params.set("bbox", [minX, minY, maxX, maxY].map(Math.round).join(","));
+    params.set("sortbbox", "true");
+  }
 
   let data: unknown;
   try {
@@ -198,7 +242,50 @@ export async function searchLocations(
     throw new SearchError(error instanceof Error ? error.message : "The search failed");
   }
 
-  return hitsFromResponse(data);
+  return foundInResponse(data, near ? "2056" : "4326");
+}
+
+/**
+ * Asks the swisstopo search service for the places called `text`.
+ *
+ * With `near`, the bounds of what the map shows (degrees), the places nearest to them come
+ * first: a street name is rarely wanted in a place that is not where the map is. The service
+ * only filters by a box, it does not prefer it, so those are a second request, made at the same
+ * time as the one for the whole country, and a few of them go in front of its places. Failing to
+ * find places near the map is no failure of the search.
+ *
+ * Rejects with the abort reason when `signal` is aborted, and with a `SearchError` when the
+ * service fails or answers with something else than places.
+ */
+export async function searchLocations(
+  text: string,
+  { signal, near }: { signal?: AbortSignal; near?: Bounds } = {},
+): Promise<SearchHit[]> {
+  const [everywhere, nearby] = await Promise.all([
+    request({ text, limit: LIMIT, signal }),
+    near
+      ? request({ text, limit: NEARBY_LIMIT, signal, near }).catch((error) => {
+          if (signal?.aborted) throw error;
+          return [] as Found[];
+        })
+      : Promise.resolve([] as Found[]),
+  ]);
+
+  // The service lists the same place twice at times, once with a line break in its name, and a
+  // place near the map is also among those of the whole country.
+  const seen = new Set<string>();
+  const hits: SearchHit[] = [];
+  for (const place of [...nearby, ...everywhere]) {
+    const sameAs = `${labelText(place.label)}|${place.lon.toFixed(5)}|${place.lat.toFixed(5)}`;
+    if (seen.has(sameAs) || hits.length >= LIMIT) continue;
+    seen.add(sameAs);
+
+    // The ids are only unique within an origin, and not between the two requests.
+    const { id, ...hit } = place;
+    hits.push({ ...hit, key: `${hit.origin ?? "place"}-${id ?? ""}-${hits.length}` });
+  }
+
+  return hits;
 }
 
 /** Thousands marked the Swiss way, 2’600’000. */

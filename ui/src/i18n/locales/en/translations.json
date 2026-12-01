@@ -340,7 +340,8 @@
     "error": "The search failed. Please try again later.",
     "kind": {
       "kantone": "Canton",
-      "gg25": "Municipality"
+      "gg25": "Municipality",
+      "zipcode": "Postcode"
     }
   },
   "wmsLayerMenu": {

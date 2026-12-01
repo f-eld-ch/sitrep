@@ -340,7 +340,8 @@
     "error": "La ricerca non è riuscita. Riprovare più tardi.",
     "kind": {
       "kantone": "Cantone",
-      "gg25": "Comune"
+      "gg25": "Comune",
+      "zipcode": "NPA"
     }
   },
   "wmsLayerMenu": {

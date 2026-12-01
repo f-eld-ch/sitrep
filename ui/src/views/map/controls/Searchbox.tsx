@@ -2,13 +2,14 @@ import { faLocationDot, faSearch } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Marker, useMap } from "react-map-gl/maplibre";
+import { Marker, type MapRef, useMap } from "react-map-gl/maplibre";
 import {
   coordinateHit,
   hasExtent,
   labelText,
   type LabelPart,
   searchLocations,
+  type Bounds,
   type SearchHit,
 } from "./locationSearch";
 
@@ -21,11 +22,31 @@ const POINT_ZOOM = 17;
 /** The air around a framed place, in pixels. */
 const FRAME_PADDING = 40;
 const FLIGHT_MS = 2500;
+/** Zoomed out further than this, the map shows no place the user is at, so no place is near it. */
+const NEARBY_MIN_ZOOM = 12;
+/** The view is enlarged by this much of its size on each side: a street just off screen is near. */
+const NEARBY_MARGIN = 0.5;
+
+/** What the places nearest to the map are searched in, or nothing when the map is zoomed out. */
+function nearView(map: MapRef | undefined): Bounds | undefined {
+  if (!map || map.getZoom() < NEARBY_MIN_ZOOM) return undefined;
+
+  const view = map.getBounds();
+  const [west, south, east, north] = [
+    view.getWest(),
+    view.getSouth(),
+    view.getEast(),
+    view.getNorth(),
+  ];
+  const [dx, dy] = [(east - west) * NEARBY_MARGIN, (north - south) * NEARBY_MARGIN];
+
+  return [west - dx, south - dy, east + dx, north + dy];
+}
 
 type Status = "idle" | "loading" | "ready" | "error";
 
-/** The origins whose labels do not say what they are: the canton of Bern, the municipality of Bern. */
-const KIND_ORIGINS = ["kantone", "gg25"];
+/** The origins whose labels do not say what they are: the canton of Bern, the municipality of Bern, the postcode 3011. */
+const KIND_ORIGINS = ["kantone", "gg25", "zipcode"];
 
 /** A label as the service writes it: the kind of place in italics, its name in bold. */
 function Label({ parts }: { parts: LabelPart[] }) {
@@ -41,7 +62,7 @@ function Label({ parts }: { parts: LabelPart[] }) {
 }
 
 function SearchControl() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { current: map } = useMap();
   // Where the last search took the map, so the place can still be found once the map has settled.
   const [found, setFound] = useState<{ lng: number; lat: number; label: string } | undefined>();
@@ -59,7 +80,6 @@ function SearchControl() {
   const chooseFirst = useRef(false);
   const id = useId();
   const listId = `${id}-results`;
-  const language = i18n.resolvedLanguage;
 
   /** The label of a hit, with its kind in italics (as the service does for places) where it has none. */
   const labelOf = useCallback(
@@ -124,7 +144,7 @@ function SearchControl() {
       setStatus("loading");
       setOpen(true);
 
-      searchLocations(text, { signal: controller.signal, language })
+      searchLocations(text, { signal: controller.signal, near: nearView(map) })
         .then((found) => {
           if (controller.signal.aborted) return;
           setHits(found);
@@ -147,7 +167,7 @@ function SearchControl() {
           setOpen(true);
         });
     },
-    [cancelPending, choose, language],
+    [cancelPending, choose, map],
   );
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -6,15 +6,10 @@ const mocks = vi.hoisted(() => ({
   flyTo: vi.fn(),
   fitBounds: vi.fn(),
   map: { current: undefined as unknown },
-  language: { current: "de" },
+  zoom: { current: 10 },
 }));
 
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { resolvedLanguage: mocks.language.current },
-  }),
-}));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("react-map-gl/maplibre", () => ({
   useMap: () => ({ current: mocks.map.current }),
   Marker: ({
@@ -64,8 +59,19 @@ beforeEach(() => {
   fetchMock.mockReset();
   mocks.flyTo.mockReset();
   mocks.fitBounds.mockReset();
-  mocks.language.current = "de";
-  mocks.map.current = { flyTo: mocks.flyTo, fitBounds: mocks.fitBounds };
+  mocks.zoom.current = 10;
+  mocks.map.current = {
+    flyTo: mocks.flyTo,
+    fitBounds: mocks.fitBounds,
+    getZoom: () => mocks.zoom.current,
+    // what the map of Bern shows
+    getBounds: () => ({
+      getWest: () => 7.4,
+      getSouth: () => 46.93,
+      getEast: () => 7.48,
+      getNorth: () => 46.97,
+    }),
+  };
 });
 
 afterEach(() => {
@@ -89,40 +95,126 @@ describe("Searchbox", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const url = new URL(fetchMock.mock.calls[0][0]);
       expect(url.origin + url.pathname).toBe(
-        "https://api3.geo.admin.ch/rest/services/api/SearchServer",
+        "https://api3.geo.admin.ch/rest/services/ech/SearchServer",
       );
       expect(Object.fromEntries(url.searchParams)).toEqual({
         searchText: "Bern",
         type: "locations",
         geometryFormat: "geojson",
-        origins: "address,gazetteer,parcel,kantone,gg25",
+        origins: "zipcode,address,gazetteer,kantone,gg25",
         // places come in degrees, so their extent needs no reprojection
         sr: "4326",
-        lang: "de",
         limit: "10",
       });
     });
 
-    it("asks in the language of the app, when the service has it", async () => {
+    it("asks for the places near the map as well, once it is zoomed in", async () => {
       respond([]);
-      mocks.language.current = "fr";
+      mocks.zoom.current = 14;
       render(<SearchControl />);
 
-      type("Berne");
+      type("Bahnhofstrasse");
       await settle();
 
-      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("lang")).toBe("fr");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const nearby = fetchMock.mock.calls
+        .map(([url]) => new URL(url).searchParams)
+        .find((params) => params.get("sr") === "2056")!;
+      // the view of the map, and half as much again on every side
+      const [west, south, east, north] = nearby.get("bbox")!.split(",").map(Number);
+      expect(east - west).toBeGreaterThan(11_000);
+      expect(east - west).toBeLessThan(13_500);
+      expect(north - south).toBeGreaterThan(8_000);
+      expect(north - south).toBeLessThan(10_000);
     });
 
-    it("leaves the language out when the service does not know it", async () => {
+    it("asks for the places of the whole country only when the map is zoomed out", async () => {
       respond([]);
-      mocks.language.current = "es";
+      mocks.zoom.current = 11.9;
       render(<SearchControl />);
 
-      type("Berna");
+      type("Bahnhofstrasse");
       await settle();
 
-      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.has("lang")).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("sr")).toBe("4326");
+    });
+
+    it("asks for the places of the whole country when there is no map", async () => {
+      respond([]);
+      mocks.map.current = undefined;
+      render(<SearchControl />);
+
+      type("Bahnhofstrasse");
+      await settle();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("lists what is near the map before what is not", async () => {
+      mocks.zoom.current = 14;
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              features:
+                new URL(url).searchParams.get("sr") === "2056"
+                  ? [geoAdminResult(2, "Bahnhofstrasse 1 Bern", 7.44, 46.95, { origin: "address" })]
+                  : [
+                      geoAdminResult(1, "Bahnhofstrasse 1 Zürich", 8.54, 47.37, {
+                        origin: "address",
+                      }),
+                    ],
+            }),
+        }),
+      );
+      render(<SearchControl />);
+
+      type("Bahnhofstrasse");
+      await settle();
+
+      expect(options().map((o) => o.textContent)).toEqual([
+        "Bahnhofstrasse 1 Bern",
+        "Bahnhofstrasse 1 Zürich",
+      ]);
+      // Enter takes the first: the one near the map
+      press("Enter");
+      expect(mocks.flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [7.44, 46.95] }));
+    });
+
+    it("lists what is found of the whole country when the search near the map fails", async () => {
+      mocks.zoom.current = 14;
+      fetchMock.mockImplementation((url: string) =>
+        new URL(url).searchParams.get("sr") === "2056"
+          ? Promise.reject(new Error("offline"))
+          : Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  features: [geoAdminResult(1, "Bahnhofstrasse 1 Zürich", 8.54, 47.37)],
+                }),
+            }),
+      );
+      render(<SearchControl />);
+
+      type("Bahnhofstrasse");
+      await settle();
+
+      expect(options()).toHaveLength(1);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("asks with the first ten words of what is typed", async () => {
+      respond([]);
+      render(<SearchControl />);
+
+      type("eins zwei drei vier fünf sechs sieben acht neun zehn elf");
+      await settle();
+
+      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get("searchText")).toBe(
+        "eins zwei drei vier fünf sechs sieben acht neun zehn",
+      );
     });
 
     it("does not search for less than two characters", async () => {
@@ -185,22 +277,24 @@ describe("Searchbox", () => {
       expect(options()).toHaveLength(2);
     });
 
-    it("says whether a result is a canton or a municipality, which the service does not", async () => {
+    it("says whether a result is a canton, a municipality or a postcode, which the service does not", async () => {
       respond([
         geoAdminResult(1, "<b>Bern (BE)</b>", 7.44, 46.95, { origin: "gg25" }),
         geoAdminResult(2, "<b>Bern</b>", 7.64, 46.82, { origin: "kantone" }),
         geoAdminResult(3, "<i>Ort</i> <b>Bern</b> (BE)", 7.44, 46.95, { origin: "gazetteer" }),
+        geoAdminResult(4, "<b>3011</b> - Bern", 7.44, 46.95, { origin: "zipcode" }),
       ]);
       render(<SearchControl />);
 
       type("Bern");
       await settle();
 
-      const [municipality, canton, place] = options();
+      const [municipality, canton, place, postcode] = options();
       expect(municipality).toHaveTextContent("mapSearch.kind.gg25 Bern (BE)");
       expect(canton).toHaveTextContent("mapSearch.kind.kantone Bern");
       // a place already says what it is
       expect(place).toHaveTextContent(/^Ort Bern \(BE\)$/);
+      expect(postcode).toHaveTextContent("mapSearch.kind.zipcode 3011 - Bern");
     });
 
     it("names the pin after the canton with its kind, too", async () => {

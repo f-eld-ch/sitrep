@@ -340,7 +340,8 @@
     "error": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen.",
     "kind": {
       "kantone": "Kanton",
-      "gg25": "Gemeinde"
+      "gg25": "Gemeinde",
+      "zipcode": "PLZ"
     }
   },
   "wmsLayerMenu": {
