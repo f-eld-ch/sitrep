@@ -48,7 +48,11 @@ const respond = (features: unknown[]) =>
 
 const DEBOUNCE_MS = 300;
 const input = () => screen.getByRole("combobox");
-const type = (value: string) => fireEvent.change(input(), { target: { value } });
+const type = (value: string) => {
+  // the user is at the control when typing: what arrives later opens the list only then
+  act(() => input().focus());
+  fireEvent.change(input(), { target: { value } });
+};
 const press = (key: string) => fireEvent.keyDown(input(), { key });
 const settle = () => act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS));
 const options = () => screen.queryAllByRole("option");
@@ -633,6 +637,58 @@ describe("Searchbox", () => {
       // once for Enter, which took the first place: not again for the typing that was waiting
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(screen.queryByText("Bernex (GE)")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("when the user has gone elsewhere", () => {
+    const blur = () => act(() => input().blur());
+
+    it("does not open the list for an answer that comes after the user left the control", async () => {
+      respond([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]);
+      render(<SearchControl />);
+
+      type("Bern");
+      blur();
+      await settle();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("shows what arrived meanwhile when the user comes back", async () => {
+      respond([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]);
+      render(<SearchControl />);
+      type("Bern");
+      blur();
+      await settle();
+
+      act(() => input().focus());
+
+      expect(options()).toHaveLength(1);
+    });
+
+    it("does not open the failure of a search for a user who left the control", async () => {
+      fetchMock.mockRejectedValue(new Error("offline"));
+      render(<SearchControl />);
+
+      type("Bern");
+      blur();
+      await settle();
+
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("does not search again, or open a list, for the typing that was waiting, when the user left", async () => {
+      respond([geoAdminResult(1, "Bern (BE)", 7.44, 46.95)]);
+      render(<SearchControl />);
+
+      type("Bern");
+      await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 100));
+      blur();
+      await settle();
+
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     });
   });
 

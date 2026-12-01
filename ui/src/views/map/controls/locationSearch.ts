@@ -225,10 +225,22 @@ async function request({ text, limit, signal, near }: Request): Promise<Found[]>
     limit: String(limit),
   });
   if (near) {
+    // The grid is turned against north, so the box of the corners is not the box of two of them.
     const [west, south, east, north] = near;
-    const [minX, minY] = proj4("EPSG:4326", "EPSG:2056", [west, south]);
-    const [maxX, maxY] = proj4("EPSG:4326", "EPSG:2056", [east, north]);
-    params.set("bbox", [minX, minY, maxX, maxY].map(Math.round).join(","));
+    const corners = [
+      [west, south],
+      [east, south],
+      [west, north],
+      [east, north],
+    ].map(([lon, lat]) => proj4("EPSG:4326", "EPSG:2056", [lon, lat]));
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    params.set(
+      "bbox",
+      [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+        .map(Math.round)
+        .join(","),
+    );
     params.set("sortbbox", "true");
   }
 
@@ -261,15 +273,30 @@ export async function searchLocations(
   text: string,
   { signal, near }: { signal?: AbortSignal; near?: Bounds } = {},
 ): Promise<SearchHit[]> {
-  const [everywhere, nearby] = await Promise.all([
-    request({ text, limit: LIMIT, signal }),
-    near
-      ? request({ text, limit: NEARBY_LIMIT, signal, near }).catch((error) => {
-          if (signal?.aborted) throw error;
-          return [] as Found[];
-        })
-      : Promise.resolve([] as Found[]),
-  ]);
+  // The two requests share a signal of their own: when the search of the whole country fails,
+  // the one near the map is called off, and the caller's signal calls off both.
+  const requests = new AbortController();
+  const callOff = () => requests.abort(signal?.reason);
+  if (signal?.aborted) callOff();
+  else signal?.addEventListener("abort", callOff, { once: true });
+
+  let everywhere: Found[];
+  let nearby: Found[];
+  try {
+    [everywhere, nearby] = await Promise.all([
+      request({ text, limit: LIMIT, signal: requests.signal }),
+      near
+        ? request({ text, limit: NEARBY_LIMIT, signal: requests.signal, near }).catch((error) => {
+            if (requests.signal.aborted) throw error;
+            return [] as Found[];
+          })
+        : Promise.resolve([] as Found[]),
+    ]);
+  } finally {
+    signal?.removeEventListener("abort", callOff);
+    // Nothing is left under way when it went well; when it did not, this is what calls it off.
+    requests.abort();
+  }
 
   // The service lists the same place twice at times, once with a line break in its name, and a
   // place near the map is also among those of the whole country.

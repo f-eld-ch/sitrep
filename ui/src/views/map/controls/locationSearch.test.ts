@@ -1,3 +1,4 @@
+import proj4 from "proj4";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   coordinateHit,
@@ -180,13 +181,47 @@ describe("searchLocations", () => {
     expect(labelText(hit.label)).toBe("Thun (BE)");
   });
 
-  it("passes the signal on", async () => {
+  it("gives the request a signal that is not aborted while it is under way", async () => {
+    let abortedDuringRequest: boolean | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: { signal: AbortSignal }) => {
+        abortedDuringRequest = init.signal.aborted;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [] }) });
+      }),
+    );
+
+    await searchLocations("Thun", { signal: new AbortController().signal });
+
+    expect(abortedDuringRequest).toBe(false);
+  });
+
+  it("calls the request off when the caller's signal is aborted while it is under way", async () => {
+    let signal!: AbortSignal;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: { signal: AbortSignal }) => {
+        signal = init.signal;
+        return new Promise(() => {});
+      }),
+    );
+    const caller = new AbortController();
+
+    void searchLocations("Thun", { signal: caller.signal }).catch(() => {});
+    expect(signal.aborted).toBe(false);
+    caller.abort();
+
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("does not start a request for a signal that is aborted already", async () => {
     const fetchMock = answer([]);
-    const signal = new AbortController().signal;
+    const caller = new AbortController();
+    caller.abort();
 
-    await searchLocations("Thun", { signal });
+    await searchLocations("Thun", { signal: caller.signal }).catch(() => {});
 
-    expect(fetchMock.mock.calls[0][1]).toEqual({ signal });
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
   it("gives no bounds for a place whose box is not one", async () => {
@@ -363,6 +398,70 @@ describe("searchLocations near the map", () => {
     service(new Error("offline"), [place(3, "Bahnhofstrasse 1 Belp", 7.5, 46.89)]);
 
     await expect(searchLocations("Bahnhofstrasse", { near: NEAR })).rejects.toThrow(SearchError);
+  });
+
+  it("calls off the search near the map when the search of the whole country fails", async () => {
+    const signals: Record<string, AbortSignal> = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init: { signal: AbortSignal }) => {
+        const isNearby = new URL(url).searchParams.get("sr") === "2056";
+        signals[isNearby ? "nearby" : "everywhere"] = init.signal;
+
+        return isNearby
+          ? new Promise(() => {})
+          : Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) });
+      }),
+    );
+
+    await expect(searchLocations("Bahnhofstrasse", { near: NEAR })).rejects.toThrow(SearchError);
+
+    expect(signals.nearby.aborted).toBe(true);
+  });
+
+  it("calls off both requests when the caller's signal is aborted", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: { signal: AbortSignal }) => {
+        signals.push(init.signal);
+        return new Promise(() => {});
+      }),
+    );
+    const caller = new AbortController();
+
+    void searchLocations("Bahnhofstrasse", { near: NEAR, signal: caller.signal }).catch(() => {});
+    expect(signals).toHaveLength(2);
+    expect(signals.some((signal) => signal.aborted)).toBe(false);
+    caller.abort();
+
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it("asks in a box that holds all four corners of the map, as the Swiss grid is turned against north", async () => {
+    const fetchMock = service([], []);
+    // a wide box: the turn of the grid shows in its corners
+    const wide: [number, number, number, number] = [6.0, 46.0, 10.0, 48.0];
+
+    await searchLocations("Bahnhofstrasse", { near: wide });
+
+    const nearby = fetchMock.mock.calls
+      .map(([url]) => new URL(url).searchParams)
+      .find((p) => p.get("sr") === "2056")!;
+    const [west, south, east, north] = nearby.get("bbox")!.split(",").map(Number);
+    for (const [lon, lat] of [
+      [6.0, 46.0],
+      [10.0, 46.0],
+      [6.0, 48.0],
+      [10.0, 48.0],
+    ]) {
+      const [x, y] = proj4("EPSG:4326", "EPSG:2056", [lon, lat]);
+      // rounded to the metre, so a metre of room
+      expect(x).toBeGreaterThanOrEqual(west - 1);
+      expect(x).toBeLessThanOrEqual(east + 1);
+      expect(y).toBeGreaterThanOrEqual(south - 1);
+      expect(y).toBeLessThanOrEqual(north + 1);
+    }
   });
 
   it("rejects when it is aborted, and not with the places near the map", async () => {

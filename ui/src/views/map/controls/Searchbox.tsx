@@ -90,6 +90,9 @@ function SearchControl() {
     [t],
   );
 
+  /** Whether the user is still at the control: what arrives later does not open a list elsewhere. */
+  const hasFocus = () => wrapper.current?.contains(document.activeElement) ?? false;
+
   /** Calls off the search the typing has scheduled and the one that is under way. */
   const cancelPending = useCallback(() => {
     clearTimeout(timer.current);
@@ -142,7 +145,7 @@ function SearchControl() {
       const controller = new AbortController();
       request.current = controller;
       setStatus("loading");
-      setOpen(true);
+      setOpen(hasFocus());
 
       searchLocations(text, { signal: controller.signal, near: nearView(map) })
         .then((found) => {
@@ -151,7 +154,7 @@ function SearchControl() {
           setHitsFor(text);
           setStatus("ready");
           setActive(-1);
-          setOpen(true);
+          setOpen(hasFocus());
           const takeFirst = chooseFirst.current;
           chooseFirst.current = false;
           if (takeFirst && found[0]) choose(found[0]);
@@ -164,7 +167,7 @@ function SearchControl() {
           setHitsFor("");
           setStatus("error");
           setActive(-1);
-          setOpen(true);
+          setOpen(hasFocus());
         });
     },
     [cancelPending, choose, map],
