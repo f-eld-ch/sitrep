@@ -190,6 +190,19 @@
       "stoffnummerPlaceholder": "4-digit UN number",
       "stoffbezeichnung": "Substance name"
     },
+    "freeColor": {
+      "title": "Own colour",
+      "filled": "Filled",
+      "outline": "Outline only",
+      "colors": {
+        "blue": "Blue",
+        "red": "Red",
+        "orange": "Orange",
+        "black": "Black",
+        "yellow": "Yellow",
+        "green": "Green"
+      }
+    },
     "changeTime": {
       "label": "Effective from",
       "hint": "The object is placed at this point on the timeline, earlier or later, but not in the future."

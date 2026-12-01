@@ -276,12 +276,13 @@ const drawStyle: LayerProps[] = [
         "Schadengebiet",
         "UeberschwemmtesGebiet",
       ],
+      ["!=", "user_noFill", true],
       ["!=", "mode", "static"],
     ],
     paint: {
       "fill-color": ["coalesce", ["get", "user_color"], "#000000"],
       "fill-outline-color": ["coalesce", ["get", "user_color"], "#000000"],
-      "fill-opacity": 0.5,
+      "fill-opacity": 0.33,
     },
   },
   {
@@ -896,11 +897,12 @@ const displayStyle: LayerProps[] = [
         "Schadengebiet",
         "UeberschwemmtesGebiet",
       ],
+      ["!=", "noFill", true],
     ],
     paint: {
       "fill-color": ["coalesce", ["get", "color"], "#000000"],
       "fill-outline-color": ["coalesce", ["get", "color"], "#000000"],
-      "fill-opacity": 0.5,
+      "fill-opacity": 0.33,
     },
   },
   {

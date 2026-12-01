@@ -190,6 +190,19 @@
       "stoffnummerPlaceholder": "4-stellige UN-Nummer",
       "stoffbezeichnung": "Stoffbezeichnung"
     },
+    "freeColor": {
+      "title": "Eigene Farbe",
+      "filled": "Mit Füllung",
+      "outline": "Nur Rand",
+      "colors": {
+        "blue": "Blau",
+        "red": "Rot",
+        "orange": "Orange",
+        "black": "Schwarz",
+        "yellow": "Gelb",
+        "green": "Grün"
+      }
+    },
     "changeTime": {
       "label": "Gültig ab",
       "hint": "Das Objekt liegt ab diesem Zeitpunkt auf dem Zeitstrahl, früher oder später, aber nicht in der Zukunft."

@@ -45,16 +45,19 @@ export function withPendingFeatures(
 export const isPendingFeature = (pending: PendingFeature[], id: string | undefined): boolean =>
   id !== undefined && pending.some((p) => p.id === id);
 
-/** Whether a drawn feature has been told what it is: its symbol, line type or area type. */
+/**
+ * Whether a drawn feature has been told what it is: its symbol, its line type or area type, or,
+ * for a line or an area, a colour of its own.
+ */
 export function hasType(feature: {
   geometry: { type: string };
   properties?: Record<string, unknown> | null;
 }): boolean {
   const { geometry, properties } = feature;
   if (geometry.type === "Point") return Boolean(properties?.icon);
-  if (geometry.type === "LineString") return Boolean(properties?.lineType);
+  if (geometry.type === "LineString") return Boolean(properties?.lineType || properties?.color);
   if (geometry.type === "Polygon" || geometry.type === "MultiPolygon") {
-    return Boolean(properties?.zoneType);
+    return Boolean(properties?.zoneType || properties?.color);
   }
 
   return true;

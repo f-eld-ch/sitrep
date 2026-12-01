@@ -6,7 +6,7 @@ import {
   legacyIconMatchExpression,
 } from "components/babs/iconResolver";
 import { ANNOTATED_CATEGORIES } from "components/babs/labelSchema";
-import { ZoneTypes } from "components/babs/lineAndZoneTypes";
+import { AREA_FILL_OPACITY, ZoneTypes } from "components/babs/lineAndZoneTypes";
 import { SMOOTHED_ZONE_NAMES } from "components/map/enrichment/registry";
 import type { ExpressionSpecification, FilterSpecification } from "maplibre-gl";
 import type { LayerProps } from "react-map-gl/maplibre";
@@ -457,11 +457,13 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
         // Every zone type with its own fill treatment above, so a zone is never filled
         // twice. Derived from ZoneTypes so a new zone cannot be missed here.
         ["!in", `${propPrefix}zoneType`, ...SPECIALLY_FILLED_ZONE_NAMES],
+        // An area given a colour of its own can be left unfilled: only its outline is drawn.
+        ["!=", `${propPrefix}noFill`, true],
       ]),
       paint: {
         "fill-color": ["coalesce", ["get", `${propPrefix}color`], "#000000"],
         "fill-outline-color": ["coalesce", ["get", `${propPrefix}color`], "#000000"],
-        "fill-opacity": 0.5,
+        "fill-opacity": AREA_FILL_OPACITY,
       },
     },
     {
