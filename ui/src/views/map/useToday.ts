@@ -1,23 +1,35 @@
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 
-/** How often the clock is looked at to notice that the day has changed. */
-export const TODAY_CHECK_INTERVAL_MS = 10 * 60 * 1000;
-
 const startOfToday = () => dayjs().startOf("day").valueOf();
 
+/** Milliseconds until the next local midnight (DST-safe: the next day is computed by the calendar). */
+const untilNextDay = () => dayjs().add(1, "day").startOf("day").diff(dayjs());
+
 /**
- * The start of the current day (epoch milliseconds), re-checked every ten minutes so a map left
- * open on a dashboard moves on at midnight. The value only changes when the day does, so
- * consumers re-render once a day, not on every check.
+ * The start of the current day (epoch milliseconds). A timer set for the next midnight moves it
+ * on, so a map left open on a dashboard rolls over to the new day without polling. The value only
+ * changes when the day does, so consumers re-render once a day.
+ *
+ * Each firing re-reads the clock and arms the next timer from it, so a timer that fires late (a
+ * suspended machine) or marginally early still ends up on the right day.
  */
 export function useToday(): number {
   const [today, setToday] = useState(startOfToday);
 
   useEffect(() => {
-    const id = setInterval(() => setToday(startOfToday()), TODAY_CHECK_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout>;
 
-    return () => clearInterval(id);
+    const arm = () => {
+      // The extra millisecond keeps an early-firing timer from landing before midnight.
+      timer = setTimeout(() => {
+        setToday(startOfToday());
+        arm();
+      }, untilNextDay() + 1);
+    };
+    arm();
+
+    return () => clearTimeout(timer);
   }, []);
 
   return today;

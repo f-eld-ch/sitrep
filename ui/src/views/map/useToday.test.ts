@@ -1,6 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TODAY_CHECK_INTERVAL_MS, useToday } from "./useToday";
+import { useToday } from "./useToday";
+
+const HOUR_MS = 60 * 60 * 1000;
 
 describe("useToday", () => {
   beforeEach(() => {
@@ -27,31 +29,49 @@ describe("useToday", () => {
       renders++;
       return useToday();
     });
-    const first = result.current;
     const rendersBefore = renders;
 
     act(() => {
-      vi.advanceTimersByTime(TODAY_CHECK_INTERVAL_MS * 3);
+      vi.advanceTimersByTime(8 * HOUR_MS);
     });
 
-    expect(result.current).toBe(first);
+    expect(result.current).toBe(new Date(2026, 11, 1).getTime());
     expect(renders).toBe(rendersBefore);
   });
 
-  it("moves on to the next day at the first check after midnight", () => {
-    vi.setSystemTime(new Date(2026, 11, 1, 23, 55));
+  it("moves on to the next day exactly at midnight", () => {
+    vi.setSystemTime(new Date(2026, 11, 1, 23, 59, 59));
 
     const { result } = renderHook(() => useToday());
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(result.current).toBe(new Date(2026, 11, 1).getTime());
 
     act(() => {
-      vi.advanceTimersByTime(TODAY_CHECK_INTERVAL_MS);
+      vi.advanceTimersByTime(600);
     });
-
     expect(result.current).toBe(new Date(2026, 11, 2).getTime());
   });
 
-  it("stops checking after unmount", () => {
+  it("keeps rolling over on the following days", () => {
+    vi.setSystemTime(new Date(2026, 11, 1, 12, 0));
+
+    const { result } = renderHook(() => useToday());
+
+    act(() => {
+      vi.advanceTimersByTime(36 * HOUR_MS);
+    });
+    expect(result.current).toBe(new Date(2026, 11, 2).getTime());
+
+    act(() => {
+      vi.advanceTimersByTime(24 * HOUR_MS);
+    });
+    expect(result.current).toBe(new Date(2026, 11, 3).getTime());
+  });
+
+  it("stops the timer after unmount", () => {
     const { unmount } = renderHook(() => useToday());
 
     unmount();
