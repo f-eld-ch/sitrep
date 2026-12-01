@@ -330,6 +330,15 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		)
 	} else {
 		slog.WarnContext(ctx, "INSECURE: running without authentication, all requests accepted as local-user")
+
+		// Without a login, nothing writes the local user into users; tables that refer to users need it.
+		if s.UserRepo != nil {
+			local := auth.NewLocalEnforcer().UserInfo
+			if err := s.UserRepo.Upsert(ctx, local.User, local.Email, local.PreferredUsername); err != nil {
+				slog.ErrorContext(ctx, "failed to write the local user", slog.String("error", err.Error()))
+				return err
+			}
+		}
 	}
 
 	srv, err := server.NewServer(opts...)
