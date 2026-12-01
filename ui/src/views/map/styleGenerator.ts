@@ -1004,6 +1004,12 @@ const TIME_LABEL_SIZE: ExpressionSpecification = [
 /** Below this zoom the symbols are too small for a time to be read, so it is left out. */
 const TIME_LABEL_MIN_ZOOM = 15;
 
+/**
+ * Pixels between the repeats of the time of a line or an area along its outline. Sparse: a long
+ * outline stays readable, and a short one still gets its label.
+ */
+const TIME_LABEL_SHAPE_SPACING = 600;
+
 /** Half an icon (48px cell, scaled by the zoom ramp), plus a little air. */
 const TIME_LABEL_POINT_LIFT: ExpressionSpecification = [
   "interpolate",
@@ -1050,7 +1056,7 @@ export function createTimeLabelStyle(): LayerProps[] {
       layout: {
         ...common.layout,
         "symbol-placement": "line",
-        "symbol-spacing": 250,
+        "symbol-spacing": TIME_LABEL_SHAPE_SPACING,
         "text-anchor": "center",
         "text-offset": [0, -1],
         "text-allow-overlap": false,
