@@ -23,9 +23,9 @@ Status: **in progress** (branch `feat/incident-export-import`). Built first; fed
 ## Open questions
 
 - Actor name directory in bundles (deferred; see federation plan, "Actor display names").
-- Signing exports with the key (the key exists, the signature in the bundle header and the verification on import
-  do not). Verifying a bundle from a reachable server would fetch `/.well-known/jwks.json` of the domain in the header,
-  which needs the same address rules as admin-entered federation URLs (https only, no private ranges, short timeout).
+- Signed exports exist now (see "The signing key of the server" in the developer doc). Not done: a policy that refuses unsigned or
+  unverifiable files (`import.require-signature`), trusting a signer explicitly instead of relying on its domain, and
+  showing the key fingerprint of this server in the admin UI so that people can compare it by phone.
 - Whether `import.time-zone` is needed or `time.Local` is enough for whole-day shifts.
 - How verbatim import detects an incident that exists only as an archived read-model row (needs a small
   query or port; verify during step 7).

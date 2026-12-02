@@ -43,6 +43,10 @@ const IMPORT_FIELDS = gql`
       unsupported
       exists
       signed
+      signature
+      signer
+      signerKeyId
+      signatureReason
     }
   }
 `;

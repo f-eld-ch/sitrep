@@ -139,7 +139,7 @@ Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance
 ## The signing key of the server
 
 On first start the server creates an Ed25519 key it will sign with (`internal/core/service/instance_key.go`).
-Bundles are not signed yet; the key is the foundation for that.
+Exports are signed with it, and imports verify the signature.
 
 - The private key lives in the plain table `instance_key`, not in events, because a private key must be
   destroyable once rotated and the event log is kept for years. It is sealed with AES-256-GCM when
@@ -152,3 +152,26 @@ Bundles are not signed yet; the key is the foundation for that.
   between storing the key and recording its public half is repaired on the next start.
 - The public keys are published at `/.well-known/jwks.json` (a JWK Set, no login needed), so what the server signs
   can be verified by anyone who can reach it.
+
+### Signed bundles
+
+The writer hashes every frame before the trailer (length prefix and bytes, so the header, every event, every blob
+chunk and with them every checksum) and signs `"sitrep-bundle-v1\0" + digest`. The header names the key (`signing_key_id`),
+the trailer carries the signature. The reader recomputes the digest and refuses a bundle whose signature was stripped,
+planted, or made with another key than the header names.
+
+The import preview verifies the signature against the key of the server named in the header (`source_instance_id`, the
+domain of its `public-url`):
+
+- A bundle from this very server is checked against its own keys, without the network.
+- Otherwise the server is asked for `https://<domain>/.well-known/jwks.json` (`keydirectory`). The address comes from a file,
+  so it is untrusted input: https only, no redirects, addresses in private, loopback, link-local and carrier-grade NAT ranges
+  are refused on the connection that is made (so a name that resolves there is refused too), a 5 second timeout, a 64 KiB
+  answer, a short cache. `key-discovery-allow-private` (Helm: none yet, use `extraEnv`) also allows private addresses and
+  plain http, for private networks and development.
+- The key ID must be the thumbprint of the published key, so a server cannot publish one key under another key's ID.
+
+The outcome is `NONE`, `VERIFIED`, `UNVERIFIABLE` (the key could not be fetched: the bundle may be fine, its origin is not
+established) or `INVALID`. `INVALID` refuses the import before a preview exists. `VERIFIED` proves that the file was
+written by whoever controls that domain and was not changed; whether to trust that domain is still a decision for a
+person, which is why the preview shows the domain and the key fingerprint.

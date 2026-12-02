@@ -2,6 +2,9 @@ export type ImportMode = "VERBATIM" | "COPY";
 
 export type ImportShiftKind = "NONE" | "TO_NOW" | "TO_TIME";
 
+/** What is known about who signed a bundle. */
+export type ImportSignature = "NONE" | "VERIFIED" | "UNVERIFIABLE" | "INVALID";
+
 export type ImportState =
   | "UPLOADING"
   | "UPLOADED"
@@ -34,8 +37,15 @@ export interface ImportPreview {
   unsupported: string[];
   /** The incident already exists on this server. */
   exists: boolean;
-  /** Bundles are not signed yet, so their origin cannot be verified. */
+  /** The bundle carries a signature, whether or not it could be verified. */
   signed: boolean;
+  signature: ImportSignature;
+  /** The server that signed, as the bundle names it; trustworthy only when `signature` is VERIFIED. */
+  signer: string;
+  /** The ID (fingerprint) of the key that signed. */
+  signerKeyId: string;
+  /** Why a signature could not be verified. */
+  signatureReason: string;
 }
 
 /** An incident import: an upload, then a preview, then a background job. */

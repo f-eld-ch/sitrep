@@ -77,6 +77,10 @@ const base: IncidentImport = {
     unsupported: [],
     exists: false,
     signed: false,
+    signature: "NONE" as const,
+    signer: "",
+    signerKeyId: "",
+    signatureReason: "",
   },
   processedEvents: 0,
   totalEvents: 40,
@@ -307,5 +311,42 @@ describe("Import steps", () => {
 
     await screen.findByText("Hochwasser");
     expect(screen.getByText("incidentTransfer.messages").previousSibling).toHaveTextContent("12");
+  });
+});
+
+describe("Import signature", () => {
+  const withSignature = (signature: "VERIFIED" | "UNVERIFIABLE", reason = "") => ({
+    ...base,
+    preview: {
+      ...base.preview!,
+      signed: true,
+      signature,
+      signer: "kanton.example.ch",
+      signerKeyId: "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
+      signatureReason: reason,
+    },
+  });
+
+  it("says who signed when the signature is verified", async () => {
+    await uploadAndCheck(withSignature("VERIFIED"));
+
+    const notice = await screen.findByTestId("signature-verified");
+    expect(notice).toHaveTextContent("kanton.example.ch");
+    expect(notice).toHaveTextContent("kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k");
+    expect(screen.queryByTestId("signature-none")).toBeNull();
+  });
+
+  it("warns, with the reason, when the key could not be checked", async () => {
+    await uploadAndCheck(withSignature("UNVERIFIABLE", "could not fetch the keys"));
+
+    const notice = await screen.findByTestId("signature-unverifiable");
+    expect(notice).toHaveTextContent("kanton.example.ch");
+    expect(notice).toHaveTextContent("could not fetch the keys");
+  });
+
+  it("warns that an unsigned file has no verifiable origin", async () => {
+    await uploadAndCheck(base);
+
+    expect(await screen.findByTestId("signature-none")).toBeInTheDocument();
   });
 });

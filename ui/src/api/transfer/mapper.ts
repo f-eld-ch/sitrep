@@ -1,6 +1,13 @@
-import type { IncidentImport, ImportPreview, ImportState } from "types";
+import type { IncidentImport, ImportPreview, ImportSignature, ImportState } from "types";
 import type { IncidentImportStatusQuery } from "gql/next";
 import { toDate, toEnum } from "../common/mapper";
+
+const IMPORT_SIGNATURES: readonly ImportSignature[] = [
+  "NONE",
+  "VERIFIED",
+  "UNVERIFIABLE",
+  "INVALID",
+];
 
 const IMPORT_STATES: readonly ImportState[] = [
   "UPLOADING",
@@ -36,6 +43,10 @@ export function toImportPreview(w: NonNullable<WireImport["preview"]>): ImportPr
     unsupported: w.unsupported,
     exists: w.exists,
     signed: w.signed,
+    signature: toEnum(IMPORT_SIGNATURES, w.signature, "NONE"),
+    signer: w.signer,
+    signerKeyId: w.signerKeyId,
+    signatureReason: w.signatureReason,
   };
 }
 

@@ -146,6 +146,41 @@ function ImportProgress({ status }: { status: IncidentImport }) {
   );
 }
 
+/** Who signed the file, and whether that could be checked. */
+function SignatureNotice({ preview }: { preview: ImportPreview }) {
+  const { t } = useTranslation();
+
+  if (preview.signature === "VERIFIED") {
+    return (
+      <Notification variant="success" light className="mt-4" data-testid="signature-verified">
+        {t("incidentTransfer.signatureVerified", { signer: preview.signer })}
+        <span className="mt-1 block font-mono text-xs break-all opacity-80">
+          {t("incidentTransfer.signatureKey")}: {preview.signerKeyId}
+        </span>
+      </Notification>
+    );
+  }
+
+  if (preview.signature === "UNVERIFIABLE") {
+    return (
+      <Notification variant="warning" light className="mt-4" data-testid="signature-unverifiable">
+        {t("incidentTransfer.signatureUnverifiable", { signer: preview.signer })}
+        {preview.signatureReason && (
+          <span className="mt-1 block text-xs wrap-break-word opacity-80">
+            {preview.signatureReason}
+          </span>
+        )}
+      </Notification>
+    );
+  }
+
+  return (
+    <Notification variant="warning" light className="mt-4" data-testid="signature-none">
+      {t("incidentTransfer.unsigned")}
+    </Notification>
+  );
+}
+
 function PreviewSummary({ preview }: { preview: ImportPreview }) {
   const { t } = useTranslation();
   const stats: [string, string][] = [
@@ -549,11 +584,7 @@ function Import() {
             {t("incidentTransfer.previewTitle")}
           </h4>
           <PreviewSummary preview={status.preview} />
-          {!status.preview.signed && (
-            <Notification variant="warning" light className="mt-4">
-              {t("incidentTransfer.unsigned")}
-            </Notification>
-          )}
+          <SignatureNotice preview={status.preview} />
           {status.preview.unsupported.length > 0 && (
             <Notification variant="danger" light className="mt-4">
               {t("incidentTransfer.unsupported", { types: status.preview.unsupported.join(", ") })}

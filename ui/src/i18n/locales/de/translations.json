@@ -722,6 +722,9 @@
     "stepUpload": "Hochladen",
     "stepReview": "Prüfen",
     "stepImport": "Importieren",
-    "chooseAnother": "Andere Datei wählen"
+    "chooseAnother": "Andere Datei wählen",
+    "signatureVerified": "Signiert von {{signer}}. Die Signatur ist gültig, die Datei stammt also von diesem Server und ist unverändert.",
+    "signatureUnverifiable": "Signiert von {{signer}}, aber der Schlüssel dieses Servers konnte nicht geprüft werden. Die Herkunft ist nicht bestätigt.",
+    "signatureKey": "Schlüssel"
   }
 }

@@ -31,6 +31,10 @@ const wire: Parameters<typeof toIncidentImport>[0] = {
     unsupported: [],
     exists: false,
     signed: false,
+    signature: "NONE",
+    signer: "",
+    signerKeyId: "",
+    signatureReason: "",
   },
 };
 

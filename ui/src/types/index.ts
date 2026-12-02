@@ -13,6 +13,7 @@ export type {
 export type {
   ImportMode,
   ImportPreview,
+  ImportSignature,
   ImportShiftKind,
   ImportState,
   IncidentImport,
