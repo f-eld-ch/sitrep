@@ -1,5 +1,9 @@
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import dayjs from "dayjs";
+import { clsx } from "clsx";
+import { faFileImport } from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { useDropzone } from "react-dropzone";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
@@ -244,6 +248,18 @@ function Import() {
   // What was chosen at confirm, so that continuing an interrupted import keeps its mode.
   const [lastArgs, setLastArgs] = useState<Omit<ConfirmImportArgs, "id"> | null>(null);
 
+  const [rejected, setRejected] = useState(false);
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    multiple: false,
+    disabled: step === "checking",
+    // Bundles have no registered media type, so the extension decides.
+    accept: { "application/octet-stream": [".sitrep"] },
+    onDrop: (accepted, rejections) => {
+      setRejected(rejections.length > 0);
+      if (accepted.length > 0) setFile(accepted[0]);
+    },
+  });
+
   const [begin] = useBeginImport();
   const [upload, uploadState] = useUploadImport();
   const [preview] = usePreviewImport();
@@ -313,15 +329,33 @@ function Import() {
       {!status && (
         <div className={boxClass}>
           <p className="mb-3 text-sm">{t("incidentTransfer.importIntro")}</p>
-          <label className="mb-3 flex flex-col gap-1 text-sm">
-            <span className="font-bold">{t("incidentTransfer.chooseFile")}</span>
-            <input
-              type="file"
-              accept=".sitrep"
-              data-testid="import-file"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
+          <div className="mb-3 text-sm">
+            <span className="mb-1 block font-bold">{t("incidentTransfer.chooseFile")}</span>
+            <div
+              {...getRootProps()}
+              className={clsx(
+                "flex w-full cursor-pointer items-center gap-2 rounded border-2 border-dashed px-3 py-4 transition-colors",
+                isDragActive ? "border-info bg-info/10" : "border-border",
+              )}
+            >
+              <input
+                {...getInputProps()}
+                data-testid="import-file"
+                aria-label={t("incidentTransfer.chooseFile")}
+              />
+              <FontAwesomeIcon icon={faFileImport} className="text-fg-muted" />
+              <span className="text-fg-muted">
+                {isDragActive
+                  ? t("incidentTransfer.dropHere")
+                  : file
+                    ? `${file.name} (${formatBytes(file.size)})`
+                    : t("incidentTransfer.dropOrChoose")}
+              </span>
+            </div>
+            {rejected && (
+              <p className="mt-1 text-xs text-danger">{t("incidentTransfer.notABundle")}</p>
+            )}
+          </div>
           <Button
             type="button"
             variant="primary"

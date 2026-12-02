@@ -714,6 +714,9 @@
     "exportHelp": "Téléchargez cette intervention sous forme de fichier importable sur ce serveur ou un autre.",
     "exportAttachments": "Inclure les pièces jointes",
     "exportDownload": "Télécharger le fichier d'intervention",
-    "exportPrivacy": "Le fichier contient tous les messages avec leurs auteurs et tous les objets dessinés. Ne le partagez qu'avec des personnes autorisées à voir cette intervention."
+    "exportPrivacy": "Le fichier contient tous les messages avec leurs auteurs et tous les objets dessinés. Ne le partagez qu'avec des personnes autorisées à voir cette intervention.",
+    "dropOrChoose": "Déposez le fichier d'intervention ici ou cliquez pour le choisir",
+    "dropHere": "Déposez le fichier ici",
+    "notABundle": "Seuls les fichiers d'intervention (.sitrep) peuvent être importés."
   }
 }

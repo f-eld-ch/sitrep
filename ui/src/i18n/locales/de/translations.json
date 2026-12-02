@@ -714,6 +714,9 @@
     "exportHelp": "Lade diesen Einsatz als Datei herunter, die auf diesem oder einem anderen Server importiert werden kann.",
     "exportAttachments": "Anhänge einschliessen",
     "exportDownload": "Einsatzdatei herunterladen",
-    "exportPrivacy": "Die Datei enthält alle Meldungen mit ihren Autoren und alle gezeichneten Objekte. Gib sie nur an Personen weiter, die diesen Einsatz sehen dürfen."
+    "exportPrivacy": "Die Datei enthält alle Meldungen mit ihren Autoren und alle gezeichneten Objekte. Gib sie nur an Personen weiter, die diesen Einsatz sehen dürfen.",
+    "dropOrChoose": "Einsatzdatei hierher ziehen oder klicken, um sie auszuwählen",
+    "dropHere": "Datei hier ablegen",
+    "notABundle": "Nur Einsatzdateien (.sitrep) können importiert werden."
   }
 }

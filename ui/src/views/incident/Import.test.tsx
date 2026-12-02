@@ -93,7 +93,9 @@ async function uploadAndCheck(result: IncidentImport) {
 
   render(<Import />);
   const file = new File(["x"], "hochwasser.sitrep");
-  fireEvent.change(screen.getByTestId("import-file"), { target: { files: [file] } });
+  await act(async () =>
+    fireEvent.change(screen.getByTestId("import-file"), { target: { files: [file] } }),
+  );
   await act(async () => fireEvent.click(screen.getByTestId("start-upload")));
 }
 
@@ -229,5 +231,25 @@ describe("Import", () => {
 
     expect(discard).toHaveBeenCalledWith({ id: "imp-1" });
     expect(screen.getByTestId("import-file")).toBeInTheDocument();
+  });
+});
+
+describe("Import file choice", () => {
+  it("shows the chosen file and accepts only .sitrep files", async () => {
+    render(<Import />);
+    const input = screen.getByTestId("import-file");
+
+    await act(async () =>
+      fireEvent.change(input, { target: { files: [new File(["x"], "notes.txt")] } }),
+    );
+    expect(screen.getByText("incidentTransfer.notABundle")).toBeInTheDocument();
+    expect(screen.getByTestId("start-upload")).toBeDisabled();
+
+    await act(async () =>
+      fireEvent.change(input, { target: { files: [new File(["x"], "hochwasser.sitrep")] } }),
+    );
+    expect(screen.queryByText("incidentTransfer.notABundle")).toBeNull();
+    expect(screen.getByText(/hochwasser\.sitrep/)).toBeInTheDocument();
+    expect(screen.getByTestId("start-upload")).toBeEnabled();
   });
 });

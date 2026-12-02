@@ -714,6 +714,9 @@
     "exportHelp": "Download this incident as a file that can be imported on this or another server.",
     "exportAttachments": "Include attachments",
     "exportDownload": "Download incident file",
-    "exportPrivacy": "The file contains all messages with their authors and all drawn objects. Share it only with people who may see this incident."
+    "exportPrivacy": "The file contains all messages with their authors and all drawn objects. Share it only with people who may see this incident.",
+    "dropOrChoose": "Drop the incident file here or click to choose it",
+    "dropHere": "Drop the file here",
+    "notABundle": "Only incident files (.sitrep) can be imported."
   }
 }
