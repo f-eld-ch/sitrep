@@ -696,7 +696,7 @@
     "shiftNone": "Mantieni gli orari originali",
     "shiftToNow": "Sposta la voce più recente a adesso",
     "shiftToTime": "Sposta la voce più recente a un orario scelto",
-    "wholeDays": "Sposta di giorni interi, così gli orari restano uguali",
+    "wholeDays": "Sposta di giorni interi (l'ora del giorno resta uguale in UTC, in ora locale può differire di un'ora dopo un cambio dell'ora legale)",
     "parent": "Collega sotto l'intervento",
     "parentNone": "Nessun intervento superiore",
     "confirm": "Importa",

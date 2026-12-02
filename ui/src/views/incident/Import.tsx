@@ -483,7 +483,8 @@ function Import() {
   // While the server works (writing, then waiting for the read models) the status is polled; the
   // polled copy is newer than the one the confirm call returned.
   const working = current?.state === "IMPORTING" || current?.state === "PROJECTING";
-  const polled = useImportStatus(current?.id, working);
+  const [runs, setRuns] = useState(0);
+  const polled = useImportStatus(current?.id, working, runs);
   const status = polled.status === "ready" && working ? polled.data.import : current;
 
   if (!enabled) return <Navigate to="../list" replace />;
@@ -523,6 +524,7 @@ function Import() {
     if (!current) return;
     setError(null);
     setLastArgs(args);
+    setRuns((n) => n + 1);
 
     try {
       setCurrent(await confirm({ id: current.id, ...args }));

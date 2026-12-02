@@ -70,7 +70,6 @@ type ImportService struct {
 	projectionTimeout time.Duration
 	maxSize           int64
 	maxBlob           int64
-	location          *time.Location
 	instanceID        string
 	version           string
 	baseCtx           context.Context //nolint:containedctx // lifetime of background jobs, set once at construction
@@ -99,7 +98,7 @@ func NewImportService(
 	return &ImportService{
 		baseCtx: baseCtx, tx: tx, events: events, codec: codec, staging: staging, incidents: incidents,
 		accessRepo: accessRepo, transfers: transfers, counter: counter, global: global, clock: clock,
-		ids: ids, notifier: notifier, location: time.Local,
+		ids: ids, notifier: notifier,
 		projectionPoll: 100 * time.Millisecond, projectionTimeout: 5 * time.Minute,
 		tracer:  otel.Tracer("github.com/f-eld-ch/sitrep/service"),
 		running: map[uuid.UUID]struct{}{},
@@ -155,12 +154,9 @@ func (s *ImportService) WithProjectionProgress(
 	return s
 }
 
-// WithLimits sets the largest upload (0: unlimited) and the time zone for whole-day shifts.
-func (s *ImportService) WithLimits(maxSize int64, loc *time.Location) *ImportService {
+// WithLimits sets the largest upload (0: unlimited).
+func (s *ImportService) WithLimits(maxSize int64) *ImportService {
 	s.maxSize = maxSize
-	if loc != nil {
-		s.location = loc
-	}
 
 	return s
 }
@@ -485,8 +481,9 @@ func (s *ImportService) fixShift(m *outbound.ImportManifest) {
 	anchor := m.Preview.LastEventAt
 
 	if m.WholeDays {
-		m.ShiftDays = transform.CalendarDays(anchor, target, s.location)
-		m.ShiftSeconds = int(transform.ShiftDays(m.ShiftDays, s.location)(anchor).Sub(anchor) / time.Second)
+		// Rounded down, so the newest entry lands at or before the target and never in the future.
+		m.ShiftDays = transform.WholeDays(anchor, target)
+		m.ShiftSeconds = m.ShiftDays * int(24*time.Hour/time.Second)
 
 		return
 	}
@@ -501,7 +498,7 @@ func (s *ImportService) shiftFunc(m outbound.ImportManifest) func(time.Time) tim
 		return nil
 	case inbound.ShiftToNow, inbound.ShiftToTime:
 		if m.WholeDays {
-			return transform.ShiftDays(m.ShiftDays, s.location)
+			return transform.ShiftWholeDays(m.ShiftDays)
 		}
 
 		return transform.ShiftExact(time.Duration(m.ShiftSeconds) * time.Second)

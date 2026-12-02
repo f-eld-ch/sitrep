@@ -92,7 +92,7 @@ type ImportManifest struct {
 	IncidentID uuid.UUID
 	// ShiftSeconds is the time shift that was applied.
 	ShiftSeconds int
-	// ShiftDays is the shift in whole days when the import keeps clock times.
+	// ShiftDays is the shift in whole days (of 24 hours, in UTC) when the import moves by whole days.
 	ShiftDays int
 	// ShiftFixed is true once the shift is computed, so that a resumed import repeats it exactly.
 	ShiftFixed bool

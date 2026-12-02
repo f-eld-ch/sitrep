@@ -188,7 +188,11 @@ Import is for system administrators (`system_admin.manage`) and runs in four ste
   division is re-derived, storage keys are rebuilt). The mapping is a pure function, so a retry gives the same
   IDs. Decoding is strict, so a bundle from a newer version fails instead of silently losing fields.
 - A copy may shift all times (`transform.Retimer`): the newest entry moves to now or to a chosen time, optionally
-  by whole days in the server time zone so clock times survive daylight saving. Envelope times and times in
+  by whole days (24 hours each, in UTC, rounded down so the newest entry never lands after the target). A shift by
+  whole days adds the same amount to every time, so the order of entries and the time between them are kept exactly;
+  there is no time zone involved. Local clock times can differ by an hour after a daylight saving change. A shift that
+  worked on the wall clock of a zone reversed entries in the hour that a change repeats or skips, which is why it is not
+  used. Envelope times and times in
   payloads both move; free text and GeoJSON properties do not.
 
 ### Hidden import

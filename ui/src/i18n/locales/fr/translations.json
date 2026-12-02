@@ -696,7 +696,7 @@
     "shiftNone": "Conserver les heures d'origine",
     "shiftToNow": "Décaler l'entrée la plus récente à maintenant",
     "shiftToTime": "Décaler l'entrée la plus récente à une heure choisie",
-    "wholeDays": "Décaler de jours entiers, pour que les heures restent identiques",
+    "wholeDays": "Décaler de jours entiers (l'heure du jour reste la même en UTC, elle peut différer d'une heure en heure locale après un changement d'heure)",
     "parent": "Rattacher à l'intervention",
     "parentNone": "Aucune intervention parente",
     "confirm": "Importer",

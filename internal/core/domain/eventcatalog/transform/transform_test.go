@@ -374,43 +374,79 @@ func TestRetime_LeavesUnsetTimesUnset(t *testing.T) {
 	assert.Contains(t, payloadString(shifted), `"content":"x"`)
 }
 
-func TestShiftDays_KeepsTheClockTimeAcrossDaylightSavingTime(t *testing.T) {
+func TestShiftWholeDays_MovesByExactDaysInUTC(t *testing.T) {
 	t.Parallel()
 
-	zurich, err := time.LoadLocation("Europe/Zurich")
-	require.NoError(t, err)
+	at := time.Date(2026, 3, 25, 13, 30, 0, 0, time.UTC)
 
-	// 25 March 2026, 14:30 in Zurich (CET); summer time starts on 29 March.
-	before := time.Date(2026, 3, 25, 14, 30, 0, 0, zurich)
-
-	shifted := transform.ShiftDays(7, zurich)(before.UTC()).In(zurich)
-
-	assert.Equal(t, 14, shifted.Hour(), "the wall clock stays at 14:30")
-	assert.Equal(t, 30, shifted.Minute())
-	assert.Equal(t, 1, shifted.Day())
-	assert.Equal(t, time.April, shifted.Month())
-
-	exact := transform.ShiftExact(7 * 24 * time.Hour)(before.UTC()).In(zurich)
-	assert.Equal(t, 15, exact.Hour(), "an exact shift moves the wall clock by an hour")
+	assert.Equal(t, at.Add(7*24*time.Hour), transform.ShiftWholeDays(7)(at))
+	assert.Equal(t, at.Add(-3*24*time.Hour), transform.ShiftWholeDays(-3)(at))
+	assert.Equal(t, at, transform.ShiftWholeDays(0)(at))
 }
 
-func TestCalendarDaysAndBounds(t *testing.T) {
+// A shift that works on the wall clock of a time zone reverses entries in the hour that a daylight
+// saving change repeats or skips. A shift by whole UTC days cannot: it adds the same amount to
+// every time.
+func TestShiftWholeDays_KeepsTheOrderAndTheDistanceAcrossDaylightSavingChanges(t *testing.T) {
 	t.Parallel()
 
-	zurich, err := time.LoadLocation("Europe/Zurich")
-	require.NoError(t, err)
+	pairs := map[string][2]time.Time{
+		// Clocks go back in Europe/Zurich on 25 October 2026 at 01:00 UTC: 02:50 CEST, then 02:10 CET.
+		"autumn, the repeated hour": {
+			time.Date(2026, 10, 25, 0, 50, 0, 0, time.UTC), time.Date(2026, 10, 25, 1, 10, 0, 0, time.UTC),
+		},
+		// Clocks go forward on 29 March 2026 at 01:00 UTC; 02:30 local does not exist.
+		"spring, the skipped hour": {
+			time.Date(2026, 3, 29, 0, 50, 0, 0, time.UTC), time.Date(2026, 3, 29, 1, 10, 0, 0, time.UTC),
+		},
+	}
 
-	late := time.Date(2026, 3, 25, 23, 50, 0, 0, zurich)
-	next := time.Date(2026, 4, 2, 0, 10, 0, 0, zurich)
+	for name, pair := range pairs {
+		for _, days := range []int{-370, -1, 1, 8, 365} {
+			shift := transform.ShiftWholeDays(days)
+			first, second := shift(pair[0]), shift(pair[1])
 
-	assert.Equal(
-		t,
-		8,
-		transform.CalendarDays(late, next, zurich),
-		"dates, not 24-hour periods: 8 days though 7 days and 20 minutes pass",
-	)
-	assert.Equal(t, -8, transform.CalendarDays(next, late, zurich))
-	assert.Equal(t, 0, transform.CalendarDays(late, late.Add(time.Minute), zurich))
+			assert.True(t, first.Before(second), "%s, %d days: order is kept", name, days)
+			assert.Equal(t, pair[1].Sub(pair[0]), second.Sub(first), "%s, %d days: the distance is kept", name, days)
+		}
+	}
+}
+
+func TestWholeDays_RoundsDownSoTheEntryNeverLandsAfterTheTarget(t *testing.T) {
+	t.Parallel()
+
+	from := time.Date(2026, 3, 25, 22, 0, 0, 0, time.UTC)
+
+	cases := map[string]struct {
+		to   time.Time
+		want int
+	}{
+		"exactly a week":              {from.Add(7 * 24 * time.Hour), 7},
+		"a week and a bit":            {from.Add(7*24*time.Hour + 5*time.Hour), 7},
+		"a week less a minute":        {from.Add(7*24*time.Hour - time.Minute), 6},
+		"the same time":               {from, 0},
+		"later the same day":          {from.Add(time.Hour), 0},
+		"a week back":                 {from.Add(-7 * 24 * time.Hour), -7},
+		"a week back and a bit":       {from.Add(-7*24*time.Hour - time.Minute), -8},
+		"a minute back":               {from.Add(-time.Minute), -1},
+		"10:00 today for 22:00 entry": {time.Date(2026, 4, 2, 10, 0, 0, 0, time.UTC), 7},
+	}
+
+	for name, tc := range cases {
+		got := transform.WholeDays(from, tc.to)
+		assert.Equal(t, tc.want, got, name)
+
+		// Moved by that many days, the entry lands at or before the target, and less than a day before it.
+		landed := transform.ShiftWholeDays(got)(from)
+		assert.False(t, landed.After(tc.to), "%s: never after the target", name)
+		assert.Less(t, tc.to.Sub(landed), 24*time.Hour, "%s: as close as whole days get", name)
+	}
+}
+
+func TestBounds(t *testing.T) {
+	t.Parallel()
+
+	late := time.Date(2026, 3, 25, 23, 50, 0, 0, time.UTC)
 
 	events := []eventsourcing.Event{
 		{OccurredAt: late}, {OccurredAt: late.Add(-time.Hour)}, {OccurredAt: late.Add(2 * time.Hour)},

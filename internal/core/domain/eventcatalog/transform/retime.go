@@ -29,20 +29,32 @@ func ShiftExact(d time.Duration) func(time.Time) time.Time {
 	return func(t time.Time) time.Time { return t.Add(d) }
 }
 
-// ShiftDays moves a time by whole calendar days in a time zone. The clock time stays the
-// same on both sides of a daylight saving change: 14:30 stays 14:30.
-func ShiftDays(days int, loc *time.Location) func(time.Time) time.Time {
-	return func(t time.Time) time.Time { return t.In(loc).AddDate(0, 0, days).UTC() }
+// day is the length of the whole-day shift. Times are instants in UTC, so a day is 24 hours: a shift
+// by whole days moves every time by the same amount, which keeps the order of entries and the
+// time between them exactly. It does not look at any time zone, which is what keeps it safe: a
+// wall-clock shift is not order-preserving in the hour that a daylight saving change repeats or
+// skips.
+const day = 24 * time.Hour
+
+// ShiftWholeDays moves a time by a whole number of days (negative to move back).
+func ShiftWholeDays(days int) func(time.Time) time.Time {
+	return ShiftExact(time.Duration(days) * day)
 }
 
-// CalendarDays returns how many calendar days in loc lie between the dates of from and to
-// (negative when to is earlier).
-func CalendarDays(from, to time.Time, loc *time.Location) int {
-	f, t := from.In(loc), to.In(loc)
-	fromDate := time.Date(f.Year(), f.Month(), f.Day(), 12, 0, 0, 0, time.UTC)
-	toDate := time.Date(t.Year(), t.Month(), t.Day(), 12, 0, 0, 0, time.UTC)
+// WholeDays returns the number of whole days (24-hour periods) to move from from so that it lands at or
+// before to: rounded down, toward the past, in either direction. The newest entry of an import
+// therefore never ends up after the time it was moved to, so an import moved to "now" has no
+// entry in the future.
+func WholeDays(from, to time.Time) int {
+	d := to.Sub(from)
+	days := d / day
 
-	return int(toDate.Sub(fromDate).Round(24*time.Hour) / (24 * time.Hour))
+	// Division truncates toward zero; round toward the past instead, also for a negative distance.
+	if d < 0 && d%day != 0 {
+		days--
+	}
+
+	return int(days)
 }
 
 // Bounds returns the earliest and latest envelope time (occurred_at) of the events, or

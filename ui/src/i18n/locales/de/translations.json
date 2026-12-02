@@ -696,7 +696,7 @@
     "shiftNone": "Ursprüngliche Zeiten behalten",
     "shiftToNow": "Neuesten Eintrag auf jetzt verschieben",
     "shiftToTime": "Neuesten Eintrag auf eine gewählte Zeit verschieben",
-    "wholeDays": "Um ganze Tage verschieben, damit die Uhrzeiten gleich bleiben",
+    "wholeDays": "Um ganze Tage verschieben (die Tageszeit bleibt in UTC gleich, in Ortszeit kann sie nach einer Sommer-/Winterzeit-Umstellung um eine Stunde abweichen)",
     "parent": "Unter Einsatz einordnen",
     "parentNone": "Kein übergeordneter Einsatz",
     "confirm": "Importieren",

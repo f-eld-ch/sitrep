@@ -26,7 +26,6 @@ Status: **in progress** (branch `feat/incident-export-import`). Built first; fed
 - Signed exports exist now (see "The signing key of the server" in the developer doc). Not done: a policy that refuses unsigned or
   unverifiable files (`import.require-signature`), trusting a signer explicitly instead of relying on its domain, and
   showing the key fingerprint of this server in the admin UI so that people can compare it by phone.
-- Whether `import.time-zone` is needed or `time.Local` is enough for whole-day shifts.
 - How verbatim import detects an incident that exists only as an archived read-model row (needs a small
   query or port; verify during step 7).
 - Exporting an archived incident: an archived incident has no events, so export currently answers "not found" instead of the planned `INCIDENT_ARCHIVED`. Distinguishing the two needs the archive check from step 7.
@@ -126,8 +125,7 @@ codegen:check` when GraphQL documents change.
      `ParentUnlinked` event (a normal command at finalize) unless the admin picks a new parent.
    - `Retime`: shifts every `time.Time` and `*time.Time` field and the envelope `OccurredAt` and
      `RecordedAt` by a delta fixed at confirm. Anchors: newest entry = now (default), or a chosen start
-     time. Option "whole days in the server time zone" keeps the clock time across daylight saving (the
-     server zone is `time.Local` unless an `import.time-zone` option is set). Free-form text and GeoJSON
+     time. Option "whole days" moves by 24-hour periods in UTC (no time zone, so it cannot reorder entries around a daylight saving change). Free-form text and GeoJSON
      properties are not shifted. `kpi.Summary` holds durations only and is unchanged.
 7. **Access.** New action `incident.export`: granted to owner and manager in all three role tables, special
    cased like delete in the three checkers, the four postgres/sqlite SQL statements and inmem

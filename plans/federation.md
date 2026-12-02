@@ -62,7 +62,6 @@ Facts from the finished export/import work that change or confirm the assumption
 - Actor directory in bundles, so names of authors from another server are not shown.
 - No OpenTelemetry metrics for exports and imports, only spans and logs. Federation should add counters for
   batches, events and errors per peer.
-- Whole-day time shift uses the server's local time zone; there is no `import.time-zone` option.
 
 **Revised sizes** (small, medium, large): transport S, keys M, peering L, receiving L (shared validation and
 resume code exists), publishing M, blob calls S (blob validation and framing exist), signed bundles S.

@@ -1,5 +1,5 @@
 import { useApolloClient, useQuery } from "@apollo/client/react";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET_INCIDENTS } from "../incident/documents";
 import { useImportStatus } from "./queries";
@@ -8,11 +8,13 @@ vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn(), useApolloClient: vi.
 
 const refetchQueries = vi.fn();
 const stopPolling = vi.fn();
+const startPolling = vi.fn();
 
-function mockState(state: string) {
+function mockState(state: string, refetch: () => Promise<unknown> = () => Promise.resolve()) {
   vi.mocked(useQuery).mockReturnValue({
     loading: false,
-    refetch: vi.fn(),
+    refetch,
+    startPolling,
     stopPolling,
     data: {
       incidentImportStatus: {
@@ -65,5 +67,39 @@ describe("useImportStatus", () => {
     renderHook(() => useImportStatus("imp-1", false));
 
     expect(refetchQueries).not.toHaveBeenCalled();
+  });
+
+  it("starts polling again when the same import is confirmed again, and hides the old failure until a fresh answer", async () => {
+    let answer: () => void = () => {};
+    const refetch = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+
+    mockState("FAILED", refetch);
+    const { result, rerender } = renderHook(({ key }) => useImportStatus("imp-1", true, key), {
+      initialProps: { key: 1 },
+    });
+    // The first confirm: nothing is stale yet once its answer is in.
+    await act(async () => answer());
+
+    // The import failed; polling was stopped, and the person continues it.
+    rerender({ key: 2 });
+
+    expect(startPolling).toHaveBeenLastCalledWith(1000);
+    expect(refetch).toHaveBeenCalled();
+    // The failure of the first run is not shown for the second.
+    expect(result.current.status).toBe("loading");
+
+    mockState("IMPORTING", refetch);
+    await act(async () => answer());
+    rerender({ key: 2 });
+
+    expect(result.current.status).toBe("ready");
+    expect(result.current.data?.import.state).toBe("IMPORTING");
+  });
+
+  it("does not start anything extra before the first confirm", () => {
+    mockState("UPLOADED");
+    renderHook(() => useImportStatus("imp-1", false, 0));
+
+    expect(startPolling).not.toHaveBeenCalled();
   });
 });

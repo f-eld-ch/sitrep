@@ -242,7 +242,7 @@ type ImportDeps struct {
 func (f *Factory) ImportService(ctx context.Context, d ImportDeps) *ImportService {
 	svc := NewImportService(ctx, f.tx, d.Events, d.Codec, d.Staging, d.Incidents, f.accessRepo, d.Transfers,
 		f.counter, f.globalChecker, f.clock, f.ids, f.notifier).
-		WithLimits(d.MaxUploadSize, nil).
+		WithLimits(d.MaxUploadSize).
 		WithInstance(d.InstanceID, d.Version).
 		WithParentLinker(d.Linker)
 

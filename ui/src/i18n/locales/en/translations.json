@@ -696,7 +696,7 @@
     "shiftNone": "Keep the original times",
     "shiftToNow": "Move the newest entry to now",
     "shiftToTime": "Move the newest entry to a chosen time",
-    "wholeDays": "Move by whole days, so clock times stay the same",
+    "wholeDays": "Move by whole days (the time of day stays the same in UTC, so it can differ by an hour in local time after a daylight saving change)",
     "parent": "Link under incident",
     "parentNone": "No parent",
     "confirm": "Import",

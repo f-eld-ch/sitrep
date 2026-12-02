@@ -1,5 +1,5 @@
 import { useApolloClient, useQuery } from "@apollo/client/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { IncidentImport } from "types";
 import { apiErrorFromApolloError } from "../errors";
 import { GET_INCIDENTS } from "../incident/documents";
@@ -18,16 +18,33 @@ const WORKING = new Set(["IMPORTING", "PROJECTING"]);
 export function useImportStatus(
   id: string | undefined,
   poll: boolean,
+  restartKey = 0,
 ): QueryResult<{ import: IncidentImport }> {
   const client = useApolloClient();
-  const { loading, error, data, refetch, stopPolling } = useQuery(INCIDENT_IMPORT_STATUS, {
-    variables: { id: id ?? "" },
-    skip: !id,
-    pollInterval: poll ? 1000 : 0,
-    fetchPolicy: "network-only",
-  });
+  const { loading, error, data, refetch, startPolling, stopPolling } = useQuery(
+    INCIDENT_IMPORT_STATUS,
+    {
+      variables: { id: id ?? "" },
+      skip: !id,
+      pollInterval: poll ? 1000 : 0,
+      fetchPolicy: "network-only",
+    },
+  );
 
   const state = data?.incidentImportStatus.state;
+
+  // A finished import stops its polling, and Apollo does not start it again by itself when the same
+  // import is confirmed again to continue it. Each confirm bumps restartKey: polling starts again,
+  // and what the query holds (the old failure) is not shown until a fresh answer has arrived.
+  const [freshFor, setFreshFor] = useState(restartKey);
+  const stale = freshFor !== restartKey;
+
+  useEffect(() => {
+    if (restartKey === 0 || !id) return;
+
+    startPolling(1000);
+    void refetch().finally(() => setFreshFor(restartKey));
+  }, [restartKey, id, startPolling, refetch]);
   const wasWorking = useRef(false);
 
   useEffect(() => {
@@ -47,7 +64,7 @@ export function useImportStatus(
 
   const mapped = data ? { import: toIncidentImport(data.incidentImportStatus) } : undefined;
 
-  if (!id || (!mapped && !error)) {
+  if (!id || stale || (!mapped && !error)) {
     return { status: "loading", data: undefined, error: undefined, isRefreshing: false, refresh };
   }
 

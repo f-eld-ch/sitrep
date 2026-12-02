@@ -260,7 +260,7 @@ func TestImportService_ShiftedCopyMovesAllTimes(t *testing.T) {
 	require.Equal(t, "DONE", st.State, st.ErrorMessage)
 
 	srcEvents, copyEvents := contentEvents(s.eventsOf(t, src)), contentEvents(s.eventsOf(t, *st.IncidentID))
-	_, newest := latestTime(copyEvents)
+	newest := latestTime(copyEvents)
 
 	assert.True(t, newest.Equal(testAt.Add(48*time.Hour)), "the newest entry moves to now, got %s", newest)
 
@@ -269,16 +269,16 @@ func TestImportService_ShiftedCopyMovesAllTimes(t *testing.T) {
 	assert.Equal(t, last.Sub(first), copyEvents[len(copyEvents)-1].OccurredAt.Sub(copyEvents[0].OccurredAt))
 }
 
-func latestTime(events []eventsourcing.Event) (int, time.Time) {
-	idx, latest := 0, events[0].OccurredAt
+func latestTime(events []eventsourcing.Event) time.Time {
+	latest := events[0].OccurredAt
 
-	for i, e := range events {
+	for _, e := range events {
 		if e.OccurredAt.After(latest) {
-			idx, latest = i, e.OccurredAt
+			latest = e.OccurredAt
 		}
 	}
 
-	return idx, latest
+	return latest
 }
 
 func TestImportService_InterruptedImportIsInvisibleAndResumes(t *testing.T) {
@@ -743,4 +743,33 @@ func TestImportService_ChecksTheSignatureAgainBeforeWriting(t *testing.T) {
 
 		assert.Equal(t, "DONE", st.State, st.ErrorMessage)
 	})
+}
+
+func TestImportService_WholeDaysMoveByExactDaysAndNeverPastTheTarget(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	src, data := s.exported(t)
+	id := s.upload(t, data)
+
+	// The entries are at the test time. 47 hours later is one whole day and 23 hours: one day.
+	to := testAt.Add(47 * time.Hour)
+	st := s.confirm(t, id, inbound.ImportOptions{
+		Mode: inbound.ImportCopy, Shift: inbound.ShiftToTime, ShiftTo: &to, WholeDays: true,
+	})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+
+	srcEvents, copyEvents := contentEvents(s.eventsOf(t, src)), contentEvents(s.eventsOf(t, *st.IncidentID))
+	require.Len(t, copyEvents, len(srcEvents))
+
+	for i := range srcEvents {
+		assert.Equal(
+			t,
+			srcEvents[i].OccurredAt.Add(24*time.Hour),
+			copyEvents[i].OccurredAt,
+			"event %d moved by exactly a day",
+			i,
+		)
+	}
+
+	newest := latestTime(copyEvents)
+	assert.False(t, newest.After(to), "the newest entry is not after the time it was moved to")
 }
