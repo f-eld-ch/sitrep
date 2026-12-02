@@ -49,6 +49,11 @@ var serveConfigOptions = []configOption{
 		"",
 		"Key (32 bytes, base64) that encrypts the private signing key of this server in the database. Without it the key is stored in the clear. Generate with: openssl rand -base64 32",
 	),
+	boolOption(
+		"key-discovery-allow-private",
+		false,
+		"Look up the signing keys of other servers on private addresses and over http, to verify the incident files they signed. Off: only public https servers",
+	),
 	stringOption(
 		"public-url",
 		"",
@@ -240,6 +245,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
 		withKeyEncryption(v.GetString("signing-key-encryption-key")),
+		withKeyDiscoveryAllowPrivate(v.GetBool("key-discovery-allow-private")),
 		withImportConfig(importConfig{
 			dir:      v.GetString("import.staging-dir"),
 			instance: instanceName(v.GetString("public-url")),

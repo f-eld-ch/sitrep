@@ -55,8 +55,17 @@ type ImportPreviewData struct {
 	Unsupported []string
 	// Exists is true when the incident of the bundle already exists here.
 	Exists bool
-	// Signed is false: bundles are not signed yet.
+	// Signed is true when the bundle carries a signature, whether or not it could be verified.
 	Signed bool
+	// Signature is the outcome of checking it: NONE, VERIFIED, UNVERIFIABLE (the key could not be
+	// found) or INVALID. An invalid signature refuses the import before a preview exists.
+	Signature string
+	// Signer and SignerKeyID name who signed, as far as the bundle says; verified only when
+	// Signature is VERIFIED.
+	Signer      string
+	SignerKeyID string
+	// SignatureReason says why a signature could not be verified.
+	SignatureReason string
 }
 
 // ImportManifest is the state of one import, kept next to the staged file so that a restart

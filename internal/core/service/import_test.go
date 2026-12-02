@@ -487,3 +487,150 @@ func TestImportService_FinishesWithANoteWhenTheReadModelsAreSlow(t *testing.T) {
 	require.Len(t, st.Warnings, 1)
 	assert.Contains(t, st.Warnings[0], "may take a moment")
 }
+
+// fakeDirectory answers key lookups from a table, like another server's /.well-known/jwks.json.
+type fakeDirectory struct {
+	keys map[string]string // instance|kid -> x
+	err  error
+	asks []string
+}
+
+func (f *fakeDirectory) PublicKey(_ context.Context, instance, keyID string) (string, error) {
+	f.asks = append(f.asks, instance)
+
+	if f.err != nil {
+		return "", f.err
+	}
+
+	if x, ok := f.keys[instance+"|"+keyID]; ok {
+		return x, nil
+	}
+
+	return "", outbound.ErrKeyNotFound
+}
+
+// signedStack exports with a signing key and imports into a second server.
+type signedStack struct {
+	src, dst *importStack
+	keys     *service.InstanceKeyService
+	info     inbound.InstanceKeyInfo
+}
+
+func newSignedStack(t *testing.T) *signedStack {
+	t.Helper()
+
+	keySvc := newKeyStack().service(t, "")
+	info, err := keySvc.EnsureKey(ctx())
+	require.NoError(t, err)
+
+	src := newImportStack(t, 0, nil)
+	src.exp.transfer.WithSigning(keySvc)
+
+	dst := newImportStack(t, 0, nil)
+	dst.imp.WithInstance("dest.example", "test")
+
+	return &signedStack{src: src, dst: dst, keys: keySvc, info: info}
+}
+
+func (s *signedStack) export(t *testing.T) []byte {
+	t.Helper()
+
+	id, _ := seedExportIncident(t, s.src.exp, pngBytes)
+
+	var out bytes.Buffer
+
+	_, err := s.src.exp.transfer.ExportIncident(
+		ctx(),
+		id,
+		inbound.ExportOptions{WithAttachments: true},
+		&out,
+		testActor,
+	)
+	require.NoError(t, err)
+
+	return out.Bytes()
+}
+
+func (s *signedStack) preview(t *testing.T, data []byte) (inbound.ImportStatus, error) {
+	t.Helper()
+
+	return s.dst.imp.PreviewImport(ctx(), s.dst.upload(t, data), testActor)
+}
+
+func TestImportService_VerifiesTheSignatureWithTheKeyTheSourcePublishes(t *testing.T) {
+	s := newSignedStack(t)
+	dir := &fakeDirectory{keys: map[string]string{"srv-1|" + s.info.KeyID: s.info.X}}
+	s.dst.imp.WithSignatureCheck(nil, dir)
+
+	st, err := s.preview(t, s.export(t))
+	require.NoError(t, err)
+
+	assert.True(t, st.Preview.Signed)
+	assert.Equal(t, "VERIFIED", st.Preview.Signature)
+	assert.Equal(t, "srv-1", st.Preview.Signer)
+	assert.Equal(t, s.info.KeyID, st.Preview.SignerKeyID)
+	assert.Equal(t, []string{"srv-1"}, dir.asks, "it asked the server named in the bundle")
+}
+
+func TestImportService_AServerChecksItsOwnSignaturesWithoutTheNetwork(t *testing.T) {
+	s := newSignedStack(t)
+	dir := &fakeDirectory{err: errors.New("must not be asked")}
+	s.dst.imp.WithInstance("srv-1", "test").WithSignatureCheck(s.keys, dir)
+
+	st, err := s.preview(t, s.export(t))
+	require.NoError(t, err)
+
+	assert.Equal(t, "VERIFIED", st.Preview.Signature)
+	assert.Empty(t, dir.asks)
+}
+
+func TestImportService_ASignatureItCannotCheckIsReportedNotRefused(t *testing.T) {
+	s := newSignedStack(t)
+	s.dst.imp.WithSignatureCheck(nil, &fakeDirectory{err: outbound.ErrKeyUnreachable})
+
+	st, err := s.preview(t, s.export(t))
+	require.NoError(t, err, "the bundle may be fine, its origin is just not established")
+
+	assert.True(t, st.Preview.Signed)
+	assert.Equal(t, "UNVERIFIABLE", st.Preview.Signature)
+	assert.NotEmpty(t, st.Preview.SignatureReason)
+
+	// And it can still be imported.
+	_, err = s.dst.imp.ConfirmImport(ctx(), st.ID, inbound.ImportOptions{Mode: inbound.ImportCopy}, testActor)
+	require.NoError(t, err)
+	s.dst.imp.Wait()
+}
+
+func TestImportService_NoDirectoryMeansUnverifiable(t *testing.T) {
+	s := newSignedStack(t)
+
+	st, err := s.preview(t, s.export(t))
+	require.NoError(t, err)
+
+	assert.Equal(t, "UNVERIFIABLE", st.Preview.Signature)
+}
+
+func TestImportService_RefusesASignatureThatDoesNotMatchTheKeyThePublisherNames(t *testing.T) {
+	s := newSignedStack(t)
+
+	// The source publishes some other key under the ID the bundle names.
+	other := newKeyStack().service(t, "")
+	otherInfo, err := other.EnsureKey(ctx())
+	require.NoError(t, err)
+
+	s.dst.imp.WithSignatureCheck(nil, &fakeDirectory{keys: map[string]string{"srv-1|" + s.info.KeyID: otherInfo.X}})
+
+	_, err = s.preview(t, s.export(t))
+	require.ErrorIs(t, err, shared.ErrImportInvalid)
+}
+
+func TestImportService_AnUnsignedBundleHasNoSignature(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+
+	st, err := s.imp.PreviewImport(ctx(), s.upload(t, data), testActor)
+	require.NoError(t, err)
+
+	assert.False(t, st.Preview.Signed)
+	assert.Equal(t, "NONE", st.Preview.Signature)
+}

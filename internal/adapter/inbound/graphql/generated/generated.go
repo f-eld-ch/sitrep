@@ -195,7 +195,11 @@ type ComplexityRoot struct {
 		Messages            func(childComplexity int) int
 		Resources           func(childComplexity int) int
 		Schadenplaetze      func(childComplexity int) int
+		Signature           func(childComplexity int) int
+		SignatureReason     func(childComplexity int) int
 		Signed              func(childComplexity int) int
+		Signer              func(childComplexity int) int
+		SignerKeyID         func(childComplexity int) int
 		SitrepVersion       func(childComplexity int) int
 		SourceIncidentID    func(childComplexity int) int
 		SourceInstance      func(childComplexity int) int
@@ -1266,12 +1270,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IncidentImportPreview.Schadenplaetze(childComplexity), true
+	case "IncidentImportPreview.signature":
+		if e.ComplexityRoot.IncidentImportPreview.Signature == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Signature(childComplexity), true
+	case "IncidentImportPreview.signatureReason":
+		if e.ComplexityRoot.IncidentImportPreview.SignatureReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SignatureReason(childComplexity), true
 	case "IncidentImportPreview.signed":
 		if e.ComplexityRoot.IncidentImportPreview.Signed == nil {
 			break
 		}
 
 		return e.ComplexityRoot.IncidentImportPreview.Signed(childComplexity), true
+	case "IncidentImportPreview.signer":
+		if e.ComplexityRoot.IncidentImportPreview.Signer == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Signer(childComplexity), true
+	case "IncidentImportPreview.signerKeyId":
+		if e.ComplexityRoot.IncidentImportPreview.SignerKeyID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SignerKeyID(childComplexity), true
 	case "IncidentImportPreview.sitrepVersion":
 		if e.ComplexityRoot.IncidentImportPreview.SitrepVersion == nil {
 			break
@@ -4051,6 +4079,18 @@ enum ImportState {
   INTERRUPTED
 }
 
+"""Whether and how the signature of an incident bundle was verified."""
+enum ImportSignature {
+  """Not signed."""
+  NONE
+  """Signed, and it matches the key the signing server publishes."""
+  VERIFIED
+  """Signed, but the signing server's key could not be fetched, so the signature was not checked."""
+  UNVERIFIABLE
+  """Signed, and the signature does not match. Such a bundle is refused before a preview exists."""
+  INVALID
+}
+
 """What reading an uploaded incident bundle found out."""
 type IncidentImportPreview {
   sourceInstance: String!
@@ -4073,8 +4113,16 @@ type IncidentImportPreview {
   unsupported: [String!]!
   """The incident already exists on this server."""
   exists: Boolean!
-  """Bundles are not signed yet, so their origin cannot be verified."""
+  """The bundle carries a signature, whether or not it could be verified."""
   signed: Boolean!
+  """What is known about who signed it."""
+  signature: ImportSignature!
+  """The server that signed, as the bundle names it. Only trustworthy when signature is VERIFIED."""
+  signer: String!
+  """The ID (fingerprint) of the key that signed."""
+  signerKeyId: String!
+  """Why a signature could not be verified."""
+  signatureReason: String!
 }
 
 """An incident import: an upload, then a preview, then a background job."""
@@ -4445,6 +4493,14 @@ func (ec *executionContext) childFields_IncidentImportPreview(ctx context.Contex
 		return ec.fieldContext_IncidentImportPreview_exists(ctx, field)
 	case "signed":
 		return ec.fieldContext_IncidentImportPreview_signed(ctx, field)
+	case "signature":
+		return ec.fieldContext_IncidentImportPreview_signature(ctx, field)
+	case "signer":
+		return ec.fieldContext_IncidentImportPreview_signer(ctx, field)
+	case "signerKeyId":
+		return ec.fieldContext_IncidentImportPreview_signerKeyId(ctx, field)
+	case "signatureReason":
+		return ec.fieldContext_IncidentImportPreview_signatureReason(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IncidentImportPreview", field.Name)
 }
@@ -9206,6 +9262,98 @@ func (ec *executionContext) _IncidentImportPreview_signed(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_IncidentImportPreview_signed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signature(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signature(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Signature, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.ImportSignature) graphql.Marshaler {
+			return ec.marshalNImportSignature2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportSignature(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signature(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "ImportSignature")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signer(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signer(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Signer, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signerKeyId(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signerKeyId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SignerKeyID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signerKeyId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signatureReason(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signatureReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SignatureReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signatureReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
 }
 
 func (ec *executionContext) _IncidentReview_incidentId(ctx context.Context, field graphql.CollectedField, obj *model.IncidentReview) (ret graphql.Marshaler) {
@@ -19115,6 +19263,26 @@ func (ec *executionContext) _IncidentImportPreview(ctx context.Context, sel ast.
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "signature":
+			out.Values[i] = ec._IncidentImportPreview_signature(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signer":
+			out.Values[i] = ec._IncidentImportPreview_signer(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signerKeyId":
+			out.Values[i] = ec._IncidentImportPreview_signerKeyId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signatureReason":
+			out.Values[i] = ec._IncidentImportPreview_signatureReason(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -21852,6 +22020,16 @@ func (ec *executionContext) unmarshalNImportMode2githubᚗcomᚋfᚑeldᚑchᚋs
 }
 
 func (ec *executionContext) marshalNImportMode2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportMode(ctx context.Context, sel ast.SelectionSet, v model.ImportMode) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNImportSignature2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportSignature(ctx context.Context, v any) (model.ImportSignature, error) {
+	var res model.ImportSignature
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNImportSignature2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportSignature(ctx context.Context, sel ast.SelectionSet, v model.ImportSignature) graphql.Marshaler {
 	return v
 }
 

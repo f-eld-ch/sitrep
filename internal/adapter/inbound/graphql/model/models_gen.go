@@ -302,8 +302,16 @@ type IncidentImportPreview struct {
 	Unsupported []string `json:"unsupported"`
 	// The incident already exists on this server.
 	Exists bool `json:"exists"`
-	// Bundles are not signed yet, so their origin cannot be verified.
+	// The bundle carries a signature, whether or not it could be verified.
 	Signed bool `json:"signed"`
+	// What is known about who signed it.
+	Signature ImportSignature `json:"signature"`
+	// The server that signed, as the bundle names it. Only trustworthy when signature is VERIFIED.
+	Signer string `json:"signer"`
+	// The ID (fingerprint) of the key that signed.
+	SignerKeyID string `json:"signerKeyId"`
+	// Why a signature could not be verified.
+	SignatureReason string `json:"signatureReason"`
 }
 
 // The review of an incident's messages, for the discussion after the operation. Computed from the
@@ -1038,6 +1046,70 @@ func (e *ImportShiftKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e ImportShiftKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Whether and how the signature of an incident bundle was verified.
+type ImportSignature string
+
+const (
+	// Not signed.
+	ImportSignatureNone ImportSignature = "NONE"
+	// Signed, and it matches the key the signing server publishes.
+	ImportSignatureVerified ImportSignature = "VERIFIED"
+	// Signed, but the signing server's key could not be fetched, so the signature was not checked.
+	ImportSignatureUnverifiable ImportSignature = "UNVERIFIABLE"
+	// Signed, and the signature does not match. Such a bundle is refused before a preview exists.
+	ImportSignatureInvalid ImportSignature = "INVALID"
+)
+
+var AllImportSignature = []ImportSignature{
+	ImportSignatureNone,
+	ImportSignatureVerified,
+	ImportSignatureUnverifiable,
+	ImportSignatureInvalid,
+}
+
+func (e ImportSignature) IsValid() bool {
+	switch e {
+	case ImportSignatureNone, ImportSignatureVerified, ImportSignatureUnverifiable, ImportSignatureInvalid:
+		return true
+	}
+	return false
+}
+
+func (e ImportSignature) String() string {
+	return string(e)
+}
+
+func (e *ImportSignature) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportSignature(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportSignature", str)
+	}
+	return nil
+}
+
+func (e ImportSignature) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportSignature) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportSignature) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

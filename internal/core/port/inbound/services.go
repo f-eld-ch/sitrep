@@ -815,6 +815,11 @@ type ImportPreview struct {
 	Unsupported         []string
 	Exists              bool
 	Signed              bool
+	// Signature is NONE, VERIFIED, UNVERIFIABLE or INVALID; see the import service.
+	Signature       string
+	Signer          string
+	SignerKeyID     string
+	SignatureReason string
 }
 
 // ImportStatus is what a client sees of an import.

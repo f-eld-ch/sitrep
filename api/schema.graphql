@@ -984,6 +984,18 @@ enum ImportState {
   INTERRUPTED
 }
 
+"""Whether and how the signature of an incident bundle was verified."""
+enum ImportSignature {
+  """Not signed."""
+  NONE
+  """Signed, and it matches the key the signing server publishes."""
+  VERIFIED
+  """Signed, but the signing server's key could not be fetched, so the signature was not checked."""
+  UNVERIFIABLE
+  """Signed, and the signature does not match. Such a bundle is refused before a preview exists."""
+  INVALID
+}
+
 """What reading an uploaded incident bundle found out."""
 type IncidentImportPreview {
   sourceInstance: String!
@@ -1006,8 +1018,16 @@ type IncidentImportPreview {
   unsupported: [String!]!
   """The incident already exists on this server."""
   exists: Boolean!
-  """Bundles are not signed yet, so their origin cannot be verified."""
+  """The bundle carries a signature, whether or not it could be verified."""
   signed: Boolean!
+  """What is known about who signed it."""
+  signature: ImportSignature!
+  """The server that signed, as the bundle names it. Only trustworthy when signature is VERIFIED."""
+  signer: String!
+  """The ID (fingerprint) of the key that signed."""
+  signerKeyId: String!
+  """Why a signature could not be verified."""
+  signatureReason: String!
 }
 
 """An incident import: an upload, then a preview, then a background job."""

@@ -45,6 +45,7 @@ type TransferService struct {
 
 	instanceID string
 	version    string
+	signing    BundleSigning
 }
 
 // NewTransferService creates a TransferService. instanceID names this server in the bundles it
@@ -69,6 +70,13 @@ func NewTransferService(
 // WithBlobStore enables attachments in exports.
 func (s *TransferService) WithBlobStore(blobs outbound.BlobStore) *TransferService {
 	s.blobs = blobs
+
+	return s
+}
+
+// WithSigning makes exports signed with the signing key of this server.
+func (s *TransferService) WithSigning(signing BundleSigning) *TransferService {
+	s.signing = signing
 
 	return s
 }
@@ -271,6 +279,15 @@ func (s *TransferService) export(
 	bw, err := s.codec.NewWriter(w, true)
 	if err != nil {
 		return result, err
+	}
+
+	if s.signing != nil {
+		info, err := s.signing.ActiveKey(ctx)
+		if err != nil {
+			return result, fmt.Errorf("signing key: %w", err)
+		}
+
+		bw.Sign(&bundleSigner{ctx: ctx, keyID: info.KeyID, key: s.signing})
 	}
 
 	err = bw.WriteHeader(outbound.BundleHeader{

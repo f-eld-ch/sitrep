@@ -92,8 +92,19 @@ func importStatusToModel(st inbound.ImportStatus) *model.IncidentImport {
 			Resources: p.Resources, Schadenplaetze: p.Schadenplaetze, Attachments: p.Attachments,
 			AttachmentBytes: int(p.AttachmentBytes), IncludesAttachments: p.IncludesAttachments,
 			Unsupported: unsupported, Exists: p.Exists, Signed: p.Signed,
+			Signature: signatureOf(p.Signature), Signer: p.Signer, SignerKeyID: p.SignerKeyID,
+			SignatureReason: p.SignatureReason,
 		}
 	}
 
 	return out
+}
+
+// signatureOf maps the stored outcome; a preview kept from before signatures existed has none.
+func signatureOf(s string) model.ImportSignature {
+	if s == "" {
+		return model.ImportSignatureNone
+	}
+
+	return model.ImportSignature(s)
 }

@@ -2,7 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +22,7 @@ import (
 var transferTestActor = identity.Actor{Sub: "test-sub", Email: "test@example.com", Name: "Tester"}
 
 // newSQLiteTestStack builds a stack on a fresh, migrated SQLite file.
-func newSQLiteTestStack(t *testing.T) *stack {
+func newSQLiteTestStack(t *testing.T, extra ...stackOption) *stack {
 	t.Helper()
 
 	ctx := identity.WithActor(t.Context(), transferTestActor)
@@ -34,25 +38,38 @@ func newSQLiteTestStack(t *testing.T) *stack {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
-	st, err := buildStack(t.Context(),
-		withDSN(dsn),
-		withImportConfig(importConfig{dir: t.TempDir(), maxSize: 64 << 20}),
-	)
+	opts := append([]stackOption{withDSN(dsn)}, extra...)
+	st, err := buildStack(t.Context(), opts...)
 	require.NoError(t, err)
 	t.Cleanup(st.Teardown)
 
+	// The server does this at startup; exports are signed with the key it creates.
+	_, err = st.InstanceKeySvc.EnsureKey(ctx)
+	require.NoError(t, err)
+
 	return st
+}
+
+// testImportConfig is the import setting of a test stack, with the name it calls itself.
+func testImportConfig(t *testing.T, instance string) stackOption {
+	t.Helper()
+
+	return withImportConfig(importConfig{dir: t.TempDir(), maxSize: 64 << 20, instance: instance})
 }
 
 // TestSQLiteStacks_ExportAnIncidentAndImportItElsewhere moves an incident between two real
 // stacks, each with its own database: export on one, upload, preview and import on the other.
 func TestSQLiteStacks_ExportAnIncidentAndImportItElsewhere(t *testing.T) {
-	exportAndImport(t, newSQLiteTestStack(t), newSQLiteTestStack(t))
+	exportAndImport(
+		t,
+		newSQLiteTestStack(t, testImportConfig(t, "source.test")),
+		newSQLiteTestStack(t, testImportConfig(t, "dest.test")),
+	)
 }
 
 // exportAndImport exports an incident from source and imports it into dest, whatever database
 // each stack runs on.
-func exportAndImport(t *testing.T, source, dest *stack) {
+func exportAndImport(t *testing.T, source, dest *stack) inbound.ImportStatus {
 	t.Helper()
 
 	actor := transferTestActor
@@ -125,4 +142,50 @@ func exportAndImport(t *testing.T, source, dest *stack) {
 	ok, err := dest.IncidentAccessChecker.Can(ctx, actor.Sub, id, access.IncidentExport)
 	require.NoError(t, err)
 	assert.True(t, ok)
+
+	return preview
+}
+
+// A signed export is verified by the importing server against the keys the exporting server
+// publishes at /.well-known/jwks.json, which is fetched over HTTP like any other server's.
+func TestSQLiteStacks_ASignedExportIsVerifiedWithTheKeyTheSourcePublishes(t *testing.T) {
+	var source *stack
+
+	published := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		keys, err := source.InstanceKeySvc.PublicKeys(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+
+			return
+		}
+
+		set := []map[string]string{}
+		for _, k := range keys {
+			set = append(set, map[string]string{"kty": "OKP", "crv": k.Algorithm, "kid": k.KeyID, "x": k.X})
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": set})
+	}))
+	t.Cleanup(published.Close)
+
+	// The source names itself by the address it publishes its keys at.
+	name := strings.TrimPrefix(published.URL, "http://")
+	source = newSQLiteTestStack(t, testImportConfig(t, name))
+	dest := newSQLiteTestStack(t, testImportConfig(t, "dest.test"), withKeyDiscoveryAllowPrivate(true))
+
+	preview := exportAndImport(t, source, dest)
+
+	assert.True(t, preview.Preview.Signed)
+	assert.Equal(t, "VERIFIED", preview.Preview.Signature)
+	assert.Equal(t, name, preview.Preview.Signer)
+}
+
+func TestSQLiteStacks_ASignedExportFromAServerThatCannotBeAskedIsUnverifiable(t *testing.T) {
+	source := newSQLiteTestStack(t, testImportConfig(t, "unreachable.invalid"))
+	dest := newSQLiteTestStack(t, testImportConfig(t, "dest.test"))
+
+	preview := exportAndImport(t, source, dest)
+
+	assert.True(t, preview.Preview.Signed)
+	assert.Equal(t, "UNVERIFIABLE", preview.Preview.Signature)
 }

@@ -27,6 +27,7 @@ import (
 	inmemkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/inmem"
 	pgkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/postgres"
 	sqkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/sqlite"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/keydirectory"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
@@ -88,6 +89,8 @@ type stackConfig struct {
 	impCfg          importConfig
 	// keyEncryption is the key that encrypts the private signing key at rest; empty stores it in the clear.
 	keyEncryption string
+	// keyDiscoveryAllowPrivate lets the server ask servers on private addresses, and over http, for their keys.
+	keyDiscoveryAllowPrivate bool
 }
 
 func withDSN(dsn string) stackOption { return func(c *stackConfig) { c.dsn = dsn } }
@@ -101,6 +104,10 @@ func withAutoArchive(days uint) stackOption {
 
 func withImportConfig(cfg importConfig) stackOption {
 	return func(c *stackConfig) { c.impCfg = cfg }
+}
+
+func withKeyDiscoveryAllowPrivate(allow bool) stackOption {
+	return func(c *stackConfig) { c.keyDiscoveryAllowPrivate = allow }
 }
 
 func withKeyEncryption(key string) stackOption {
@@ -131,6 +138,7 @@ func buildStack(ctx context.Context, opts ...stackOption) (*stack, error) {
 	}
 
 	cfg.impCfg.staging = staged
+	cfg.impCfg.directory = keydirectory.New(cfg.keyDiscoveryAllowPrivate)
 
 	sealer, err := keys.NewSealer(cfg.keyEncryption)
 	if err != nil {
@@ -342,6 +350,11 @@ func buildPostgresStack(
 		sealer,
 	)
 
+	transferSvc := factory.TransferService(
+		store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
+	).WithSigning(keySvc)
+	importSvc.WithSignatureCheck(keySvc, impCfg.directory)
+
 	projCtx, cancelProj := context.WithCancel(ctx)
 
 	projDone := make(chan struct{})
@@ -354,18 +367,16 @@ func buildPostgresStack(
 	}()
 
 	return &stack{
-		Ping:            pool.Ping,
-		IncidentSvc:     incidentSvcPg,
-		MessageSvc:      factory.MessageService(messages, repos),
-		LayerSvc:        factory.LayerService(layers, repos),
-		FeatureSvc:      factory.FeatureService(features, repos, layers, messages),
-		AccessSvc:       factory.AccessService(),
-		SchadenplatzSvc: factory.SchadenplatzService(schadenplaetze, repos),
-		ResourceSvc:     factory.ResourceService(resources, repos, schadenplaetze),
-		TimelineSvc:     factory.TimelineService(store, queries),
-		TransferSvc: factory.TransferService(
-			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
-		),
+		Ping:                  pool.Ping,
+		IncidentSvc:           incidentSvcPg,
+		MessageSvc:            factory.MessageService(messages, repos),
+		LayerSvc:              factory.LayerService(layers, repos),
+		FeatureSvc:            factory.FeatureService(features, repos, layers, messages),
+		AccessSvc:             factory.AccessService(),
+		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetze, repos),
+		ResourceSvc:           factory.ResourceService(resources, repos, schadenplaetze),
+		TimelineSvc:           factory.TimelineService(store, queries),
+		TransferSvc:           transferSvc,
 		ImportSvc:             importSvc,
 		InstanceKeySvc:        keySvc,
 		Queries:               queries,
@@ -488,21 +499,24 @@ func buildInmemStack(
 		sealer,
 	)
 
+	transferSvc := factory.TransferService(
+		store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
+	).WithSigning(keySvc)
+	importSvc.WithSignatureCheck(keySvc, impCfg.directory)
+
 	incidentSvcInmem.WithSchadenplatzRepository(schadenplaetzeInmem)
 	incidentSvcInmem.WithMessageSource(queries, messages)
 
 	return &stack{
-		IncidentSvc:     incidentSvcInmem,
-		MessageSvc:      factory.MessageService(messages, repos),
-		LayerSvc:        factory.LayerService(layers, repos),
-		FeatureSvc:      factory.FeatureService(features, repos, layers, messages),
-		AccessSvc:       factory.AccessService(),
-		SchadenplatzSvc: factory.SchadenplatzService(schadenplaetzeInmem, repos),
-		ResourceSvc:     factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
-		TimelineSvc:     factory.TimelineService(store, queries),
-		TransferSvc: factory.TransferService(
-			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
-		),
+		IncidentSvc:           incidentSvcInmem,
+		MessageSvc:            factory.MessageService(messages, repos),
+		LayerSvc:              factory.LayerService(layers, repos),
+		FeatureSvc:            factory.FeatureService(features, repos, layers, messages),
+		AccessSvc:             factory.AccessService(),
+		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeInmem, repos),
+		ResourceSvc:           factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
+		TimelineSvc:           factory.TimelineService(store, queries),
+		TransferSvc:           transferSvc,
 		ImportSvc:             importSvc,
 		InstanceKeySvc:        keySvc,
 		Queries:               queries,
@@ -647,6 +661,11 @@ func buildSQLiteStack(
 		sealer,
 	)
 
+	transferSvc := factory.TransferService(
+		store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
+	).WithSigning(keySvc)
+	importSvc.WithSignatureCheck(keySvc, impCfg.directory)
+
 	projCtx, cancelProj := context.WithCancel(ctx)
 
 	projDone := make(chan struct{})
@@ -659,17 +678,15 @@ func buildSQLiteStack(
 	}()
 
 	return &stack{
-		IncidentSvc:     incidentSvcSq,
-		MessageSvc:      factory.MessageService(messages, repos),
-		LayerSvc:        factory.LayerService(layers, repos),
-		FeatureSvc:      factory.FeatureService(features, repos, layers, messages),
-		AccessSvc:       factory.AccessService(),
-		SchadenplatzSvc: factory.SchadenplatzService(schadenplaetzeSq, repos),
-		ResourceSvc:     factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
-		TimelineSvc:     factory.TimelineService(store, queries),
-		TransferSvc: factory.TransferService(
-			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
-		),
+		IncidentSvc:           incidentSvcSq,
+		MessageSvc:            factory.MessageService(messages, repos),
+		LayerSvc:              factory.LayerService(layers, repos),
+		FeatureSvc:            factory.FeatureService(features, repos, layers, messages),
+		AccessSvc:             factory.AccessService(),
+		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeSq, repos),
+		ResourceSvc:           factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
+		TimelineSvc:           factory.TimelineService(store, queries),
+		TransferSvc:           transferSvc,
 		ImportSvc:             importSvc,
 		InstanceKeySvc:        keySvc,
 		Queries:               queries,
@@ -726,6 +743,8 @@ type importConfig struct {
 	staging outbound.ImportStaging
 	// instance names this server in the files it exports.
 	instance string
+	// directory finds the public keys of other servers, to verify the bundles they signed.
+	directory outbound.KeyDirectory
 	// maxSize is the largest bundle that is accepted.
 	maxSize int64
 }

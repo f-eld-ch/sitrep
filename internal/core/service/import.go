@@ -61,6 +61,8 @@ type ImportService struct {
 	blobs         outbound.BlobStore
 	linker        ParentLinker
 	progress      outbound.ProjectionProgress
+	ownKeys       OwnKeys
+	directory     outbound.KeyDirectory
 
 	projectionPoll    time.Duration
 	projectionTimeout time.Duration
@@ -120,6 +122,15 @@ func (s *ImportService) WithBlobStore(blobs outbound.BlobStore, maxBlob int64) *
 // WithParentLinker enables linking an import under a parent.
 func (s *ImportService) WithParentLinker(l ParentLinker) *ImportService {
 	s.linker = l
+
+	return s
+}
+
+// WithSignatureCheck lets previews verify the signatures of bundles: own is the keys of this server,
+// directory finds the published keys of other servers (nil: such signatures stay unverifiable).
+func (s *ImportService) WithSignatureCheck(own OwnKeys, directory outbound.KeyDirectory) *ImportService {
+	s.ownKeys = own
+	s.directory = directory
 
 	return s
 }
@@ -586,6 +597,7 @@ func statusOf(m outbound.ImportManifest) inbound.ImportStatus {
 			Features: p.Features, Resources: p.Resources, Schadenplaetze: p.Schadenplaetze,
 			Attachments: p.Attachments, AttachmentBytes: p.AttachmentBytes,
 			IncludesAttachments: p.IncludesAttachments, Unsupported: p.Unsupported, Exists: p.Exists, Signed: p.Signed,
+			Signature: p.Signature, Signer: p.Signer, SignerKeyID: p.SignerKeyID, SignatureReason: p.SignatureReason,
 		}
 	}
 
@@ -599,19 +611,22 @@ func statusOf(m outbound.ImportManifest) inbound.ImportStatus {
 
 // previewCollector reads a bundle once and gathers what a person needs to decide.
 type previewCollector struct {
+	ctx      context.Context //nolint:containedctx // the reader's callbacks carry no context
+	s        *ImportService
+	header   outbound.BundleHeader
 	data     outbound.ImportPreviewData
 	known    map[string]bool
 	streams  map[string]map[uuid.UUID]struct{}
 	incident *incident.Incident
 }
 
-func newPreviewCollector() *previewCollector {
+func newPreviewCollector(ctx context.Context, s *ImportService) *previewCollector {
 	known := map[string]bool{}
 	for _, k := range eventcatalog.Keys() {
 		known[k.String()] = true
 	}
 
-	return &previewCollector{known: known, streams: map[string]map[uuid.UUID]struct{}{}}
+	return &previewCollector{ctx: ctx, s: s, known: known, streams: map[string]map[uuid.UUID]struct{}{}}
 }
 
 func (c *previewCollector) Header(h outbound.BundleHeader) error {
@@ -621,6 +636,7 @@ func (c *previewCollector) Header(h outbound.BundleHeader) error {
 	c.data.ExportedAt = h.ExportedAt
 	c.data.IncludesAttachments = h.IncludesAttachments
 	c.data.Signed = h.Signed
+	c.header = h
 	c.incident = incident.New(shared.IncidentID(h.IncidentID))
 
 	for _, t := range h.EventTypes {
@@ -670,7 +686,21 @@ func (c *previewCollector) Blob(b outbound.BundleBlob, _ io.Reader) error {
 	return nil
 }
 
-func (c *previewCollector) Trailer(outbound.BundleTrailer) error { return nil }
+func (c *previewCollector) Trailer(t outbound.BundleTrailer) error {
+	check := c.s.checkSignature(c.ctx, c.header, t)
+
+	c.data.Signature = string(check.Status)
+	c.data.Signer = check.Signer
+	c.data.SignerKeyID = check.KeyID
+	c.data.SignatureReason = check.Reason
+
+	// A signature that does not match is not a bundle to look at: it was altered or forged.
+	if check.Status == SignatureInvalid {
+		return fmt.Errorf("%w: %s", shared.ErrImportInvalid, check.Reason)
+	}
+
+	return nil
+}
 
 func (s *ImportService) readPreview(
 	ctx context.Context,
@@ -683,7 +713,7 @@ func (s *ImportService) readPreview(
 
 	defer func() { _ = f.Close() }()
 
-	c := newPreviewCollector()
+	c := newPreviewCollector(ctx, s)
 	if err := s.codec.NewReader(f, s.bundleLimits()).Read(c); err != nil {
 		return nil, mapBundleError(err)
 	}
