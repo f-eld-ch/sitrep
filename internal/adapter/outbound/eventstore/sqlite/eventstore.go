@@ -21,12 +21,13 @@ import (
 
 // Compile-time assertions.
 var (
-	_ outbound.EventStore    = (*EventStore)(nil)
-	_ outbound.Transactor    = (*Transactor)(nil)
-	_ outbound.EventNotifier = (*Notifier)(nil)
-	_ outbound.SnapshotStore = NoopSnapshotStore{}
-	_ outbound.Clock         = WallClock{}
-	_ outbound.IDs           = UUIDGen{}
+	_ outbound.EventStore         = (*EventStore)(nil)
+	_ outbound.EventTransferStore = (*EventStore)(nil)
+	_ outbound.Transactor         = (*Transactor)(nil)
+	_ outbound.EventNotifier      = (*Notifier)(nil)
+	_ outbound.SnapshotStore      = NoopSnapshotStore{}
+	_ outbound.Clock              = WallClock{}
+	_ outbound.IDs                = UUIDGen{}
 )
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -200,6 +201,120 @@ func (s *EventStore) Read(
 		return nil, nil, fmt.Errorf("eventstore.Read: %w", err)
 	}
 
+	return scanCursorRows(rows, after)
+}
+
+// ReadIncident implements outbound.EventTransferStore. Like Read it needs no watermark
+// (single writer), and it is restricted to the streams the aggregate index maps to the incident.
+func (s *EventStore) ReadIncident(
+	ctx context.Context,
+	incidentID uuid.UUID,
+	after outbound.Cursor,
+	limit int,
+) ([]eventsourcing.Event, outbound.Cursor, error) {
+	rows, err := s.read.QueryContext(ctx, `
+		SELECT e.stream_type, e.stream_id, e.version, e.event_type, e.data, e.metadata,
+		       e.occurred_at, e.recorded_at, e.seq
+		  FROM eventsourcing_events e
+		  JOIN eventsourcing_aggregate_index i
+		    ON i.stream_type = e.stream_type AND i.stream_id = e.stream_id
+		 WHERE i.incident_id = ? AND e.seq > ?
+		 ORDER BY e.seq
+		 LIMIT ?`,
+		incidentID.String(), decodeCursor(after), limit)
+	if err != nil {
+		return nil, nil, fmt.Errorf("eventstore.ReadIncident: %w", err)
+	}
+
+	return scanCursorRows(rows, after)
+}
+
+// AppendReplicated implements outbound.EventTransferStore.
+func (s *EventStore) AppendReplicated(
+	ctx context.Context,
+	incidentID uuid.UUID,
+	events []eventsourcing.Event,
+) (outbound.Cursor, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+
+	tx, err := TxFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	now := s.clock.Now()
+
+	var (
+		lastSeq int64
+		indexed = make(map[[2]string]bool)
+	)
+
+	for _, e := range events {
+		data, err := json.Marshal(e.Data)
+		if err != nil {
+			return nil, fmt.Errorf("eventstore.AppendReplicated marshal data: %w", err)
+		}
+
+		metadata := e.Metadata
+		if metadata == nil {
+			metadata = map[string]any{}
+		}
+
+		meta, err := json.Marshal(metadata)
+		if err != nil {
+			return nil, fmt.Errorf("eventstore.AppendReplicated marshal meta: %w", err)
+		}
+
+		recordedAt := e.RecordedAt
+		if recordedAt.IsZero() {
+			recordedAt = now
+		}
+
+		var seq int64
+
+		err = tx.QueryRowContext(ctx, `
+			INSERT INTO eventsourcing_events
+			  (stream_type, stream_id, version, event_type, data, metadata, occurred_at, recorded_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			RETURNING seq`,
+			e.StreamType, e.StreamID.String(), e.Version, e.EventType,
+			string(data), string(meta),
+			sqlite.FormatTime(e.OccurredAt.UTC()), sqlite.FormatTime(recordedAt.UTC()),
+		).Scan(&seq)
+		if err != nil {
+			if isUniqueViolation(err) {
+				return nil, fmt.Errorf("%w: %w: stream %s/%s version %d",
+					shared.ErrConflict, errOptimisticConflict, e.StreamType, e.StreamID, e.Version)
+			}
+
+			return nil, fmt.Errorf("eventstore.AppendReplicated insert: %w", err)
+		}
+
+		lastSeq = seq
+
+		stream := [2]string{e.StreamType, e.StreamID.String()}
+		if indexed[stream] {
+			continue
+		}
+
+		indexed[stream] = true
+
+		if _, err := tx.ExecContext(ctx, `
+			INSERT OR IGNORE INTO eventsourcing_aggregate_index (stream_type, stream_id, incident_id)
+			VALUES (?, ?, ?)`,
+			e.StreamType, e.StreamID.String(), incidentID.String()); err != nil {
+			return nil, fmt.Errorf("eventstore.AppendReplicated index: %w", err)
+		}
+	}
+
+	return encodeCursor(lastSeq), nil
+}
+
+// scanCursorRows collects the rows of Read and ReadIncident, which select the same columns
+// followed by seq. With no rows it returns the cursor it was given.
+func scanCursorRows(rows *sql.Rows, after outbound.Cursor) ([]eventsourcing.Event, outbound.Cursor, error) {
 	defer func() { _ = rows.Close() }()
 
 	var (

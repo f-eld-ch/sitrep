@@ -17,7 +17,11 @@ import (
 // Backend is one fully wired storage stack under test.
 // Nil optional fields skip their sub-suite.
 type Backend struct {
-	Store         outbound.EventStore
+	Store outbound.EventStore
+	// Transfer, when non-nil, runs the event transfer sub-suite (ReadIncident and AppendReplicated).
+	Transfer outbound.EventTransferStore
+	// Counter, when non-nil, runs the message counter sub-suite.
+	Counter       outbound.MessageCounter
 	Transactor    outbound.Transactor
 	Notifier      outbound.EventNotifier
 	Queries       outbound.Queries
@@ -52,6 +56,10 @@ func Run(t *testing.T, f Factory) {
 
 	t.Run("EventStore", func(t *testing.T) {
 		RunEventStore(t, f)
+	})
+
+	t.Run("EventTransfer", func(t *testing.T) {
+		RunEventTransfer(t, f)
 	})
 
 	t.Run("Lock", func(t *testing.T) {

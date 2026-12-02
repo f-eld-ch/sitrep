@@ -25,12 +25,13 @@ import (
 
 // Compile-time assertions: verify all Postgres implementations satisfy their ports.
 var (
-	_ outbound.EventStore    = (*EventStore)(nil)
-	_ outbound.Transactor    = (*Transactor)(nil)
-	_ outbound.EventNotifier = (*Notifier)(nil)
-	_ outbound.SnapshotStore = NoopSnapshotStore{}
-	_ outbound.Clock         = WallClock{}
-	_ outbound.IDs           = UUIDGen{}
+	_ outbound.EventStore         = (*EventStore)(nil)
+	_ outbound.EventTransferStore = (*EventStore)(nil)
+	_ outbound.Transactor         = (*Transactor)(nil)
+	_ outbound.EventNotifier      = (*Notifier)(nil)
+	_ outbound.SnapshotStore      = NoopSnapshotStore{}
+	_ outbound.Clock              = WallClock{}
+	_ outbound.IDs                = UUIDGen{}
 )
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -216,6 +217,127 @@ func (s *EventStore) Read(
 	if err != nil {
 		return nil, nil, fmt.Errorf("eventstore.Read: %w", err)
 	}
+
+	return scanCursorRows(rows, after)
+}
+
+// ReadIncident implements outbound.EventTransferStore. It reads with the same cursor and
+// commit watermark as Read, restricted to the streams the aggregate index maps to the incident.
+func (s *EventStore) ReadIncident(
+	ctx context.Context,
+	incidentID uuid.UUID,
+	after outbound.Cursor,
+	limit int,
+) ([]eventsourcing.Event, outbound.Cursor, error) {
+	afterXID, afterSeq := decodeCursor(after)
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT e.stream_type, e.stream_id, e.version, e.event_type, e.data, e.metadata,
+		       e.occurred_at, e.recorded_at, e.xid, e.seq
+		  FROM eventsourcing.events e
+		  JOIN eventsourcing.aggregate_index i
+		    ON i.stream_type = e.stream_type AND i.stream_id = e.stream_id
+		 WHERE i.incident_id = $1
+		   AND (e.xid, e.seq) > ($2, $3)
+		   AND e.xid < pg_snapshot_xmin(pg_current_snapshot())
+		 ORDER BY e.xid, e.seq
+		 LIMIT $4`,
+		incidentID, pgtype.Uint64{Uint64: afterXID, Valid: true}, afterSeq, limit)
+	if err != nil {
+		return nil, nil, fmt.Errorf("eventstore.ReadIncident: %w", err)
+	}
+
+	return scanCursorRows(rows, after)
+}
+
+// AppendReplicated implements outbound.EventTransferStore.
+func (s *EventStore) AppendReplicated(
+	ctx context.Context,
+	incidentID uuid.UUID,
+	events []eventsourcing.Event,
+) (outbound.Cursor, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+
+	tx, err := TxFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		lastCursor outbound.Cursor
+		indexed    = make(map[[2]string]bool)
+	)
+
+	for _, e := range events {
+		data, err := json.Marshal(e.Data)
+		if err != nil {
+			return nil, fmt.Errorf("eventstore.AppendReplicated marshal data: %w", err)
+		}
+
+		metadata := e.Metadata
+		if metadata == nil {
+			metadata = map[string]any{}
+		}
+
+		meta, err := json.Marshal(metadata)
+		if err != nil {
+			return nil, fmt.Errorf("eventstore.AppendReplicated marshal meta: %w", err)
+		}
+
+		// A zero RecordedAt falls back to the column default (now()).
+		var recordedAt *time.Time
+
+		if !e.RecordedAt.IsZero() {
+			t := e.RecordedAt.UTC()
+			recordedAt = &t
+		}
+
+		var (
+			xid pgtype.Uint64
+			seq int64
+		)
+
+		err = tx.QueryRow(ctx, `
+			INSERT INTO eventsourcing.events
+			  (stream_type, stream_id, version, event_type, data, metadata, occurred_at, recorded_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, now()))
+			RETURNING xid, seq`,
+			e.StreamType, e.StreamID, e.Version, e.EventType, data, meta, e.OccurredAt.UTC(), recordedAt,
+		).Scan(&xid, &seq)
+		if err != nil {
+			if isUniqueViolation(err) {
+				return nil, fmt.Errorf("%w: %w: stream %s/%s version %d",
+					shared.ErrConflict, errOptimisticConflict, e.StreamType, e.StreamID, e.Version)
+			}
+
+			return nil, fmt.Errorf("eventstore.AppendReplicated insert: %w", err)
+		}
+
+		lastCursor = encodeCursor(xid.Uint64, seq)
+
+		stream := [2]string{e.StreamType, e.StreamID.String()}
+		if indexed[stream] {
+			continue
+		}
+
+		indexed[stream] = true
+
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO eventsourcing.aggregate_index (stream_type, stream_id, incident_id)
+			VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+			e.StreamType, e.StreamID, incidentID); err != nil {
+			return nil, fmt.Errorf("eventstore.AppendReplicated index: %w", err)
+		}
+	}
+
+	return lastCursor, nil
+}
+
+// scanCursorRows collects the rows of Read and ReadIncident, which select the same columns
+// followed by xid and seq. With no rows it returns the cursor it was given.
+func scanCursorRows(rows pgx.Rows, after outbound.Cursor) ([]eventsourcing.Event, outbound.Cursor, error) {
 	defer rows.Close()
 
 	var (

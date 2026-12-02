@@ -1,0 +1,1259 @@
+{
+  "AccessGroup/GroupArchived": [],
+  "AccessGroup/GroupCreated": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "AccessGroup/GroupDescriptionChanged": [
+    {
+      "name": "description",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "AccessGroup/GroupMemberAdded": [
+    {
+      "name": "subject",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "AccessGroup/GroupMemberRemoved": [
+    {
+      "name": "subject",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "AccessGroup/GroupRenamed": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Feature/Backdated": [
+    {
+      "name": "effectiveAt",
+      "type": "time",
+      "optional": true
+    }
+  ],
+  "Feature/Imported": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "layerId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "geometry",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "properties",
+      "type": "map[string]any",
+      "optional": false
+    }
+  ],
+  "Feature/Moved": [
+    {
+      "name": "geometry",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "effectiveAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "messageId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Feature/Placed": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "layerId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "geometry",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "properties",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "effectiveAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "messageId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Feature/Removed": [
+    {
+      "name": "reason",
+      "type": "string:DeleteReason",
+      "optional": false
+    },
+    {
+      "name": "effectiveAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "messageId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Feature/Restored": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "layerId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "geometry",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "properties",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "effectiveAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "messageId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Feature/Restyled": [
+    {
+      "name": "properties",
+      "type": "map[string]any",
+      "optional": false
+    },
+    {
+      "name": "effectiveAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "messageId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "GlobalAccess/GlobalAccessInitialized": [],
+  "GlobalAccess/GlobalRoleGranted": [
+    {
+      "name": "subject",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "role",
+      "type": "string:GlobalRole",
+      "optional": false
+    }
+  ],
+  "GlobalAccess/GlobalRoleRevoked": [
+    {
+      "name": "subject",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "role",
+      "type": "string:GlobalRole",
+      "optional": false
+    }
+  ],
+  "Incident/Closed": [
+    {
+      "name": "closedAt",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "reason",
+      "type": "string:CloseReason",
+      "optional": false
+    }
+  ],
+  "Incident/DefaultSchadenplatzLinked": [
+    {
+      "name": "schadenplatzId",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Incident/Deleted": [
+    {
+      "name": "reason",
+      "type": "string:DeleteReason",
+      "optional": false
+    }
+  ],
+  "Incident/DivisionAdded": [
+    {
+      "name": "division",
+      "type": "struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "optional": false
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "kind",
+          "type": "string:DivisionKind",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "Incident/DivisionKindAssigned": [
+    {
+      "name": "id",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "kind",
+      "type": "string:DivisionKind",
+      "optional": false
+    }
+  ],
+  "Incident/DivisionRemoved": [
+    {
+      "name": "id",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Incident/DivisionRenamed": [
+    {
+      "name": "id",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "description",
+      "type": "string",
+      "optional": true
+    }
+  ],
+  "Incident/Imported": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "location",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "coordinates",
+          "type": "[2]float64",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "divisions",
+      "type": "[]struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "optional": false
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "kind",
+          "type": "string:DivisionKind",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "createdAt",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "updatedAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "closedAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "deletedAt",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "legacyLocationId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Incident/LocationChanged": [
+    {
+      "name": "location",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "coordinates",
+          "type": "[2]float64",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "Incident/Opened": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "location",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "coordinates",
+          "type": "[2]float64",
+          "optional": true
+        }
+      ]
+    }
+  ],
+  "Incident/ParentLinked": [
+    {
+      "name": "parentId",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Incident/ParentUnlinked": [],
+  "Incident/Renamed": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Incident/Reopened": [],
+  "Incident/ReviewSummarised": [
+    {
+      "name": "summary",
+      "type": "struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "version",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "messages",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "triageTotal",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "triageCompleted",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "triageSamples",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "triageMedianMs",
+          "type": "int64",
+          "optional": false
+        },
+        {
+          "name": "triageP90Ms",
+          "type": "int64",
+          "optional": false
+        },
+        {
+          "name": "drawTotal",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "drawCompleted",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "drawSamples",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "drawMedianMs",
+          "type": "int64",
+          "optional": false
+        },
+        {
+          "name": "drawP90Ms",
+          "type": "int64",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "IncidentAccess/AccessInitialized": [
+    {
+      "name": "mode",
+      "type": "string:IncidentMode",
+      "optional": false
+    },
+    {
+      "name": "ownerSub",
+      "type": "string",
+      "optional": true
+    }
+  ],
+  "IncidentAccess/AccessModeChanged": [
+    {
+      "name": "mode",
+      "type": "string:IncidentMode",
+      "optional": false
+    }
+  ],
+  "IncidentAccess/RoleGranted": [
+    {
+      "name": "principal",
+      "type": "struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "kind",
+          "type": "string:PrincipalKind",
+          "optional": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "role",
+      "type": "string:Role",
+      "optional": false
+    }
+  ],
+  "IncidentAccess/RoleRevoked": [
+    {
+      "name": "principal",
+      "type": "struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "kind",
+          "type": "string:PrincipalKind",
+          "optional": false
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "role",
+      "type": "string:Role",
+      "optional": false
+    }
+  ],
+  "IncidentTransfer/Exported": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "withAttachments",
+      "type": "bool",
+      "optional": false
+    }
+  ],
+  "IncidentTransfer/ImportedFrom": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "sourceInstance",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "sourceIncidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "mode",
+      "type": "string:Mode",
+      "optional": false
+    },
+    {
+      "name": "shiftSeconds",
+      "type": "int",
+      "optional": false
+    }
+  ],
+  "Layer/Created": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "kind",
+      "type": "string:LayerKind",
+      "optional": true
+    }
+  ],
+  "Layer/Imported": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "deletedAt",
+      "type": "time",
+      "optional": true
+    }
+  ],
+  "Layer/KindAssigned": [
+    {
+      "name": "kind",
+      "type": "string:LayerKind",
+      "optional": false
+    }
+  ],
+  "Layer/Removed": [
+    {
+      "name": "reason",
+      "type": "string:DeleteReason",
+      "optional": false
+    }
+  ],
+  "Layer/Renamed": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/AttachmentAdded": [
+    {
+      "name": "attachmentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "filename",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "contentType",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "size",
+      "type": "int64",
+      "optional": false
+    },
+    {
+      "name": "checksum",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "storageKey",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "uploaderSub",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/AttachmentRemoved": [
+    {
+      "name": "attachmentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "removedBy",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/Corrected": [
+    {
+      "name": "content",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "sender",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "senderDetail",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "receiver",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "receiverDetail",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "medium",
+      "type": "string:Medium",
+      "optional": true
+    },
+    {
+      "name": "time",
+      "type": "time",
+      "optional": true
+    },
+    {
+      "name": "editorSub",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/Deleted": [
+    {
+      "name": "reason",
+      "type": "string:DeleteReason",
+      "optional": false
+    }
+  ],
+  "Message/DivisionAcknowledged": [
+    {
+      "name": "divisionId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "by",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/DivisionAcknowledgementRevoked": [
+    {
+      "name": "divisionId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "by",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/Imported": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "number",
+      "type": "int",
+      "optional": false
+    },
+    {
+      "name": "content",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "sender",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "senderDetail",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "receiver",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "receiverDetail",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "medium",
+      "type": "string:Medium",
+      "optional": false
+    },
+    {
+      "name": "time",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "triage",
+      "type": "string:TriageStatus",
+      "optional": false
+    },
+    {
+      "name": "priority",
+      "type": "string:PriorityStatus",
+      "optional": false
+    },
+    {
+      "name": "divisionIds",
+      "type": "[]uuid",
+      "optional": false
+    },
+    {
+      "name": "linkedResourceIds",
+      "type": "[]uuid",
+      "optional": true
+    },
+    {
+      "name": "authorSub",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "lastEditorSub",
+      "type": "string",
+      "optional": true
+    },
+    {
+      "name": "recordedAt",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "lastUpdatedAt",
+      "type": "time",
+      "optional": false
+    }
+  ],
+  "Message/Recorded": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "number",
+      "type": "int",
+      "optional": false
+    },
+    {
+      "name": "content",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "sender",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "senderDetail",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "receiver",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "receiverDetail",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "medium",
+      "type": "string:Medium",
+      "optional": false
+    },
+    {
+      "name": "time",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "authorSub",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Message/Triaged": [
+    {
+      "name": "triage",
+      "type": "string:TriageStatus",
+      "optional": false
+    },
+    {
+      "name": "priority",
+      "type": "string:PriorityStatus",
+      "optional": false
+    },
+    {
+      "name": "divisionIds",
+      "type": "[]uuid",
+      "optional": false
+    },
+    {
+      "name": "linkedResourceIds",
+      "type": "[]uuid",
+      "optional": true
+    },
+    {
+      "name": "triagedBy",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Resource/Alerted": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "schadenplatzId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "formation",
+      "type": "string:Formation",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "size",
+      "type": "string:UnitSize",
+      "optional": false
+    },
+    {
+      "name": "personnelCount",
+      "type": "int",
+      "optional": false
+    },
+    {
+      "name": "hauptaufgabe",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "contact",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "medium",
+          "type": "string:ContactMedium",
+          "optional": false
+        },
+        {
+          "name": "detail",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    },
+    {
+      "name": "homeLocation",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "name": "coordinates",
+          "type": "[2]float64",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "sourceMessageId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Resource/ContactUpdated": [
+    {
+      "name": "contact",
+      "type": "struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "medium",
+          "type": "string:ContactMedium",
+          "optional": false
+        },
+        {
+          "name": "detail",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "Resource/Deployed": [
+    {
+      "name": "at",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "deploymentLocation",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "lat",
+          "type": "float64",
+          "optional": true
+        },
+        {
+          "name": "lng",
+          "type": "float64",
+          "optional": true
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "Resource/DeploymentLocationUpdated": [
+    {
+      "name": "location",
+      "type": "struct",
+      "optional": true,
+      "fields": [
+        {
+          "name": "lat",
+          "type": "float64",
+          "optional": true
+        },
+        {
+          "name": "lng",
+          "type": "float64",
+          "optional": true
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "Resource/HauptaufgabeChanged": [
+    {
+      "name": "hauptaufgabe",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Resource/MarkedReady": [
+    {
+      "name": "at",
+      "type": "time",
+      "optional": false
+    }
+  ],
+  "Resource/PersonnelCountUpdated": [
+    {
+      "name": "count",
+      "type": "int",
+      "optional": false
+    },
+    {
+      "name": "size",
+      "type": "string:UnitSize",
+      "optional": true
+    }
+  ],
+  "Resource/Reactivated": [
+    {
+      "name": "at",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "schadenplatzId",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Resource/ReassignedToSchadenplatz": [
+    {
+      "name": "schadenplatzId",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Resource/Relieved": [
+    {
+      "name": "at",
+      "type": "time",
+      "optional": false
+    },
+    {
+      "name": "successorId",
+      "type": "uuid",
+      "optional": true
+    }
+  ],
+  "Resource/Renamed": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "Resource/StoodDown": [
+    {
+      "name": "at",
+      "type": "time",
+      "optional": false
+    }
+  ],
+  "Resource/SuccessionLinked": [
+    {
+      "name": "predecessorId",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Schadenplatz/CasualtiesRecorded": [
+    {
+      "name": "sourceMessageId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "deltas",
+      "type": "struct",
+      "optional": false,
+      "fields": [
+        {
+          "name": "vermisste",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "tote",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "verletzte",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "obdachlose",
+          "type": "int",
+          "optional": false
+        },
+        {
+          "name": "eingeschlossene",
+          "type": "int",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "Schadenplatz/Created": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "isDefault",
+      "type": "bool",
+      "optional": false
+    }
+  ],
+  "Schadenplatz/GeometrySet": [
+    {
+      "name": "geoJson",
+      "type": "bytes",
+      "optional": true
+    }
+  ],
+  "Schadenplatz/MergedIntoDefault": [
+    {
+      "name": "defaultSchadenplatzId",
+      "type": "uuid",
+      "optional": false
+    }
+  ],
+  "Schadenplatz/Renamed": [
+    {
+      "name": "name",
+      "type": "string",
+      "optional": false
+    }
+  ]
+}
