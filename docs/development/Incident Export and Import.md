@@ -22,7 +22,115 @@ then length-delimited BundleFrame messages: header, event batches, blob chunks, 
   A reader treats the input as untrusted: it checks every event hash and the hash chain of each stream,
   that streams start at version 1 without gaps, that blobs match their checksum, that the trailer agrees with
   what was read, and it enforces size limits. A cut-off or altered bundle fails.
-- Bundles are neither signed nor encrypted yet. The header reserves fields for both.
+- Bundles are signed (see [Signed bundles](#signed-bundles)). Encryption is reserved: the header has an `encryption`
+  field, and a reader refuses a bundle that sets it.
+
+## File format
+
+The [protobuf file](../../api/proto/sitrep/transfer/v1/transfer.proto) is the reference for field names and numbers.
+This section explains how the pieces fit together.
+
+### Layout
+
+```
+offset 0   "SITREPB"                      7 bytes, identifies the file
+offset 7   flags                          1 byte; bit 0 = everything after it is one zstd stream
+offset 8   frame, frame, frame, ...       until the end of the file
+
+frame      uvarint length N, then N bytes of a protobuf BundleFrame
+```
+
+A reader refuses a file that does not start with the magic, sets a flag it does not know (`IMPORT_UNSUPPORTED`), or ends
+before the trailer (cut off). A `BundleFrame` holds exactly one of four things, in this order:
+
+| Frame | How many | Content |
+| --- | --- | --- |
+| `header` | exactly one, first | What the bundle is and where it came from |
+| `events` | any number | A batch of events (the writer sends 500 events or about 1 MiB per frame) |
+| `blob` | any number (the writer sends them after the events) | One chunk of an attachment (256 KiB per frame) |
+| `trailer` | exactly one, last | Counts, the head of every stream, and the signature. Nothing may follow it |
+
+### Header
+
+| Field | Meaning |
+| --- | --- |
+| `format_version` | Layout version, `1`. A reader that does not know the version refuses the file |
+| `sitrep_version` | Version of the server that wrote it (informational) |
+| `source_instance_id` | The writing server, by the domain of its `public-url`; also where its signing keys are looked up |
+| `incident_id` | The incident, as UUID text |
+| `event_types` | Every `StreamType/EventType` the bundle uses, so a reader can refuse types it does not know before it decodes a single event |
+| `exported_at`, `includes_attachments` | When, and whether the file holds attachments |
+| `signing_key_id` | The key the bundle is signed with; empty for an unsigned bundle |
+| `encryption` | Reserved, must be empty |
+| field 8 | Reserved; it was a placeholder for the signature, which is in the trailer now |
+
+### Events
+
+An `Event` is one persisted event of one stream, as it was stored:
+
+| Field | Meaning |
+| --- | --- |
+| `stream_type`, `stream_id`, `version` | Which stream, and the position in it. Versions start at 1 |
+| `event_type` | The unqualified event name (names repeat across aggregates; the pair with `stream_type` is unique) |
+| `data_json`, `metadata_json` | The payload and the metadata as JSON, equivalent to what the source stored but not necessarily byte for byte (PostgreSQL rewrites `jsonb`) |
+| `occurred_at`, `recorded_at` | When it happened and when the source recorded it |
+| `sha256` | The [canonical hash](#canonical-event-hash) of the event |
+| `chain_sha256` | `SHA-256(previous chain hash || sha256)`; the previous chain hash of version 1 is 32 zero bytes |
+
+The chain makes the last event of a stream vouch for every event before it. The trailer lists that head per stream, so a
+bundle from which an event was removed, changed or reordered does not match its own trailer.
+
+Rules a reader enforces: each stream starts at version 1 and has no gap; `sha256` and `chain_sha256` are recomputed and must
+match. The writer sends events in commit order, which an importer relies on to write them in the order they were made. A
+bundle always holds whole streams, and only content streams (`Incident`, `Message`, `Layer`, `Feature`, `Schadenplatz`,
+`Resource`) are exported; the import refuses any other stream type.
+
+### Blobs
+
+An attachment is sent as one or more `BlobChunk` frames. Every chunk repeats `storage_key` (the key in the blob store,
+`incidents/<incidentID>/<attachmentID>`), `content_type`, the total `size` and the hex `sha256` of the whole blob, and
+adds its `offset`, its `data` and `last`. Chunks of one blob are consecutive, start at offset 0, are contiguous, and
+the last one ends exactly at `size`. The reader checks the SHA-256 while the bytes stream through and fails the read
+instead of reporting the end if it does not match, so a consumer that stores the bytes aborts on corrupt content. An empty
+`sha256` means the source recorded none, and the content cannot be verified.
+
+### Trailer
+
+| Field | Meaning |
+| --- | --- |
+| `event_count`, `blob_count` | Must equal what was read |
+| `heads` | One `StreamHead` per stream (type, id, last version, chain hash), sorted by type and id. Must equal what was read |
+| `signature` | Set exactly when the header names a signing key: `key_id`, `algorithm` (`Ed25519`), `value`. See [Signed bundles](#signed-bundles) |
+
+### Limits
+
+A reader treats the file as untrusted and stops at a limit (`IMPORT_INVALID`): a frame larger than 8 MiB, more than
+2,000,000 events, or more than 8 GiB after decompression (a guard against decompression bombs). The upload itself is
+limited by `import.max-size`.
+
+### Compatibility
+
+- A change that adds optional protobuf fields is compatible: older readers ignore what they do not know, and the signature
+  still verifies because it covers the bytes as written.
+- A change to the layout that older readers cannot handle needs a new `format_version`.
+- Event types are versioned by the schema snapshot test (see [Event catalog](#event-catalog-and-the-stored-contract)); a
+  bundle that uses an event type this server does not know is refused in the preview with `IMPORT_UNSUPPORTED`.
+
+### Reading and writing in code
+
+```go
+w, _ := bundle.Codec{}.NewWriter(out, true)  // true: zstd
+w.Sign(signer)                                // optional, before the header
+w.WriteHeader(header)
+w.WriteEvents(events)                         // whole streams, commit order
+w.WriteBlob(meta, reader)                     // reader must deliver exactly meta.Size bytes
+w.Close()                                     // writes the trailer (and signature)
+
+bundle.Codec{}.NewReader(in, outbound.DefaultBundleLimits()).Read(handler) // Header, Events, Blob, Trailer callbacks
+```
+
+The writer refuses what a reader would refuse (a stream that does not start at version 1, a gap, a blob of the wrong
+length), so a bundle that was written can be read back.
 
 ### Canonical event hash
 
@@ -114,6 +222,33 @@ turns done; before, the list view kept the copy it had fetched before the incide
 
 Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance, mode, shiftSeconds, at}`.
 
+## Interfaces
+
+| What | How |
+| --- | --- |
+| Export | `GET /api/v2/incidents/:id/export?attachments=true` (or `false`; session cookie). Streams `application/vnd.sitrep.bundle` |
+| Upload | `PUT /api/v2/incidents/import/:id?offset=N`, body is the next chunk, header `X-Sitrep-Upload: 1`. Answers `{"size": n}`; `409` with the current size if the chunk does not continue the file; `413` beyond `import.max-size` |
+| GraphQL | `beginIncidentImport`, `previewIncidentImport(id)`, `confirmIncidentImport(id, input)`, `discardIncidentImport(id)`, query `incidentImportStatus(id)`, and `Incident.canExport` |
+| Keys | `GET /.well-known/jwks.json` (no login) |
+
+Import states (`ImportState`): `UPLOADING` and `UPLOADED` (the file is arriving or complete), `READY` (previewed), `IMPORTING`
+(events are written), `PROJECTING` (written, waiting for the read models), `DONE`, `FAILED`, `INTERRUPTED` (the server stopped; confirm
+again to continue).
+
+Errors: `IMPORT_INVALID` (damaged, cut off, wrong hash or signature, over a limit), `IMPORT_UNSUPPORTED` (newer format or
+event types), `IMPORT_EXISTS` (verbatim import of an incident that exists, or a divergent resume), `NOT_SUPPORTED` (for example
+attachments are not enabled), plus `FORBIDDEN` and `NOT_FOUND`. Export answers 400, 403, 404 or 501 before the first byte.
+
+## Configuration
+
+| Setting | Environment | Helm | Default |
+| --- | --- | --- | --- |
+| `public-url` | `SITREP_PUBLIC_URL` | `publicUrl` (first ingress host if empty) | none; the host name is used |
+| `signing-key-encryption-key` | `SITREP_SIGNING_KEY_ENCRYPTION_KEY` | `secrets.signingKeyEncryptionKey` | none; the key is stored in the clear |
+| `key-discovery-allow-private` | `SITREP_KEY_DISCOVERY_ALLOW_PRIVATE` | `extraEnv` | off |
+| `import.staging-dir` | `SITREP_IMPORT_STAGING_DIR` | none | a directory in the system temp dir |
+| `import.max-size` | `SITREP_IMPORT_MAX_SIZE` | `incidentImport.maxSize` | `1gb` |
+
 ## Operating notes
 
 - Staged uploads and manifests are removed after 24 hours. At startup, imports that were running when the
@@ -126,15 +261,6 @@ Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance
   `publicUrl`, which defaults to the first ingress host). Without it the host name is used, which the importing server
   cannot make sense of. The same address will identify the server in connections between servers.
 
-## Tests
-
-- Bundle codec: `internal/adapter/outbound/transfer/bundle` (round trips, tampering, limits, a fuzz target).
-- Transforms: `internal/core/domain/eventcatalog/transform` (every registered event type is covered).
-- Store behaviour on all backends: `internal/adapter/outbound/conformance` (`EventTransfer`).
-- Services: `internal/core/service/transfer_test.go`, `import_test.go` (verbatim, copy, shift, interrupted
-  import, tampered bundle, disallowed attachment).
-- Whole stacks: `internal/cli/transfer_stack_test.go` (SQLite to SQLite) and, with `-tags integration`,
-  PostgreSQL to SQLite and SQLite to PostgreSQL.
 
 ## The signing key of the server
 
@@ -181,3 +307,13 @@ The outcome is `NONE`, `VERIFIED`, `UNVERIFIABLE` (the key could not be fetched:
 established) or `INVALID`. `INVALID` refuses the import before a preview exists. `VERIFIED` proves that the file was
 written by whoever controls that domain and was not changed; whether to trust that domain is still a decision for a
 person, which is why the preview shows the domain and the key fingerprint.
+
+## Tests
+
+- Bundle codec: `internal/adapter/outbound/transfer/bundle` (round trips, tampering, limits, a fuzz target).
+- Transforms: `internal/core/domain/eventcatalog/transform` (every registered event type is covered).
+- Store behaviour on all backends: `internal/adapter/outbound/conformance` (`EventTransfer`).
+- Services: `internal/core/service/transfer_test.go`, `import_test.go` (verbatim, copy, shift, interrupted
+  import, tampered bundle, disallowed attachment).
+- Whole stacks: `internal/cli/transfer_stack_test.go` (SQLite to SQLite) and, with `-tags integration`,
+  PostgreSQL to SQLite and SQLite to PostgreSQL.
