@@ -1,0 +1,280 @@
+{
+  "upstreamVersion": "v1.26.0",
+  "glyphs": "/map/fonts/{fontstack}/{range}.pbf",
+  "tiles": {
+    "from": "https://vectortiles.geo.admin.ch/tiles/",
+    "to": "/api/v2/tiles/"
+  },
+  "fonts": {
+    "allowed": ["B612 Regular", "B612 Bold", "B612 Italic", "B612 Bold Italic"]
+  },
+  "styles": {
+    "lightbasemap": {
+      "output": "ch.swisstopo.leichte-basiskarte.vt.json",
+      "upstream": "ch.swisstopo.lightbasemap.vt",
+      "sprite": "/map/sprites/basemap",
+      "sourceRenames": {
+        "relief_v1.0.0": "terrain_v1.0.0"
+      },
+      "removeLayers": ["poi_rank2"],
+      "layers": {
+        "tunnel_public_transport": {
+          "set": {
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              "rgba(170, 170, 170, 1)",
+              15,
+              "rgba(170, 170, 170, 1)"
+            ]
+          }
+        },
+        "public_transport": {
+          "set": {
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              "rgba(238, 234, 234, 1)",
+              15,
+              "rgba(116, 114, 114, 1)"
+            ]
+          }
+        },
+        "l1_public_transport": {
+          "set": {
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              "rgba(206, 132, 132, 1)",
+              15,
+              "rgba(85, 53, 53, 1)"
+            ]
+          }
+        },
+        "l2_public_transport_aerialway": {
+          "set": {
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              "rgba(156, 155, 155, 1)",
+              15,
+              "rgba(106, 105, 105, 1)"
+            ]
+          }
+        },
+        "transportation_label": {
+          "set": {
+            "layout.icon-anchor": "center",
+            "layout.icon-pitch-alignment": "auto",
+            "layout.icon-allow-overlap": true,
+            "filter": [
+              "all",
+              [
+                "match",
+                ["get", "class"],
+                [
+                  "aerialway_closed",
+                  "aerialway_goods",
+                  "aerialway_transportation",
+                  "chair_lift",
+                  "drag_lift",
+                  "goods_conveyor"
+                ],
+                false,
+                true
+              ],
+              ["==", ["geometry-type"], "LineString"]
+            ]
+          },
+          "replace": {
+            "paint.text-color": [
+              [
+                ["rail", "transit", "cable_car", "gondola", "chair_lift"],
+                ["rail", "transit", "gondola", "chair_lift"]
+              ],
+              ["rgba(255, 50, 50, 1)", "rgba(170, 170, 170, 1)"]
+            ]
+          }
+        },
+        "poi_rank1": {
+          "set": {
+            "layout.icon-image": [
+              "match",
+              ["get", "subclass"],
+              "railway_station",
+              "circle_dark_grey_6",
+              "castle",
+              "castle_grey",
+              ""
+            ]
+          },
+          "replace": {
+            "paint.text-color": [
+              ["rgba(255, 50, 50, 1)", "rgba(18, 16, 16, 1)"],
+              ["rgba(48, 48, 48, 1)", "rgba(18, 16, 16, 1)"]
+            ]
+          }
+        }
+      },
+      "addLayers": [
+        {
+          "after": "building",
+          "layer": {
+            "id": "housenumber",
+            "type": "symbol",
+            "source": "base_v1.0.0",
+            "source-layer": "housenumber",
+            "minzoom": 17,
+            "layout": {
+              "text-font": ["B612 Regular"],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 17, 11, 18, 13],
+              "text-field": ["get", "housenumber"],
+              "visibility": "visible"
+            },
+            "paint": {
+              "text-color": "rgba(90, 90, 90, 1)"
+            }
+          }
+        }
+      ],
+      "fonts": {
+        "map": {
+          "Frutiger Neue Condensed Bold": "B612 Bold",
+          "Frutiger Neue Italic": "B612 Italic",
+          "Frutiger Neue Regular": "B612 Regular",
+          "Frutiger Neue Condensed Regular": "B612 Regular",
+          "Frutiger Neue Condensed Medium": "B612 Regular"
+        },
+        "layers": {
+          "transportation_label": "B612 Italic"
+        }
+      }
+    },
+    "imagerybasemap": {
+      "output": "ch.swisstopo.leichte-basiskarte-imagery.vt.json",
+      "upstream": "ch.swisstopo.imagerybasemap.vt",
+      "sprite": "/map/sprites/imagery",
+      "removeLayers": ["poi_rank2"],
+      "layers": {
+        "tunnel_public_transport": {
+          "set": {
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              12,
+              "rgba(170, 170, 170, 1)",
+              15,
+              "rgba(170, 170, 170, 1)"
+            ]
+          }
+        },
+        "public_transport": {
+          "set": {
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              12,
+              "rgba(238, 234, 234, 1)",
+              15,
+              "rgba(116, 114, 114, 1)"
+            ]
+          }
+        },
+        "aerialway": {
+          "set": {
+            "layout.line-cap": null,
+            "paint.line-blur": 0.25,
+            "paint.line-color": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              7,
+              "rgba(156, 155, 155, 1)",
+              15,
+              "rgba(106, 105, 105, 1)"
+            ],
+            "paint.line-width": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              8,
+              0.2,
+              14,
+              ["match", ["get", "class"], ["cable_car"], 2, 0.75],
+              18,
+              ["match", ["get", "class"], ["cable_car"], 4, 1.5]
+            ],
+            "paint.line-opacity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              12,
+              0,
+              13,
+              ["match", ["get", "class"], ["cable_car", "gondola"], 1, 0],
+              14,
+              ["match", ["get", "class"], ["cable_car", "gondola", "chair_lift"], 1, 0]
+            ]
+          }
+        },
+        "transportation_label": {
+          "replace": {
+            "paint.text-color": [["rgba(255, 175, 180, 1)", "rgba(227, 227, 227, 1)"]]
+          }
+        },
+        "poi_rank1": {
+          "set": {
+            "layout.icon-image": [
+              "match",
+              ["get", "subclass"],
+              "railway_station",
+              "circle_black_6",
+              "castle",
+              "castle_white",
+              "hospital",
+              "hospital_white",
+              ""
+            ],
+            "paint.text-color": "rgba(240, 240, 240, 1)"
+          }
+        }
+      },
+      "addLayers": [
+        {
+          "after": "swissimage",
+          "layer": {
+            "id": "satellite-mute-scrim",
+            "type": "background",
+            "paint": {
+              "background-color": "#ffffff",
+              "background-opacity": 0.6
+            },
+            "layout": {
+              "visibility": "visible"
+            }
+          }
+        }
+      ],
+      "fonts": {
+        "map": {
+          "Frutiger Neue Condensed Bold": "B612 Bold",
+          "Frutiger Neue Italic": "B612 Italic",
+          "Frutiger Neue Regular": "B612 Regular",
+          "Frutiger Neue Condensed Regular": "B612 Regular",
+          "Frutiger Neue Condensed Medium": "B612 Bold"
+        },
+        "layers": {}
+      }
+    }
+  }
+}

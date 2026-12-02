@@ -19,9 +19,10 @@
     "generate-pwa-assets": "pwa-assets-generator",
     "gl-style-migrate": "gl-style-migrate",
     "gl-style-format": "gl-style-format",
+    "update-map-styles": "node scripts/update-map-styles/update-map-styles.ts",
     "sync-tokens": "cp ../brand/tokens.css src/assets/tokens/tokens.css && cp ../brand/tokens.json src/assets/tokens/tokens.json",
     "gl-style-validate": "gl-style-validate",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "codegen": "graphql-codegen --config codegen.ts",
     "codegen:check": "graphql-codegen --config codegen.ts --check"
   },
