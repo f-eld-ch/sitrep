@@ -240,7 +240,8 @@ priority, tag relevant divisions, mark it actioned — all via the single `triag
 ### Base map styles
 
 The two swisstopo styles in `src/assets/map/styles/` are generated, not edited: change
-`scripts/update-map-styles/overrides.json` and run `yarn update-map-styles` (see its README). A
+`scripts/update-map-styles/overrides.json` and run `yarn update-map-styles`; see
+[docs/development/Map Styles.md](../docs/development/Map%20Styles.md). A
 hand edit is lost with the next update, and `src/assets/map/styles/mapStyles.test.ts` checks the
 result (B612 fonts only, our tiles, every image in the sprite).
 
