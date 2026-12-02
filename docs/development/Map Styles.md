@@ -108,7 +108,24 @@ swisstopo, except the satellite imagery.
 | No `poi_rank2` and `poi_rank3` | They were never part of our map. Upstream still has `poi_rank2`, so it is removed again. |
 | `housenumber` layer (light map) | House numbers at high zoom levels. |
 | `satellite-mute-scrim` (satellite map) | A veil over the image so that drawn symbols stand out (#1845). |
+| Expressions that cannot take a missing property (light map) | A hamlet has no `population`, a lake name may have no `direction`, and the elevation and depth of a lake are numbers where the text needs a string. Upstream's expressions throw for those features, and MapLibre writes "Expected value to be of type number, but found null" to the console and falls back to the default. `overrides.json` wraps them (`coalesce` with 0, `to-string`). |
 | `terrain_v1.0.0` instead of `relief_v1.0.0` | The name our styles have always used for the relief source. |
+
+## Console warnings about expressions
+
+`Expected value to be of type number, but found null instead. Falling back to ...` means that an
+expression of the style read a property that some feature of the tile does not have. It is a property
+of the data and the style together, and the styles of swisstopo have some of these (the previous
+version had them for `place_hamlet_isolated_dwelling` and `lake_elevation`). MapLibre warns once per
+expression and uses the default for that feature.
+
+To find them for a new version, evaluate the style's expressions on real tiles: fetch a few dozen tiles
+from `https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/<z>/<x>/<y>.pbf` (cities,
+lakes, mountains, the four language regions, zoom 7 to 14), and for each layer evaluate every
+data-driven property of each feature that passes the layer's filter with `createExpression(...)
+.evaluateWithoutErrorHandling(...)` of `@maplibre/maplibre-gl-style-spec` (it throws where the map
+warns). Fix what it finds with a `replace` in `overrides.json`, as for the layers above. For the
+version of this document, 137 tiles found three errors, which are fixed.
 
 ## When the script fails
 

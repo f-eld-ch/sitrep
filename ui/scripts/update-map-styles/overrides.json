@@ -122,6 +122,50 @@
               ["rgba(48, 48, 48, 1)", "rgba(18, 16, 16, 1)"]
             ]
           }
+        },
+        "place_other": {
+          "replace": {
+            "layout.text-size": [
+              [
+                ["get", "population"],
+                ["coalesce", ["get", "population"], 0]
+              ]
+            ]
+          }
+        },
+        "place_town_village": {
+          "replace": {
+            "layout.text-size": [
+              [
+                ["get", "population"],
+                ["coalesce", ["get", "population"], 0]
+              ]
+            ]
+          }
+        },
+        "spot_elevation": {
+          "replace": {
+            "layout.text-field": [
+              [
+                ["get", "ele"],
+                ["to-string", ["get", "ele"]]
+              ],
+              [
+                ["get", "lake_depth"],
+                ["to-string", ["get", "lake_depth"]]
+              ]
+            ]
+          }
+        },
+        "water_name_point_label": {
+          "replace": {
+            "layout.text-rotate": [
+              [
+                ["get", "direction"],
+                ["coalesce", ["get", "direction"], 0]
+              ]
+            ]
+          }
         }
       },
       "addLayers": [

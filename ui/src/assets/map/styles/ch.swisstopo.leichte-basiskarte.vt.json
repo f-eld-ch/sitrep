@@ -4538,16 +4538,16 @@
           "match",
           ["get", "class"],
           ["spot_elevation", "terrain_spot_elevation"],
-          ["get", "ele"],
+          ["to-string", ["get", "ele"]],
           ["sinkhole", "sinkhole_rock", "sinkhole_scree", "sinkhole_water", "sinkhole_ice"],
           "",
           "lake_spot_depth",
-          ["get", "lake_depth"],
+          ["to-string", ["get", "lake_depth"]],
           [
             "case",
             ["has", "lake_depth"],
-            ["concat", ["get", "ele"], "\n\n", ["get", "lake_depth"]],
-            ["get", "ele"]
+            ["concat", ["to-string", ["get", "ele"]], "\n\n", ["to-string", ["get", "lake_depth"]]],
+            ["to-string", ["get", "ele"]]
           ]
         ],
         "visibility": "visible",
@@ -5043,12 +5043,12 @@
             "match",
             ["get", "class"],
             ["hamlet", "isolated_dwelling"],
-            ["case", ["<=", 50, ["get", "population"]], 6, 4],
+            ["case", ["<=", 50, ["coalesce", ["get", "population"], 0]], 6, 4],
             [
               "case",
-              ["<=", 5000, ["get", "population"]],
+              ["<=", 5000, ["coalesce", ["get", "population"], 0]],
               8,
-              ["<=", 2000, ["get", "population"]],
+              ["<=", 2000, ["coalesce", ["get", "population"], 0]],
               6,
               4
             ]
@@ -5058,12 +5058,12 @@
             "match",
             ["get", "class"],
             ["hamlet", "isolated_dwelling"],
-            ["case", ["<=", 50, ["get", "population"]], 20, 18],
+            ["case", ["<=", 50, ["coalesce", ["get", "population"], 0]], 20, 18],
             [
               "case",
-              ["<=", 5000, ["get", "population"]],
+              ["<=", 5000, ["coalesce", ["get", "population"], 0]],
               22,
-              ["<=", 2000, ["get", "population"]],
+              ["<=", 2000, ["coalesce", ["get", "population"], 0]],
               20,
               18
             ]
@@ -5345,16 +5345,16 @@
             "match",
             ["get", "class"],
             "town",
-            ["case", ["<=", 30000, ["get", "population"]], 20, 18],
-            ["case", ["<=", 3000, ["get", "population"]], 16, 14]
+            ["case", ["<=", 30000, ["coalesce", ["get", "population"], 0]], 20, 18],
+            ["case", ["<=", 3000, ["coalesce", ["get", "population"], 0]], 16, 14]
           ],
           16,
           [
             "match",
             ["get", "class"],
             "town",
-            ["case", ["<=", 30000, ["get", "population"]], 32, 28],
-            ["case", ["<=", 3000, ["get", "population"]], 28, 24]
+            ["case", ["<=", 30000, ["coalesce", ["get", "population"], 0]], 32, 28],
+            ["case", ["<=", 3000, ["coalesce", ["get", "population"], 0]], 28, 24]
           ]
         ],
         "icon-image": [
@@ -5734,7 +5734,7 @@
         ],
         "text-field": ["to-string", ["get", "name:latin"]],
         "visibility": "visible",
-        "text-rotate": ["get", "direction"],
+        "text-rotate": ["coalesce", ["get", "direction"], 0],
         "text-padding": 2,
         "symbol-spacing": 250,
         "symbol-z-order": "auto",
