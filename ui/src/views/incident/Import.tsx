@@ -32,6 +32,7 @@ import {
 } from "api";
 import { Spinner } from "components";
 import { Button, Notification, PageTitle } from "components/ui";
+import { useAnimatedNumber, useCreep } from "./useAnimatedNumber";
 import type { ImportMode, ImportPreview, ImportShiftKind, IncidentImport } from "types";
 
 const inputClass =
@@ -90,25 +91,19 @@ function Stepper({ active }: { active: StepName }) {
 }
 
 /** A centred card for work in progress: big figure, one bar, and what is happening right now. */
-function ProgressPanel(props: {
-  percent: number | null;
-  detail: string;
-  detailTestId?: string;
-  pulse?: boolean;
-}) {
-  const { percent, detail, detailTestId, pulse = false } = props;
+function ProgressPanel(props: { percent: number | null; detail: string; detailTestId?: string }) {
+  const { percent, detail, detailTestId } = props;
+  // The server reports in steps; the bar runs between them instead of jumping.
+  const shown = useAnimatedNumber(percent ?? 0);
 
   return (
     <div className="flex min-h-56 flex-col items-center justify-center gap-4 text-center">
       <div className="text-5xl font-bold text-primary tabular-nums">
-        {percent === null ? <Spinner /> : `${percent} %`}
+        {percent === null ? <Spinner /> : `${Math.round(shown)} %`}
       </div>
       <progress
-        className={clsx(
-          "h-2.5 w-full max-w-md overflow-hidden rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-bg-subtle [&::-webkit-progress-value]:bg-primary",
-          pulse && "animate-pulse",
-        )}
-        value={percent ?? undefined}
+        className="h-2.5 w-full max-w-md overflow-hidden rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-bg-subtle [&::-webkit-progress-value]:bg-primary"
+        value={percent === null ? undefined : shown}
         max={100}
       />
       <p className="text-sm text-fg-muted" data-testid={detailTestId}>
@@ -121,6 +116,9 @@ function ProgressPanel(props: {
 /** Share of the whole bar that the import of the entries takes; the server processing is the rest. */
 const IMPORT_SHARE = 85;
 
+/** How far the bar creeps (about a point a second) while the server processes the result; it never reaches the end by itself. */
+const IMPORT_CEILING = 99;
+
 /**
  * One bar for the whole import, in two parts: writing the entries (messages, layers, drawn objects,
  * ...) and the server processing the result. A line under it names the part that is running.
@@ -131,12 +129,14 @@ function ImportProgress({ status }: { status: IncidentImport }) {
   const written = projecting
     ? 1
     : Math.min(status.processedEvents / Math.max(status.totalEvents, 1), 1);
+  // While the server processes the result nobody can say how long it takes, so the bar creeps on
+  // from the end of the first part, a point a second, and does not stand still.
+  const percent = useCreep(Math.round(written * IMPORT_SHARE), IMPORT_CEILING, projecting);
 
   return (
     <div data-testid="import-progress">
       <ProgressPanel
-        percent={Math.round(written * IMPORT_SHARE)}
-        pulse={projecting}
+        percent={percent}
         detailTestId={projecting ? "projecting" : "importing-entries"}
         detail={
           projecting
