@@ -1,119 +1,7 @@
 {
   "version": 8,
-  "name": "imagerybasemap_v1.15.0",
-  "metadata": {
-    "maptiler:template": {
-      "groups": [
-        {
-          "id": "HTRhC5uNor6RDy5nPccLk",
-          "icon": "variant2",
-          "name": "label",
-          "layers": [
-            "place_city",
-            "area_name_massif_label",
-            "park_label",
-            "water_name_point_label",
-            "place_town",
-            "aerodrome_label",
-            "place_village",
-            "place_country_exclave",
-            "place_hamlet_isolated_dwelling",
-            "place_other",
-            "area_name_glacier_line_label",
-            "area_name_glacier_point_label"
-          ]
-        },
-        {
-          "id": "UZ5NoGREoXyWMKvxy0_c3",
-          "icon": "poi",
-          "name": "poi",
-          "layers": ["poi_rank1"]
-        },
-        {
-          "id": "nY2FkLbFM-XVY_uuMY6kP",
-          "icon": "terrain",
-          "name": "mountain_peak",
-          "layers": [
-            "peaks_rank1",
-            "peaks_rank2",
-            "peaks_rank3",
-            "peaks_rank4",
-            "peaks_rank5+",
-            "peaks_other"
-          ]
-        },
-        {
-          "id": "rC9bGjQLn98NdUCE2ObLc",
-          "icon": "transport",
-          "name": "transportation",
-          "layers": [
-            "ferry",
-            "car_ferry",
-            "public_transport",
-            "road_fill",
-            "road_paths",
-            "road_via_ferrata",
-            "tunnel_road_path_footway",
-            "tunnel_road",
-            "tunnel_public_transport",
-            "road_number",
-            "public_transportation_label",
-            "aerialway",
-            "transportation_label"
-          ]
-        },
-        {
-          "id": "administrative",
-          "icon": "administrative",
-          "name": "boundary",
-          "layers": [
-            "boundary_canton_l_label",
-            "boundary_canton_r_label",
-            "boundary",
-            "boundary_disputed",
-            "park"
-          ]
-        },
-        {
-          "id": "38biI46S8IApkhroETSU0",
-          "icon": "terrain",
-          "name": "terrain",
-          "layers": ["spot_elevation"]
-        },
-        {
-          "id": "rwXlmJdxx8aLmg8LxrDO7",
-          "icon": "water",
-          "name": "water",
-          "layers": ["water_line", "waterway_line_label"]
-        },
-        {
-          "id": "background",
-          "icon": "background",
-          "name": "Background",
-          "layers": ["background"]
-        }
-      ],
-      "viewState": {
-        "mapType": "Style",
-        "activeBlock": "rC9bGjQLn98NdUCE2ObLc",
-        "toolPanelType": "Layers",
-        "selectedLayers": ["tunnel_road"],
-        "propertyPanelType": "Edit",
-        "editorFocusProperty": null,
-        "layersViewPanelType": "Verticality"
-      },
-      "userSettings": {
-        "preferredViewPanelType": "Verticality"
-      }
-    },
-    "ga:version": "v1.17.0",
-    "ga:publisher": "CI:597e6ccf-63c7-4a22-9279-940877bf6866",
-    "ga:branch": "master"
-  },
-  "center": [8.794609879526547, 46.716370476991045],
-  "zoom": 7.658885820186586,
-  "bearing": 0,
-  "pitch": 0,
+  "id": "a965a7b8-3eb2-4e88-b20e-06530b5d8c62",
+  "name": "imagerybasemap_v1.19.0",
   "sources": {
     "base_v1.0.0": {
       "url": "/api/v2/tiles/ch.swisstopo.base.vt/v1.0.0/tiles.json",
@@ -125,18 +13,10 @@
         "https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg"
       ],
       "minzoom": 0,
-      "maxzoom": 22,
+      "maxzoom": 20,
       "tileSize": 256
     }
   },
-  "sprite": [
-    {
-      "id": "default",
-      "url": "/map/sprites/imagery"
-    }
-  ],
-  "glyphs": "/map/fonts/{fontstack}/{range}.pbf",
-  "transition": {},
   "layers": [
     {
       "id": "background",
@@ -170,17 +50,6 @@
       "source": "base_v1.0.0",
       "source-layer": "waterway",
       "minzoom": 9,
-      "filter": [
-        "all",
-        ["!=", ["get", "intermittent"], 1],
-        [
-          "match",
-          ["get", "class"],
-          ["riverbank", "shoreline", "shoreline_changing_level"],
-          false,
-          true
-        ]
-      ],
       "layout": {
         "visibility": "visible"
       },
@@ -270,7 +139,18 @@
           15,
           ["match", ["get", "class"], "river", 0.1, 0.3]
         ]
-      }
+      },
+      "filter": [
+        "all",
+        ["!=", ["get", "intermittent"], 1],
+        [
+          "match",
+          ["get", "class"],
+          ["riverbank", "shoreline", "shoreline_changing_level"],
+          false,
+          true
+        ]
+      ]
     },
     {
       "id": "park",
@@ -278,7 +158,6 @@
       "source": "base_v1.0.0",
       "source-layer": "park",
       "minzoom": 7,
-      "filter": ["match", ["get", "class"], ["national_park"], true, false],
       "layout": {
         "visibility": "visible"
       },
@@ -286,7 +165,8 @@
         "line-color": "rgba(112, 180, 70, 1)",
         "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3, 13, 3, 18, 8],
         "line-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 8, 0.4]
-      }
+      },
+      "filter": ["match", ["get", "class"], ["national_park"], true, false]
     },
     {
       "id": "boundary_disputed",
@@ -294,13 +174,6 @@
       "source": "base_v1.0.0",
       "source-layer": "boundary",
       "minzoom": 0,
-      "filter": [
-        "all",
-        ["match", ["get", "admin_level"], [2, 4], true, false],
-        ["!=", ["get", "maritime"], 1],
-        ["==", ["get", "disputed"], 1],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "miter",
@@ -324,7 +197,14 @@
         ],
         "line-opacity": 0.4,
         "line-dasharray": [1.5, 2.5]
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "admin_level"], [2, 4], true, false],
+        ["!=", ["get", "maritime"], 1],
+        ["==", ["get", "disputed"], 1],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "boundary",
@@ -332,13 +212,6 @@
       "source": "base_v1.0.0",
       "source-layer": "boundary",
       "minzoom": 0,
-      "filter": [
-        "all",
-        ["match", ["get", "admin_level"], [2, 4], true, false],
-        ["!=", ["get", "maritime"], 1],
-        ["!=", ["get", "disputed"], 1],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "miter",
@@ -359,7 +232,14 @@
           ["match", ["get", "admin_level"], 2, 16, 7]
         ],
         "line-opacity": 0.4
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "admin_level"], [2, 4], true, false],
+        ["!=", ["get", "maritime"], 1],
+        ["!=", ["get", "disputed"], 1],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "tunnel_public_transport",
@@ -367,12 +247,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 8,
-      "filter": [
-        "all",
-        ["==", ["get", "brunnel"], "tunnel"],
-        ["match", ["get", "class"], ["cable_car", "gondola", "rail", "transit"], true, false],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "miter",
@@ -484,7 +358,13 @@
           0.5
         ],
         "line-dasharray": [8, 4]
-      }
+      },
+      "filter": [
+        "all",
+        ["==", ["get", "brunnel"], "tunnel"],
+        ["match", ["get", "class"], ["cable_car", "gondola", "rail", "transit"], true, false],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "tunnel_road",
@@ -492,37 +372,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 8,
-      "filter": [
-        "all",
-        ["==", ["get", "brunnel"], "tunnel"],
-        [
-          "match",
-          ["get", "class"],
-          [
-            "aerialway_closed",
-            "aerialway_goods",
-            "aerialway_transportation",
-            "cable_car",
-            "car_ferry",
-            "chair_lift",
-            "drag_lift",
-            "ferry",
-            "footway",
-            "gondola",
-            "goods_conveyor",
-            "mask_terrain",
-            "path",
-            "rail",
-            "track",
-            "trail",
-            "transit",
-            "via_ferrata"
-          ],
-          false,
-          true
-        ],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "miter",
@@ -645,23 +494,45 @@
           0.25
         ],
         "line-dasharray": [6, 3]
-      }
-    },
-    {
-      "id": "tunnel_road_path_footway",
-      "type": "line",
-      "metadata": {
-        "maputnik:comment": "casing color for motorway is brown"
       },
-      "source": "base_v1.0.0",
-      "source-layer": "transportation",
-      "minzoom": 6,
       "filter": [
         "all",
         ["==", ["get", "brunnel"], "tunnel"],
-        ["match", ["get", "class"], ["footway", "path"], true, false],
+        [
+          "match",
+          ["get", "class"],
+          [
+            "aerialway_closed",
+            "aerialway_goods",
+            "aerialway_transportation",
+            "cable_car",
+            "car_ferry",
+            "chair_lift",
+            "drag_lift",
+            "ferry",
+            "footway",
+            "gondola",
+            "goods_conveyor",
+            "mask_terrain",
+            "path",
+            "rail",
+            "track",
+            "trail",
+            "transit",
+            "via_ferrata"
+          ],
+          false,
+          true
+        ],
         ["==", ["geometry-type"], "LineString"]
-      ],
+      ]
+    },
+    {
+      "id": "tunnel_pedestrian",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "transportation",
+      "minzoom": 6,
       "layout": {
         "line-cap": "butt",
         "line-join": "miter",
@@ -674,23 +545,23 @@
         "line-offset": 0,
         "line-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0.4, 16, 0.3],
         "line-dasharray": [1, 2]
-      }
+      },
+      "metadata": {
+        "maputnik:comment": "casing color for motorway is brown"
+      },
+      "filter": [
+        "all",
+        ["==", ["get", "brunnel"], "tunnel"],
+        ["match", ["get", "class"], ["footway", "path"], true, false],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "road_via_ferrata",
       "type": "line",
-      "metadata": {
-        "maputnik:comment": "cannot be in the same layer as road_casings because dasharray doesn't support expressions"
-      },
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 14,
-      "filter": [
-        "all",
-        ["match", ["get", "class"], ["via_ferrata"], true, false],
-        ["match", ["get", "brunnel"], ["bridge", "tunnel"], false, true],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "bevel",
@@ -702,7 +573,16 @@
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 14, 2, 20, 5],
         "line-opacity": 0.4,
         "line-dasharray": [1, 1]
-      }
+      },
+      "metadata": {
+        "maputnik:comment": "cannot be in the same layer as road_casings because dasharray doesn't support expressions"
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "class"], ["via_ferrata"], true, false],
+        ["match", ["get", "brunnel"], ["bridge", "tunnel"], false, true],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "road_paths",
@@ -710,12 +590,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 13,
-      "filter": [
-        "all",
-        ["match", ["get", "class"], ["path", "footway", "trail"], true, false],
-        ["!=", ["get", "brunnel"], "tunnel"],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "bevel",
@@ -727,7 +601,13 @@
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 13, 1, 14, 2, 20, 5],
         "line-opacity": ["interpolate", ["linear"], ["zoom"], 15, 0.35, 16, 0.275],
         "line-dasharray": [3, 1]
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "class"], ["path", "footway", "trail"], true, false],
+        ["!=", ["get", "brunnel"], "tunnel"],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "road_fill",
@@ -735,36 +615,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 8,
-      "filter": [
-        "all",
-        [
-          "match",
-          ["get", "class"],
-          [
-            "cable_car",
-            "car_ferry",
-            "chair_lift",
-            "ferry",
-            "gondola",
-            "drag_lift",
-            "aerialway_transportation",
-            "aerialway_closed",
-            "aerialway_goods",
-            "goods_conveyor",
-            "path",
-            "footway",
-            "trail",
-            "rail",
-            "transit",
-            "via_ferrata",
-            "mask_terrain"
-          ],
-          false,
-          true
-        ],
-        ["!=", ["get", "brunnel"], "tunnel"],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "line-join": "round",
@@ -1100,15 +950,44 @@
             0.1
           ]
         ]
-      }
+      },
+      "filter": [
+        "all",
+        [
+          "match",
+          ["get", "class"],
+          [
+            "cable_car",
+            "car_ferry",
+            "chair_lift",
+            "ferry",
+            "gondola",
+            "drag_lift",
+            "aerialway_transportation",
+            "aerialway_closed",
+            "aerialway_goods",
+            "goods_conveyor",
+            "path",
+            "footway",
+            "trail",
+            "rail",
+            "transit",
+            "via_ferrata",
+            "mask_terrain"
+          ],
+          false,
+          true
+        ],
+        ["!=", ["get", "brunnel"], "tunnel"],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
-      "id": "car_ferry",
+      "id": "ferry",
       "type": "line",
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 10,
-      "filter": ["==", ["get", "class"], "car_ferry"],
       "layout": {
         "visibility": "visible"
       },
@@ -1129,26 +1008,9 @@
           13,
           1
         ],
-        "line-dasharray": [16, 8]
-      }
-    },
-    {
-      "id": "ferry",
-      "type": "line",
-      "source": "base_v1.0.0",
-      "source-layer": "transportation",
-      "minzoom": 12,
-      "filter": ["==", ["get", "class"], "ferry"],
-      "layout": {
-        "visibility": "visible"
+        "line-dasharray": [12, 6]
       },
-      "paint": {
-        "line-blur": 0.4,
-        "line-color": "rgba(125, 187, 218, 1)",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.4, 14, 1, 18, 2],
-        "line-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0, 13, 1],
-        "line-dasharray": [6, 3]
-      }
+      "filter": ["match", ["get", "class"], ["car_ferry", "ferry"], true, false]
     },
     {
       "id": "public_transport",
@@ -1156,12 +1018,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 9,
-      "filter": [
-        "all",
-        ["match", ["get", "class"], ["rail", "transit"], true, false],
-        ["match", ["get", "brunnel"], ["tunnel"], false, true],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "line-cap": "butt",
         "visibility": "visible"
@@ -1277,7 +1133,13 @@
           16,
           0
         ]
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "class"], ["rail", "transit"], true, false],
+        ["match", ["get", "brunnel"], ["tunnel"], false, true],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "spot_elevation",
@@ -1285,21 +1147,6 @@
       "source": "base_v1.0.0",
       "source-layer": "spot_elevation",
       "minzoom": 14,
-      "filter": [
-        "match",
-        ["get", "class"],
-        [
-          "doline",
-          "lake_elevation",
-          "sinkhole",
-          "sinkhole_ice",
-          "sinkhole_rock",
-          "sinkhole_scree",
-          "sinkhole_water"
-        ],
-        false,
-        true
-      ],
       "layout": {
         "icon-size": 1,
         "text-font": ["B612 Regular"],
@@ -1338,23 +1185,43 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 20, 2.5]
-      }
+      },
+      "filter": [
+        "match",
+        ["get", "class"],
+        [
+          "doline",
+          "lake_elevation",
+          "sinkhole",
+          "sinkhole_ice",
+          "sinkhole_rock",
+          "sinkhole_scree",
+          "sinkhole_water"
+        ],
+        false,
+        true
+      ]
     },
     {
-      "id": "boundary_canton_l_label",
+      "id": "boundary_l_label",
       "type": "symbol",
       "source": "base_v1.0.0",
       "source-layer": "boundary",
       "minzoom": 13,
-      "filter": [
-        "all",
-        ["match", ["get", "admin_level"], [2, 4], true, false],
-        ["!=", ["get", "adm4_l"], ["get", "adm4_r"]]
-      ],
       "layout": {
         "text-font": ["B612 Regular"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 18, 14],
-        "text-field": ["get", "adm4_l"],
+        "text-field": [
+          "match",
+          ["get", "admin_level"],
+          2,
+          ["get", "adm2_l"],
+          4,
+          ["get", "adm4_l"],
+          [6, 8],
+          ["get", "adm8_l"],
+          ""
+        ],
         "visibility": "visible",
         "text-offset": [0, 1],
         "text-justify": "center",
@@ -1378,23 +1245,33 @@
         "text-halo-color": "rgba(16, 16, 16, 1)",
         "text-halo-width": 1.5,
         "text-translate-anchor": "viewport"
-      }
-    },
-    {
-      "id": "boundary_canton_r_label",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "boundary",
-      "minzoom": 13,
+      },
       "filter": [
         "all",
         ["match", ["get", "admin_level"], [2, 4], true, false],
         ["!=", ["get", "adm4_l"], ["get", "adm4_r"]]
-      ],
+      ]
+    },
+    {
+      "id": "boundary_r_label",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "boundary",
+      "minzoom": 13,
       "layout": {
         "text-font": ["B612 Regular"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 18, 14],
-        "text-field": ["get", "adm4_r"],
+        "text-field": [
+          "match",
+          ["get", "admin_level"],
+          2,
+          ["get", "adm2_r"],
+          4,
+          ["get", "adm4_r"],
+          [6, 8],
+          ["get", "adm8_r"],
+          ""
+        ],
         "visibility": "visible",
         "text-offset": [0, -1],
         "text-justify": "center",
@@ -1418,7 +1295,12 @@
         "text-halo-color": "rgba(16, 16, 16, 1)",
         "text-halo-width": 1.5,
         "text-translate-anchor": "viewport"
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "admin_level"], [2, 4], true, false],
+        ["!=", ["get", "adm4_l"], ["get", "adm4_r"]]
+      ]
     },
     {
       "id": "waterway_line_label",
@@ -1426,11 +1308,6 @@
       "source": "base_v1.0.0",
       "source-layer": "waterway",
       "minzoom": 13,
-      "filter": [
-        "all",
-        ["==", ["geometry-type"], "LineString"],
-        ["!=", ["get", "intermittent"], 1]
-      ],
       "layout": {
         "text-font": ["B612 Italic"],
         "text-size": [
@@ -1487,44 +1364,13 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(42, 42, 56, 1)",
         "text-halo-width": 1.5
-      }
-    },
-    {
-      "id": "public_transportation_label",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "transportation_name",
-      "minzoom": 13,
+      },
       "filter": [
         "all",
-        ["match", ["get", "subclass"], ["funicular"], false, true],
-        ["match", ["get", "class"], ["rail", "transit"], true, false]
-      ],
-      "layout": {
-        "text-font": ["B612 Regular"],
-        "text-size": ["interpolate", ["exponential", 1.5], ["zoom"], 14, 10.5, 18, 16],
-        "text-field": ["to-string", ["get", "name:latin"]],
-        "visibility": "visible",
-        "text-anchor": "center",
-        "text-offset": [0, 0],
-        "text-padding": 2,
-        "symbol-spacing": 500,
-        "symbol-z-order": "auto",
-        "text-max-angle": 40,
-        "text-transform": "none",
-        "symbol-placement": "line",
-        "text-keep-upright": true,
-        "symbol-avoid-edges": true,
-        "text-letter-spacing": 0.1,
-        "text-pitch-alignment": "map",
-        "text-rotation-alignment": "map"
-      },
-      "paint": {
-        "text-color": "rgba(227, 227, 227, 1)",
-        "text-halo-blur": 1,
-        "text-halo-color": "rgba(32,32,32, 1)",
-        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 14, 1.5, 20, 2.5]
-      }
+        ["has", "name:latin"],
+        ["case", ["has", "intermittent"], ["!=", ["get", "intermittent"], 1], true],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "transportation_label",
@@ -1532,32 +1378,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation_name",
       "minzoom": 13,
-      "filter": [
-        "all",
-        ["match", ["get", "subclass"], ["funicular"], false, true],
-        [
-          "match",
-          ["get", "class"],
-          [
-            "aerialway_closed",
-            "aerialway_goods",
-            "aerialway_transportation",
-            "cable_car",
-            "car_ferry",
-            "chair_lift",
-            "drag_lift",
-            "ferry",
-            "gondola",
-            "goods_conveyor",
-            "mask_terrain",
-            "rail",
-            "transit",
-            "via_ferrata"
-          ],
-          false,
-          true
-        ]
-      ],
       "layout": {
         "text-font": ["B612 Regular"],
         "text-size": [
@@ -1591,12 +1411,45 @@
           ["get", "class"],
           ["ferry", "car_ferry"],
           "rgba(150, 220, 255,1)",
+          ["rail", "transit"],
+          "rgba(227, 227, 227, 1)",
           "rgba(255, 255, 250, 1)"
         ],
         "text-halo-blur": 1,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
+        "text-halo-color": [
+          "match",
+          ["get", "class"],
+          ["ferry", "car_ferry", "rail", "transit"],
+          "rgba(32,32,32, 1)",
+          "rgba(48, 48, 48, 1)"
+        ],
         "text-halo-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 20, 2.5]
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "subclass"], ["funicular"], false, true],
+        [
+          "match",
+          ["get", "class"],
+          [
+            "aerialway_closed",
+            "aerialway_goods",
+            "aerialway_transportation",
+            "cable_car",
+            "car_ferry",
+            "chair_lift",
+            "drag_lift",
+            "ferry",
+            "gondola",
+            "goods_conveyor",
+            "mask_terrain",
+            "transit",
+            "via_ferrata"
+          ],
+          false,
+          true
+        ]
+      ]
     },
     {
       "id": "aerialway",
@@ -1604,7 +1457,6 @@
       "source": "base_v1.0.0",
       "source-layer": "transportation",
       "minzoom": 12,
-      "filter": ["match", ["get", "class"], ["cable_car", "chair_lift", "gondola"], true, false],
       "layout": {
         "visibility": "visible"
       },
@@ -1641,7 +1493,8 @@
           14,
           ["match", ["get", "class"], ["cable_car", "gondola", "chair_lift"], 1, 0]
         ]
-      }
+      },
+      "filter": ["match", ["get", "class"], ["cable_car", "chair_lift", "gondola"], true, false]
     },
     {
       "id": "road_number",
@@ -1650,13 +1503,6 @@
       "source-layer": "transportation_name",
       "minzoom": 13,
       "maxzoom": 22,
-      "filter": [
-        "all",
-        ["match", ["get", "class"], ["motorway", "trunk"], true, false],
-        ["has", "ref"],
-        ["<=", ["get", "ref_length"], 12],
-        ["==", ["geometry-type"], "LineString"]
-      ],
       "layout": {
         "icon-size": 1,
         "text-font": ["B612 Bold"],
@@ -1692,7 +1538,15 @@
         "text-halo-blur": 0,
         "text-halo-color": "rgba(0, 0, 0, 0)",
         "text-halo-width": 0
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "class"], ["motorway", "trunk"], true, false],
+        ["has", "ref"],
+        ["<=", ["get", "ref_length"], 12],
+        [">", ["get", "ref_length"], 0],
+        ["==", ["geometry-type"], "LineString"]
+      ]
     },
     {
       "id": "area_name_glacier_point_label",
@@ -1700,11 +1554,6 @@
       "source": "base_v1.0.0",
       "source-layer": "area_name",
       "minzoom": 14,
-      "filter": [
-        "all",
-        ["==", ["geometry-type"], "Point"],
-        ["match", ["get", "subclass"], ["glacier"], true, false]
-      ],
       "layout": {
         "text-font": ["B612 Italic"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 16, 20],
@@ -1727,7 +1576,12 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(16, 16, 16, 1)",
         "text-halo-width": 1
-      }
+      },
+      "filter": [
+        "all",
+        ["==", ["geometry-type"], "Point"],
+        ["match", ["get", "subclass"], ["glacier"], true, false]
+      ]
     },
     {
       "id": "area_name_glacier_line_label",
@@ -1735,11 +1589,6 @@
       "source": "base_v1.0.0",
       "source-layer": "area_name",
       "minzoom": 12,
-      "filter": [
-        "all",
-        ["==", ["geometry-type"], "LineString"],
-        ["match", ["get", "subclass"], ["glacier"], true, false]
-      ],
       "layout": {
         "text-font": ["B612 Italic"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 16, 20],
@@ -1762,7 +1611,12 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(16, 16, 16, 1)",
         "text-halo-width": 1
-      }
+      },
+      "filter": [
+        "all",
+        ["==", ["geometry-type"], "LineString"],
+        ["match", ["get", "subclass"], ["glacier"], true, false]
+      ]
     },
     {
       "id": "poi_rank1",
@@ -1770,11 +1624,6 @@
       "source": "base_v1.0.0",
       "source-layer": "poi",
       "minzoom": 14,
-      "filter": [
-        "all",
-        ["match", ["get", "subclass"], ["castle", "hospital", "railway_station"], true, false],
-        ["match", ["get", "class"], ["castle", "hospital", "railway"], true, false]
-      ],
       "layout": {
         "icon-size": 1,
         "text-font": ["B612 Regular"],
@@ -1791,14 +1640,14 @@
           "match",
           ["get", "subclass"],
           "railway_station",
-          "circle_dark_grey_6",
+          "circle_black_6",
           "castle",
           "castle_white",
           "hospital",
           "hospital_white",
           ""
         ],
-        "text-field": ["get", "name:latin"],
+        "text-field": ["case", ["has", "name:latin"], ["get", "name:latin"], ""],
         "visibility": "visible",
         "text-anchor": [
           "match",
@@ -1854,472 +1703,20 @@
           "rgba(48, 48, 48, 1)"
         ],
         "text-halo-width": 2
-      }
-    },
-    {
-      "id": "place_other",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "place",
-      "minzoom": 11,
-      "maxzoom": 17,
-      "filter": [
-        "match",
-        ["get", "class"],
-        ["city", "continent", "country", "hamlet", "isolated_dwelling", "state", "town", "village"],
-        false,
-        true
-      ],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Bold"],
-        "text-size": [
-          "interpolate",
-          ["cubic-bezier", 0.5, 0.1, 0.7, 1],
-          ["zoom"],
-          4,
-          [
-            "case",
-            ["<=", 5000, ["get", "population"]],
-            10,
-            ["<=", 2000, ["get", "population"]],
-            8,
-            6
-          ],
-          16,
-          [
-            "case",
-            ["<=", 5000, ["get", "population"]],
-            20,
-            ["<=", 2000, ["get", "population"]],
-            18,
-            16
-          ]
-        ],
-        "text-field": ["get", "name:latin"],
-        "visibility": "visible",
-        "text-anchor": "center",
-        "text-offset": ["literal", [0.3, 0.2]],
-        "text-justify": "auto",
-        "text-padding": 20,
-        "icon-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 10,
-        "text-transform": "none",
-        "symbol-sort-key": ["to-number", ["get", "rank"]],
-        "text-letter-spacing": 0.03
       },
-      "paint": {
-        "text-color": "rgba(255, 255, 250, 1)",
-        "icon-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          11,
-          ["case", [">", 18, ["get", "rank"]], 1, 0],
-          13,
-          1,
-          14,
-          0
-        ],
-        "text-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          11,
-          ["case", [">", 18, ["get", "rank"]], 1, 0],
-          13,
-          1
-        ],
-        "text-halo-blur": 1,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": 1.5
-      }
-    },
-    {
-      "id": "peaks_other",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "mountain_peak",
-      "minzoom": 15,
-      "maxzoom": 22,
-      "filter": ["match", ["get", "class"], ["rocky_knoll", "saddle"], true, false],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Regular"],
-        "text-size": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          10,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            14,
-            ["<=", 3000, ["get", "ele"]],
-            13,
-            ["<=", 2000, ["get", "ele"]],
-            12,
-            11
-          ],
-          18,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            23,
-            ["<=", 3000, ["get", "ele"]],
-            22,
-            ["<=", 2000, ["get", "ele"]],
-            21,
-            20
-          ]
-        ],
-        "icon-image": ["step", ["zoom"], "circle_black_4", 10, "circle_black_6"],
-        "text-field": [
-          "format",
-          ["get", "name:latin"],
-          {},
-          "\n",
-          {},
-          ["get", "ele"],
-          {
-            "font-scale": 0.75
-          }
-        ],
-        "visibility": "visible",
-        "icon-anchor": "center",
-        "icon-offset": [0, 0],
-        "text-anchor": "center",
-        "text-offset": [0, 0],
-        "icon-padding": 0,
-        "text-justify": "auto",
-        "text-padding": 2,
-        "icon-optional": false,
-        "text-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 8,
-        "symbol-placement": "point",
-        "text-line-height": 1.15,
-        "icon-allow-overlap": false,
-        "text-allow-overlap": false,
-        "text-radial-offset": 0.3,
-        "text-letter-spacing": 0.025,
-        "icon-pitch-alignment": "auto",
-        "text-variable-anchor": [
-          "literal",
-          ["bottom-left", "top-left", "bottom-right", "top-right"]
-        ],
-        "icon-ignore-placement": false,
-        "text-ignore-placement": false,
-        "icon-rotation-alignment": "auto"
-      },
-      "paint": {
-        "text-color": "rgba(255, 255, 248, 1)",
-        "icon-opacity": 1,
-        "text-opacity": 1,
-        "icon-halo-blur": 0,
-        "text-halo-blur": 1,
-        "icon-halo-width": 0,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
-    },
-    {
-      "id": "peaks_rank5+",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "mountain_peak",
-      "minzoom": 13,
-      "maxzoom": 22,
       "filter": [
         "all",
-        [">=", ["get", "rank"], 5],
-        ["match", ["get", "class"], ["mountain_pass", "rocky_knoll", "saddle"], false, true]
-      ],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Regular"],
-        "text-size": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          10,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            14,
-            ["<=", 3000, ["get", "ele"]],
-            13,
-            ["<=", 2000, ["get", "ele"]],
-            12,
-            11
-          ],
-          18,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            23,
-            ["<=", 3000, ["get", "ele"]],
-            22,
-            ["<=", 2000, ["get", "ele"]],
-            21,
-            20
-          ]
-        ],
-        "icon-image": ["step", ["zoom"], "circle_black_4", 10, "circle_black_6"],
-        "text-field": [
-          "format",
-          ["get", "name:latin"],
-          {},
-          "\n",
-          {},
-          ["get", "ele"],
-          {
-            "font-scale": 0.75
-          }
-        ],
-        "visibility": "visible",
-        "icon-anchor": "center",
-        "icon-offset": [0, 0],
-        "text-anchor": "bottom-left",
-        "text-offset": [0, 0],
-        "icon-padding": 0,
-        "text-justify": "auto",
-        "text-padding": 2,
-        "icon-optional": false,
-        "text-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 8,
-        "symbol-placement": "point",
-        "text-line-height": 1.15,
-        "icon-allow-overlap": false,
-        "text-allow-overlap": false,
-        "text-radial-offset": 0.3,
-        "text-letter-spacing": 0.025,
-        "icon-pitch-alignment": "auto",
-        "icon-ignore-placement": false,
-        "text-ignore-placement": false,
-        "icon-rotation-alignment": "auto"
-      },
-      "paint": {
-        "text-color": "rgba(255, 255, 248, 1)",
-        "icon-opacity": 1,
-        "text-opacity": 1,
-        "icon-halo-blur": 0,
-        "text-halo-blur": 1,
-        "icon-halo-width": 0,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
+        ["match", ["get", "subclass"], ["castle", "hospital", "railway_station"], true, false],
+        ["match", ["get", "class"], ["castle", "hospital", "railway"], true, false]
+      ]
     },
     {
-      "id": "peaks_rank4",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "mountain_peak",
-      "minzoom": 12,
-      "maxzoom": 22,
-      "filter": [
-        "all",
-        ["==", ["get", "rank"], 4],
-        ["match", ["get", "class"], ["mountain_pass", "rocky_knoll", "saddle"], false, true]
-      ],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Regular"],
-        "text-size": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          10,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            14,
-            ["<=", 3000, ["get", "ele"]],
-            13,
-            ["<=", 2000, ["get", "ele"]],
-            12,
-            11
-          ],
-          18,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            23,
-            ["<=", 3000, ["get", "ele"]],
-            22,
-            ["<=", 2000, ["get", "ele"]],
-            21,
-            20
-          ]
-        ],
-        "icon-image": ["step", ["zoom"], "circle_black_4", 10, "circle_black_6"],
-        "text-field": [
-          "format",
-          ["get", "name:latin"],
-          {},
-          "\n",
-          {},
-          ["get", "ele"],
-          {
-            "font-scale": 0.75
-          }
-        ],
-        "visibility": "visible",
-        "icon-anchor": "center",
-        "icon-offset": [0, 0],
-        "text-anchor": "bottom-left",
-        "text-offset": [0, 0],
-        "icon-padding": 0,
-        "text-justify": "auto",
-        "text-padding": 2,
-        "icon-optional": false,
-        "text-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 8,
-        "symbol-placement": "point",
-        "text-line-height": 1.15,
-        "icon-allow-overlap": false,
-        "text-allow-overlap": false,
-        "text-radial-offset": 0.3,
-        "text-letter-spacing": 0.025,
-        "icon-pitch-alignment": "auto",
-        "icon-ignore-placement": false,
-        "text-ignore-placement": false,
-        "icon-rotation-alignment": "auto"
-      },
-      "paint": {
-        "text-color": "rgba(255, 255, 248, 1)",
-        "icon-opacity": 1,
-        "text-opacity": 1,
-        "icon-halo-blur": 0,
-        "text-halo-blur": 1,
-        "icon-halo-width": 0,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
-    },
-    {
-      "id": "peaks_rank3",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "mountain_peak",
-      "minzoom": 11,
-      "maxzoom": 22,
-      "filter": [
-        "all",
-        ["==", ["get", "rank"], 3],
-        ["match", ["get", "class"], ["mountain_pass", "rocky_knoll", "saddle"], false, true]
-      ],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Regular"],
-        "text-size": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          10,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            14,
-            ["<=", 3000, ["get", "ele"]],
-            13,
-            ["<=", 2000, ["get", "ele"]],
-            12,
-            11
-          ],
-          18,
-          [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            23,
-            ["<=", 3000, ["get", "ele"]],
-            22,
-            ["<=", 2000, ["get", "ele"]],
-            21,
-            20
-          ]
-        ],
-        "icon-image": ["step", ["zoom"], "circle_black_4", 10, "circle_black_6"],
-        "text-field": [
-          "format",
-          ["get", "name:latin"],
-          {},
-          "\n",
-          {},
-          ["get", "ele"],
-          {
-            "font-scale": 0.75
-          }
-        ],
-        "visibility": "visible",
-        "icon-anchor": "center",
-        "icon-offset": [0, 0],
-        "text-anchor": "bottom-left",
-        "text-offset": [0, 0],
-        "icon-padding": 0,
-        "text-justify": "auto",
-        "text-padding": 2,
-        "icon-optional": false,
-        "text-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 8,
-        "symbol-placement": "point",
-        "text-line-height": 1.15,
-        "icon-allow-overlap": false,
-        "text-allow-overlap": false,
-        "text-radial-offset": 0.3,
-        "text-letter-spacing": 0.025,
-        "icon-pitch-alignment": "auto",
-        "icon-ignore-placement": false,
-        "text-ignore-placement": false,
-        "icon-rotation-alignment": "auto"
-      },
-      "paint": {
-        "text-color": "rgba(255, 255, 248, 1)",
-        "icon-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          8,
-          ["match", ["get", "class"], "alpine_peak", 1, 0],
-          11,
-          ["match", ["get", "class"], ["alpine_peak", "main_peak"], 1, 0],
-          12,
-          1
-        ],
-        "text-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          8,
-          ["match", ["get", "class"], "alpine_peak", 1, 0],
-          11,
-          ["match", ["get", "class"], ["alpine_peak", "main_peak"], 1, 0],
-          12,
-          1
-        ],
-        "icon-halo-blur": 0,
-        "text-halo-blur": 1,
-        "icon-halo-width": 0,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
-    },
-    {
-      "id": "peaks_rank2",
+      "id": "peak_rank2",
       "type": "symbol",
       "source": "base_v1.0.0",
       "source-layer": "mountain_peak",
       "minzoom": 10,
       "maxzoom": 22,
-      "filter": [
-        "all",
-        ["==", ["get", "rank"], 2],
-        ["match", ["get", "class"], ["mountain_pass", "rocky_knoll", "saddle"], false, true]
-      ],
       "layout": {
         "icon-size": 1,
         "text-font": ["B612 Regular"],
@@ -2392,10 +1789,18 @@
           ["zoom"],
           0,
           8,
-          ["match", ["get", "class"], "alpine_peak", 1, 0],
+          ["match", ["get", "class"], "alpine_peak", ["case", [">=", 2, ["get", "rank"]], 1, 0], 0],
           11,
-          ["match", ["get", "class"], ["alpine_peak", "main_peak"], 1, 0],
+          [
+            "match",
+            ["get", "class"],
+            ["alpine_peak", "main_peak"],
+            ["case", [">=", 3, ["get", "rank"]], 1, 0],
+            0
+          ],
           12,
+          ["case", [">=", 4, ["get", "rank"]], 1, 0],
+          13,
           1
         ],
         "text-opacity": [
@@ -2403,10 +1808,18 @@
           ["zoom"],
           0,
           8,
-          ["match", ["get", "class"], "alpine_peak", 1, 0],
+          ["match", ["get", "class"], "alpine_peak", ["case", [">=", 2, ["get", "rank"]], 1, 0], 0],
           11,
-          ["match", ["get", "class"], ["alpine_peak", "main_peak"], 1, 0],
+          [
+            "match",
+            ["get", "class"],
+            ["alpine_peak", "main_peak"],
+            ["case", [">=", 3, ["get", "rank"]], 1, 0],
+            0
+          ],
           12,
+          ["case", [">=", 4, ["get", "rank"]], 1, 0],
+          13,
           1
         ],
         "icon-halo-blur": 0,
@@ -2415,16 +1828,22 @@
         "icon-halo-width": 0,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
+      },
+      "filter": [
+        "all",
+        ["has", "rank"],
+        [">", ["get", "rank"], 1],
+        ["match", ["get", "class"], ["mountain_pass"], false, true],
+        ["==", ["geometry-type"], "Point"]
+      ]
     },
     {
-      "id": "place_hamlet_isolated_dwelling",
+      "id": "place_other",
       "type": "symbol",
       "source": "base_v1.0.0",
       "source-layer": "place",
-      "minzoom": 12,
+      "minzoom": 11,
       "maxzoom": 17,
-      "filter": ["match", ["get", "class"], ["hamlet", "isolated_dwelling"], true, false],
       "layout": {
         "icon-size": 1,
         "text-font": ["B612 Bold"],
@@ -2433,15 +1852,69 @@
           ["cubic-bezier", 0.5, 0.1, 0.7, 1],
           ["zoom"],
           4,
-          ["case", ["<=", 50, ["get", "population"]], 10, 8],
+          [
+            "case",
+            ["!", ["has", "population"]],
+            6,
+            [
+              "match",
+              ["get", "class"],
+              ["hamlet", "isolated_dwelling"],
+              ["case", ["<=", 50, ["get", "population"]], 10, 8],
+              [
+                "case",
+                ["<=", 5000, ["get", "population"]],
+                10,
+                ["<=", 2000, ["get", "population"]],
+                8,
+                6
+              ]
+            ]
+          ],
           16,
-          ["case", ["<=", 50, ["get", "population"]], 20, 18]
+          [
+            "case",
+            ["!", ["has", "population"]],
+            16,
+            [
+              "match",
+              ["get", "class"],
+              ["hamlet", "isolated_dwelling"],
+              ["case", ["<=", 50, ["get", "population"]], 20, 18],
+              [
+                "case",
+                ["<=", 5000, ["get", "population"]],
+                20,
+                ["<=", 2000, ["get", "population"]],
+                18,
+                16
+              ]
+            ]
+          ]
         ],
-        "icon-image": ["step", ["zoom"], "circle_black_4", 12, "circle_black_6"],
+        "icon-image": [
+          "step",
+          ["zoom"],
+          ["match", ["get", "class"], ["hamlet", "isolated_dwelling"], "circle_black_4", ""],
+          12,
+          ["match", ["get", "class"], ["hamlet", "isolated_dwelling"], "circle_black_6", ""]
+        ],
         "text-field": ["get", "name:latin"],
         "visibility": "visible",
-        "text-anchor": ["literal", "bottom-left"],
-        "text-offset": ["literal", [0.3, 0.2]],
+        "text-anchor": [
+          "match",
+          ["get", "class"],
+          ["hamlet", "isolated_dwelling"],
+          "bottom-left",
+          "center"
+        ],
+        "text-offset": [
+          "match",
+          ["get", "class"],
+          ["hamlet", "isolated_dwelling"],
+          ["literal", [0.3, 0.2]],
+          ["literal", [0, 0]]
+        ],
         "text-justify": "auto",
         "text-padding": ["interpolate", ["linear"], ["zoom"], 10, 2, 13, 2, 14, 0],
         "icon-optional": false,
@@ -2458,251 +1931,58 @@
           ["zoom"],
           0,
           11,
-          ["case", [">", 30, ["get", "rank"]], 1, 0],
-          13,
-          ["case", [">", 31, ["get", "rank"]], 1, 0],
-          14,
-          0
-        ],
-        "text-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          11,
-          ["case", [">", 30, ["get", "rank"]], 1, 0],
-          13,
-          ["case", [">", 31, ["get", "rank"]], 1, 0],
-          14,
-          1
-        ],
-        "text-halo-blur": 1,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": 1.5
-      }
-    },
-    {
-      "id": "place_country_exclave",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "place",
-      "minzoom": 11,
-      "maxzoom": 22,
-      "filter": [
-        "all",
-        ["match", ["get", "class"], ["country"], true, false],
-        ["match", ["get", "iso_a2"], ["DE", "IT"], true, false]
-      ],
-      "layout": {
-        "text-font": ["B612 Bold"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 1, 11, 7, 14, 11, 16, 18, 24],
-        "text-field": ["to-string", ["get", "name:latin"]],
-        "visibility": "visible",
-        "text-max-width": 10,
-        "text-transform": "uppercase",
-        "text-letter-spacing": 0.12
-      },
-      "paint": {
-        "text-color": "hsl(300,90%,80%)",
-        "text-opacity": 0.9,
-        "text-halo-blur": 1,
-        "text-halo-color": "rgba(16, 16, 16, 1)",
-        "text-halo-width": 1
-      }
-    },
-    {
-      "id": "place_village",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "place",
-      "minzoom": 7,
-      "maxzoom": 16,
-      "filter": ["==", ["get", "class"], "village"],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Bold"],
-        "text-size": [
-          "interpolate",
-          ["cubic-bezier", 0.5, 0.1, 0.7, 1],
-          ["zoom"],
-          4,
-          ["case", ["<=", 3000, ["get", "population"]], 12, 10],
-          16,
-          ["case", ["<=", 3000, ["get", "population"]], 26, 24]
-        ],
-        "icon-image": [
-          "step",
-          ["zoom"],
-          "circle_black_4",
-          6,
-          "circle_black_4",
-          8,
-          "circle_black_6",
-          10,
-          "circle_black_8",
-          12,
-          "circle_black_10"
-        ],
-        "text-field": ["get", "name:latin"],
-        "visibility": "visible",
-        "text-anchor": ["literal", "bottom-left"],
-        "text-offset": ["literal", [0.4, 0.2]],
-        "text-justify": "auto",
-        "text-padding": 20,
-        "icon-optional": false,
-        "text-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 10,
-        "text-transform": "none",
-        "symbol-sort-key": ["to-number", ["get", "rank"]],
-        "text-letter-spacing": 0.03
-      },
-      "paint": {
-        "text-color": "rgba(255, 255, 250, 1)",
-        "icon-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          7,
-          ["match", ["get", "capital"], [2, 4], 1, 0],
-          8,
-          ["case", [">", 14, ["get", "rank"]], 1, 0],
-          9,
-          ["case", [">", 15, ["get", "rank"]], 1, 0],
-          10,
-          ["case", [">", 18, ["get", "rank"]], 1, 0],
-          11,
-          ["case", [">", 28, ["get", "rank"]], 1, 0],
-          12,
-          1,
-          13,
-          0
-        ],
-        "text-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          7,
-          ["match", ["get", "capital"], [2, 4], 1, 0],
-          8,
-          ["case", [">", 14, ["get", "rank"]], 1, 0],
-          9,
-          ["case", [">", 15, ["get", "rank"]], 1, 0],
-          10,
-          ["case", [">", 18, ["get", "rank"]], 1, 0],
-          11,
-          ["case", [">", 28, ["get", "rank"]], 1, 0],
-          12,
-          1
-        ],
-        "text-halo-blur": 1,
-        "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": 1.5
-      }
-    },
-    {
-      "id": "peaks_rank1",
-      "type": "symbol",
-      "source": "base_v1.0.0",
-      "source-layer": "mountain_peak",
-      "minzoom": 9,
-      "maxzoom": 22,
-      "filter": [
-        "all",
-        ["==", ["get", "rank"], 1],
-        ["match", ["get", "class"], ["mountain_pass", "rocky_knoll", "saddle"], false, true]
-      ],
-      "layout": {
-        "icon-size": 1,
-        "text-font": ["B612 Regular"],
-        "text-size": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          10,
           [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            14,
-            ["<=", 3000, ["get", "ele"]],
-            13,
-            ["<=", 2000, ["get", "ele"]],
-            12,
-            11
+            "match",
+            ["get", "class"],
+            ["hamlet", "isolated_dwelling"],
+            ["case", [">", 30, ["get", "rank"]], 1, 0],
+            ["case", [">", 18, ["get", "rank"]], 1, 0]
           ],
-          18,
+          13,
           [
-            "case",
-            ["<=", 3900, ["get", "ele"]],
-            23,
-            ["<=", 3000, ["get", "ele"]],
-            22,
-            ["<=", 2000, ["get", "ele"]],
-            21,
-            20
-          ]
-        ],
-        "icon-image": ["step", ["zoom"], "circle_black_4", 10, "circle_black_6"],
-        "text-field": [
-          "format",
-          ["get", "name:latin"],
-          {},
-          "\n",
-          {},
-          ["get", "ele"],
-          {
-            "font-scale": 0.75
-          }
-        ],
-        "visibility": "visible",
-        "icon-anchor": "center",
-        "icon-offset": [0, 0],
-        "text-anchor": "bottom-left",
-        "icon-padding": 2,
-        "text-justify": "auto",
-        "text-padding": 10,
-        "icon-optional": false,
-        "text-optional": false,
-        "symbol-z-order": ["literal", "auto"],
-        "text-max-width": 8,
-        "symbol-placement": "point",
-        "text-line-height": 1.15,
-        "icon-allow-overlap": false,
-        "text-allow-overlap": false,
-        "text-radial-offset": 0.3,
-        "text-letter-spacing": 0.025,
-        "icon-pitch-alignment": "auto",
-        "icon-ignore-placement": false,
-        "text-ignore-placement": false,
-        "icon-rotation-alignment": "auto"
-      },
-      "paint": {
-        "icon-color": "rgba(0, 0, 0, 1)",
-        "text-color": "rgba(255, 255, 248, 1)",
-        "icon-opacity": [
-          "step",
-          ["zoom"],
-          0,
-          9,
-          ["case", ["<=", 3200, ["get", "ele"]], 1, 0],
-          10,
-          1
+            "match",
+            ["get", "class"],
+            ["hamlet", "isolated_dwelling"],
+            ["case", [">", 31, ["get", "rank"]], 1, 0],
+            1
+          ],
+          14,
+          0
         ],
         "text-opacity": [
           "step",
           ["zoom"],
           0,
-          9,
-          ["case", ["<=", 3200, ["get", "ele"]], 1, 0],
-          10,
+          11,
+          [
+            "match",
+            ["get", "class"],
+            ["hamlet", "isolated_dwelling"],
+            ["case", [">", 30, ["get", "rank"]], 1, 0],
+            ["case", [">", 18, ["get", "rank"]], 1, 0]
+          ],
+          13,
+          [
+            "match",
+            ["get", "class"],
+            ["hamlet", "isolated_dwelling"],
+            ["case", [">", 31, ["get", "rank"]], 1, 0],
+            1
+          ],
+          14,
           1
         ],
-        "icon-halo-blur": 0,
         "text-halo-blur": 1,
-        "icon-halo-color": "rgba(255, 255, 255, 1)",
-        "icon-halo-width": 0,
         "text-halo-color": "rgba(48, 48, 48, 1)",
-        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
+        "text-halo-width": 1.5
+      },
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["city", "continent", "country", "state", "town", "village"],
+        false,
+        true
+      ]
     },
     {
       "id": "aerodrome_label",
@@ -2710,7 +1990,6 @@
       "source": "base_v1.0.0",
       "source-layer": "aerodrome_label",
       "minzoom": 11,
-      "filter": ["!=", ["get", "class"], "helipad"],
       "layout": {
         "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.7, 14, 1],
         "text-font": ["B612 Regular"],
@@ -2775,54 +2054,93 @@
         "icon-halo-width": 0,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
+      },
+      "filter": ["!=", ["get", "class"], "helipad"]
     },
     {
-      "id": "place_town",
+      "id": "place_town_village",
       "type": "symbol",
       "source": "base_v1.0.0",
       "source-layer": "place",
       "minzoom": 6,
-      "maxzoom": 15,
-      "filter": ["==", ["get", "class"], "town"],
+      "maxzoom": 16,
       "layout": {
         "icon-size": 1,
-        "text-font": ["B612 Bold"],
+        "text-font": [
+          "match",
+          ["get", "class"],
+          "town",
+          ["literal", ["B612 Bold"]],
+          ["literal", ["B612 Bold"]]
+        ],
         "text-size": [
           "interpolate",
           ["cubic-bezier", 0.5, 0.1, 0.7, 1],
           ["zoom"],
           4,
-          ["case", ["<=", 30000, ["get", "population"]], 12, 10],
+          [
+            "match",
+            ["get", "class"],
+            "town",
+            [
+              "case",
+              ["has", "population"],
+              ["case", ["<=", 30000, ["get", "population"]], 12, 10],
+              10
+            ],
+            [
+              "case",
+              ["has", "population"],
+              ["case", ["<=", 3000, ["get", "population"]], 12, 10],
+              10
+            ]
+          ],
           16,
-          ["case", ["<=", 30000, ["get", "population"]], 30, 26]
+          [
+            "match",
+            ["get", "class"],
+            "town",
+            [
+              "case",
+              ["has", "population"],
+              ["case", ["<=", 30000, ["get", "population"]], 30, 26],
+              26
+            ],
+            [
+              "case",
+              ["has", "population"],
+              ["case", ["<=", 3000, ["get", "population"]], 26, 24],
+              24
+            ]
+          ]
         ],
         "icon-image": [
           "step",
           ["zoom"],
           "circle_black_4",
           6,
-          "circle_black_6",
+          ["match", ["get", "class"], "town", "circle_black_6", "circle_black_4"],
           8,
-          "circle_black_8",
+          ["match", ["get", "class"], "town", "circle_black_8", "circle_black_6"],
           10,
-          "circle_black_10",
+          ["match", ["get", "class"], "town", "circle_black_10", "circle_black_8"],
           12,
-          "circle_black_12"
+          ["match", ["get", "class"], "town", "circle_black_12", "circle_black_10"]
         ],
         "text-field": ["get", "name:latin"],
         "visibility": "visible",
-        "text-anchor": ["literal", "bottom-left"],
         "text-offset": ["literal", [0.35, 0.1]],
         "text-justify": "auto",
         "text-padding": 10,
         "icon-optional": false,
+        "text-optional": false,
         "symbol-z-order": ["literal", "auto"],
         "text-max-width": 10,
-        "text-transform": "uppercase",
+        "text-transform": ["match", ["get", "class"], "town", "uppercase", "none"],
         "symbol-sort-key": ["to-number", ["get", "rank"]],
+        "text-letter-spacing": 0.03,
         "symbol-placement": "point",
-        "text-letter-spacing": 0.03
+        "text-anchor": "bottom-left"
       },
       "paint": {
         "text-color": "rgba(255, 255, 250, 1)",
@@ -2831,10 +2149,32 @@
           ["zoom"],
           0,
           6,
-          ["case", [">", 10, ["get", "rank"]], 1, ["match", ["get", "capital"], [2, 4], 1, 0]],
+          [
+            "match",
+            ["get", "class"],
+            "town",
+            ["case", [">", 10, ["get", "rank"]], 1, ["match", ["get", "capital"], [2, 4], 1, 0]],
+            0
+          ],
+          7,
+          [
+            "match",
+            ["get", "class"],
+            "town",
+            ["case", [">", 10, ["get", "rank"]], 1, ["match", ["get", "capital"], [2, 4], 1, 0]],
+            ["match", ["get", "capital"], [2, 4], 1, 0]
+          ],
           8,
-          1,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 14, ["get", "rank"]], 1, 0]],
+          9,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 15, ["get", "rank"]], 1, 0]],
+          10,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 18, ["get", "rank"]], 1, 0]],
+          11,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 28, ["get", "rank"]], 1, 0]],
           12,
+          ["match", ["get", "class"], "town", 0, 1],
+          13,
           0
         ],
         "text-opacity": [
@@ -2842,14 +2182,140 @@
           ["zoom"],
           0,
           6,
-          ["case", [">", 10, ["get", "rank"]], 1, ["match", ["get", "capital"], [2, 4], 1, 0]],
+          [
+            "match",
+            ["get", "class"],
+            "town",
+            ["case", [">", 10, ["get", "rank"]], 1, ["match", ["get", "capital"], [2, 4], 1, 0]],
+            0
+          ],
+          7,
+          [
+            "match",
+            ["get", "class"],
+            "town",
+            ["case", [">", 10, ["get", "rank"]], 1, ["match", ["get", "capital"], [2, 4], 1, 0]],
+            ["match", ["get", "capital"], [2, 4], 1, 0]
+          ],
           8,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 14, ["get", "rank"]], 1, 0]],
+          9,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 15, ["get", "rank"]], 1, 0]],
+          10,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 18, ["get", "rank"]], 1, 0]],
+          11,
+          ["match", ["get", "class"], "town", 1, ["case", [">", 28, ["get", "rank"]], 1, 0]],
+          12,
           1
         ],
         "text-halo-blur": 1,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": 1.5
-      }
+      },
+      "filter": ["match", ["get", "class"], ["town", "village"], true, false]
+    },
+    {
+      "id": "peak_rank1",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "mountain_peak",
+      "minzoom": 9,
+      "layout": {
+        "icon-size": 1,
+        "text-font": ["B612 Regular"],
+        "text-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          10,
+          [
+            "case",
+            ["<=", 3900, ["get", "ele"]],
+            14,
+            ["<=", 3000, ["get", "ele"]],
+            13,
+            ["<=", 2000, ["get", "ele"]],
+            12,
+            11
+          ],
+          18,
+          [
+            "case",
+            ["<=", 3900, ["get", "ele"]],
+            23,
+            ["<=", 3000, ["get", "ele"]],
+            22,
+            ["<=", 2000, ["get", "ele"]],
+            21,
+            20
+          ]
+        ],
+        "icon-image": ["step", ["zoom"], "circle_black_4", 10, "circle_black_6"],
+        "text-field": [
+          "format",
+          ["get", "name:latin"],
+          {},
+          "\n",
+          {},
+          ["get", "ele"],
+          {
+            "font-scale": 0.75
+          }
+        ],
+        "visibility": "visible",
+        "icon-anchor": "center",
+        "icon-offset": [0, 0],
+        "text-anchor": "bottom-left",
+        "icon-padding": 2,
+        "text-justify": "auto",
+        "text-padding": 10,
+        "icon-optional": false,
+        "text-optional": false,
+        "symbol-z-order": ["literal", "auto"],
+        "text-max-width": 8,
+        "symbol-placement": "point",
+        "text-line-height": 1.15,
+        "icon-allow-overlap": false,
+        "text-allow-overlap": false,
+        "text-radial-offset": 0.3,
+        "text-letter-spacing": 0.025,
+        "icon-pitch-alignment": "auto",
+        "icon-ignore-placement": false,
+        "text-ignore-placement": false,
+        "icon-rotation-alignment": "auto"
+      },
+      "paint": {
+        "text-color": "rgba(255, 255, 248, 1)",
+        "icon-opacity": [
+          "step",
+          ["zoom"],
+          0,
+          9,
+          ["case", ["<=", 3200, ["get", "ele"]], 1, 0],
+          10,
+          1
+        ],
+        "text-opacity": [
+          "step",
+          ["zoom"],
+          0,
+          9,
+          ["case", ["<=", 3200, ["get", "ele"]], 1, 0],
+          10,
+          1
+        ],
+        "text-halo-blur": 1,
+        "icon-halo-color": "rgba(255, 255, 255, 1)",
+        "text-halo-color": "rgba(48, 48, 48, 1)",
+        "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
+      },
+      "filter": [
+        "all",
+        ["has", "rank"],
+        ["==", ["get", "rank"], 1],
+        ["match", ["get", "class"], ["mountain_pass", "rocky_knoll", "saddle"], false, true],
+        ["==", ["geometry-type"], "Point"]
+      ]
     },
     {
       "id": "water_name_point_label",
@@ -2857,8 +2323,6 @@
       "source": "base_v1.0.0",
       "source-layer": "water_name",
       "minzoom": 7,
-      "maxzoom": 22,
-      "filter": ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "class"], "lake"]],
       "layout": {
         "text-font": ["B612 Italic"],
         "text-size": [
@@ -2989,7 +2453,8 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(42, 42, 56, 1)",
         "text-halo-width": 1.5
-      }
+      },
+      "filter": ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "class"], "lake"]]
     },
     {
       "id": "park_label",
@@ -2998,11 +2463,6 @@
       "source-layer": "park",
       "minzoom": 8,
       "maxzoom": 18,
-      "filter": [
-        "all",
-        ["match", ["get", "class"], ["national_park"], true, false],
-        ["==", ["geometry-type"], "Point"]
-      ],
       "layout": {
         "text-font": ["B612 Regular"],
         "text-size": ["interpolate", ["cubic-bezier", 0.5, 0.1, 0.7, 1], ["zoom"], 8, 14, 16, 28],
@@ -3016,7 +2476,12 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": 1.5
-      }
+      },
+      "filter": [
+        "all",
+        ["match", ["get", "class"], ["national_park"], true, false],
+        ["==", ["geometry-type"], "Point"]
+      ]
     },
     {
       "id": "area_name_massif_label",
@@ -3024,11 +2489,6 @@
       "source": "base_v1.0.0",
       "source-layer": "area_name",
       "minzoom": 11,
-      "filter": [
-        "all",
-        ["==", ["geometry-type"], "Point"],
-        ["match", ["get", "subclass"], ["massif"], true, false]
-      ],
       "layout": {
         "text-font": ["B612 Regular"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 10, 14, 16, 23],
@@ -3052,7 +2512,12 @@
         "icon-halo-width": 0,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": ["interpolate", ["linear"], ["zoom"], 10, 1.75, 15, 2]
-      }
+      },
+      "filter": [
+        "all",
+        ["==", ["geometry-type"], "Point"],
+        ["match", ["get", "subclass"], ["massif"], true, false]
+      ]
     },
     {
       "id": "place_city",
@@ -3061,7 +2526,6 @@
       "source-layer": "place",
       "minzoom": 2,
       "maxzoom": 13,
-      "filter": ["==", ["get", "class"], "city"],
       "layout": {
         "icon-size": 1,
         "text-font": ["B612 Bold"],
@@ -3109,8 +2573,144 @@
         "text-halo-blur": 1,
         "text-halo-color": "rgba(48, 48, 48, 1)",
         "text-halo-width": 1.5
-      }
+      },
+      "filter": ["==", ["get", "class"], "city"]
+    },
+    {
+      "id": "place_country",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "place",
+      "minzoom": 11,
+      "maxzoom": 14,
+      "layout": {
+        "text-font": ["B612 Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 1, 11, 7, 14, 11, 16, 18, 24],
+        "text-field": ["to-string", ["get", "name:latin"]],
+        "visibility": "visible",
+        "text-max-width": 10,
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.12
+      },
+      "paint": {
+        "text-color": "hsl(300,90%,80%)",
+        "text-opacity": 0.9,
+        "text-halo-blur": 1,
+        "text-halo-color": "rgba(16, 16, 16, 1)",
+        "text-halo-width": 1
+      },
+      "filter": ["==", ["get", "class"], "country"]
     }
   ],
-  "id": "0b8f7418-1dcb-48a2-aff6-57e2a9439ffc"
+  "metadata": {
+    "maptiler:template": {
+      "groups": [
+        {
+          "id": "HTRhC5uNor6RDy5nPccLk",
+          "name": "label",
+          "icon": "variant2",
+          "layers": [
+            "place_city",
+            "area_name_massif_label",
+            "park_label",
+            "water_name_point_label",
+            "place_town_village",
+            "aerodrome_label",
+            "place_country",
+            "place_other",
+            "area_name_glacier_line_label",
+            "area_name_glacier_point_label"
+          ]
+        },
+        {
+          "id": "UZ5NoGREoXyWMKvxy0_c3",
+          "name": "poi",
+          "icon": "poi",
+          "layers": ["poi_rank1", "poi_rank2"]
+        },
+        {
+          "id": "nY2FkLbFM-XVY_uuMY6kP",
+          "name": "mountain_peak",
+          "icon": "terrain",
+          "layers": ["peak_rank1", "peak_rank2"]
+        },
+        {
+          "id": "rC9bGjQLn98NdUCE2ObLc",
+          "name": "transportation",
+          "icon": "transport",
+          "layers": [
+            "ferry",
+            "public_transport",
+            "road_fill",
+            "road_paths",
+            "road_via_ferrata",
+            "tunnel_pedestrian",
+            "tunnel_road",
+            "tunnel_public_transport",
+            "road_number",
+            "aerialway",
+            "transportation_label"
+          ]
+        },
+        {
+          "id": "administrative",
+          "name": "boundary",
+          "icon": "administrative",
+          "layers": [
+            "boundary_l_label",
+            "boundary_r_label",
+            "boundary",
+            "boundary_disputed",
+            "park"
+          ]
+        },
+        {
+          "id": "38biI46S8IApkhroETSU0",
+          "name": "terrain",
+          "icon": "terrain",
+          "layers": ["spot_elevation"]
+        },
+        {
+          "id": "rwXlmJdxx8aLmg8LxrDO7",
+          "name": "water",
+          "icon": "water",
+          "layers": ["water_line", "waterway_line_label"]
+        },
+        {
+          "id": "background",
+          "name": "Background",
+          "icon": "background",
+          "layers": ["background"]
+        }
+      ],
+      "viewState": {
+        "toolPanelType": "Layers",
+        "mapType": "Style",
+        "layersViewPanelType": "Verticality",
+        "propertyPanelType": "Edit",
+        "activeBlock": null,
+        "selectedLayers": ["water_line"],
+        "editorFocusProperty": ["filter"]
+      },
+      "userSettings": {
+        "preferredViewPanelType": "Verticality"
+      },
+      "spaceColor": "#031F30"
+    },
+    "ga:version": "v1.26.0",
+    "ga:publisher": "CI-release:225b5945-8471-44a4-8f74-1522ecf7000b",
+    "ga:branch": "master"
+  },
+  "glyphs": "/map/fonts/{fontstack}/{range}.pbf",
+  "sprite": [
+    {
+      "id": "default",
+      "url": "/map/sprites/imagery"
+    }
+  ],
+  "bearing": 0,
+  "pitch": 0,
+  "center": [8.794609879526547, 46.716370476991045],
+  "zoom": 7.658885820186586,
+  "transition": {}
 }
