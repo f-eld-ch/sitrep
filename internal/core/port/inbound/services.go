@@ -847,3 +847,32 @@ type ImportService interface {
 	// DiscardImport removes the upload. An import that is running cannot be discarded.
 	DiscardImport(ctx context.Context, id uuid.UUID, actor identity.Actor) error
 }
+
+// PublicKey is a public signing key of this server, as published for others to verify with.
+type PublicKey struct {
+	KeyID     string
+	Algorithm string
+	// X is the raw public key, unpadded URL-safe base64 (the "x" member of an OKP JWK).
+	X string
+	// Active is true for the key that signs now; retired keys stay listed for verification.
+	Active bool
+}
+
+// InstanceKeyInfo describes the active signing key of this server.
+type InstanceKeyInfo struct {
+	PublicKey
+	CreatedAt time.Time
+	// Encrypted is false when the private key is stored in the clear because no encryption key is
+	// configured.
+	Encrypted bool
+}
+
+// InstanceKeyService is the driving port for the signing key of this server.
+type InstanceKeyService interface {
+	// PublicKeys lists the public keys, the active one first.
+	PublicKeys(ctx context.Context) ([]PublicKey, error)
+	// ActiveKey describes the key that signs.
+	ActiveKey(ctx context.Context) (InstanceKeyInfo, error)
+	// Sign signs message with the active key and returns the key's ID with the signature.
+	Sign(ctx context.Context, message []byte) (keyID string, signature []byte, err error)
+}

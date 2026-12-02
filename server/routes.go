@@ -21,6 +21,11 @@ func (s *Server) RegisterRoutes() {
 	s.router.GET("/ping", s.health)
 	s.router.GET("/ready", s.ready)
 
+	// The public signing keys of this server, for verifying what it signed.
+	if s.instanceKeys != nil {
+		s.router.GET("/.well-known/jwks.json", s.jwks)
+	}
+
 	// Build identity. Unauthenticated like the health endpoints: it exposes nothing the
 	// served asset filenames do not already reveal.
 	s.router.GET("/version", s.buildInfo)

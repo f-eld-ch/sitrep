@@ -41,6 +41,8 @@ expect_render  "deployment sets replicas without hpa"  '^  replicas: 1' "${PG[@]
 expect_render  "public url from an explicit value"       'SITREP_PUBLIC_URL' "${PG[@]}" --set publicUrl=https://sitrep.example.ch
 expect_render  "public url from the ingress host"        'value: "https://sitrep.local"' "${PG[@]}" --set ingress.enabled=true --set 'ingress.tls[0].secretName=x'
 expect_absent  "no public url without a value or ingress" 'SITREP_PUBLIC_URL' "${PG[@]}"
+expect_render  "signing key encryption key reaches the pod"   'SITREP_SIGNING_KEY_ENCRYPTION_KEY' "${PG[@]}" --set secrets.signingKeyEncryptionKey=abc
+expect_absent  "no encryption key env without a secret"      'SITREP_SIGNING_KEY_ENCRYPTION_KEY' "${PG[@]}"
 expect_render  "pdb with hpa"                          'kind: PodDisruptionBudget' "${HPA[@]}"
 expect_absent  "no pdb for a single replica"           'kind: PodDisruptionBudget' "${PG[@]}"
 expect_render  "spread across nodes when scaled out"   'topologySpreadConstraints' "${HPA[@]}"

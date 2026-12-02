@@ -95,6 +95,14 @@ spec:
                   key: cookie-key
                   optional: true
             {{- end }}
+            {{- if or .Values.secrets.signingKeyEncryptionKey .Values.secrets.existingSecret }}
+            - name: SITREP_SIGNING_KEY_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sitrep.secretName" . }}
+                  key: signing-key-encryption-key
+                  optional: true
+            {{- end }}
             {{- if .Values.insecureLocalAuth }}
             - name: SITREP_INSECURE_LOCAL_AUTH
               value: "true"

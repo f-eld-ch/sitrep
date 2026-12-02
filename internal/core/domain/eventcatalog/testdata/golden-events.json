@@ -209,6 +209,14 @@
     "sourceIncidentId": "b0462c30-8aa6-51ca-8137-bf7aa022efba",
     "sourceInstance": "s"
   },
+  "InstanceIdentity/KeyCreated": {
+    "algorithm": "s",
+    "keyId": "s",
+    "publicKey": "s"
+  },
+  "InstanceIdentity/KeyRetired": {
+    "keyId": "s"
+  },
   "Layer/Created": {
     "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
     "kind": "s",

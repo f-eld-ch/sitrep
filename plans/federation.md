@@ -54,6 +54,10 @@ Facts from the finished export/import work that change or confirm the assumption
 
 **Not done in export/import, relevant here**
 
+- The server now creates its Ed25519 signing key on first start (`InstanceIdentity` events for the public history,
+  table `instance_key` for the private half, optional AES-GCM encryption) and publishes `/.well-known/jwks.json`.
+  This is federation step 2 done early; what is left of it is rotation (`RotateKey`, signed by the previous key) and
+  the admin page. `KeyRetired` and `RetireKey` exist already.
 - No signing: bundles are unsigned, the preview says so. Step 7 below.
 - Actor directory in bundles, so names of authors from another server are not shown.
 - No OpenTelemetry metrics for exports and imports, only spans and logs. Federation should add counters for

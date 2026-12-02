@@ -60,6 +60,7 @@ func TestCatalog_ListsEveryAggregate(t *testing.T) {
 			"Incident",
 			"IncidentAccess",
 			"IncidentTransfer",
+			"InstanceIdentity",
 			"Layer",
 			"Message",
 			"Resource",
@@ -85,7 +86,7 @@ func TestCatalog_OnlyIncidentContentIsTransferable(t *testing.T) {
 		assert.True(t, eventcatalog.Transferable(streamType), streamType)
 	}
 
-	for _, streamType := range []string{"IncidentAccess", "GlobalAccess", "AccessGroup", "IncidentTransfer", "Widget"} {
+	for _, streamType := range []string{"IncidentAccess", "GlobalAccess", "AccessGroup", "IncidentTransfer", "InstanceIdentity", "Widget"} {
 		assert.False(t, eventcatalog.Transferable(streamType), streamType)
 	}
 }

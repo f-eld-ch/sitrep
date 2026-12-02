@@ -256,3 +256,12 @@ func (f *Factory) ImportService(ctx context.Context, d ImportDeps) *ImportServic
 
 	return svc
 }
+
+// InstanceKeyService creates a ready-to-use InstanceKeyService.
+func (f *Factory) InstanceKeyService(
+	keyRepo outbound.InstanceKeyRepository,
+	identity outbound.InstanceIdentityRepository,
+	sealer outbound.KeySealer,
+) *InstanceKeyService {
+	return NewInstanceKeyService(f.tx, keyRepo, identity, sealer, f.clock)
+}

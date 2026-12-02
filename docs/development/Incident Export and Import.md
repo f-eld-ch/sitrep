@@ -135,3 +135,20 @@ Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance
   import, tampered bundle, disallowed attachment).
 - Whole stacks: `internal/cli/transfer_stack_test.go` (SQLite to SQLite) and, with `-tags integration`,
   PostgreSQL to SQLite and SQLite to PostgreSQL.
+
+## The signing key of the server
+
+On first start the server creates an Ed25519 key it will sign with (`internal/core/service/instance_key.go`).
+Bundles are not signed yet; the key is the foundation for that.
+
+- The private key lives in the plain table `instance_key`, not in events, because a private key must be
+  destroyable once rotated and the event log is kept for years. It is sealed with AES-256-GCM when
+  `signing-key-encryption-key` is set (Helm `secrets.signingKeyEncryptionKey`), and stored in the clear otherwise
+  (the server logs a warning). Turning encryption on later encrypts the existing key. A key that cannot be
+  decrypted stops the server from starting: it must never silently make itself a new identity.
+- The public half and its history are events on the `InstanceIdentity` stream (`KeyCreated`, `KeyRetired`). The key
+  ID is the JWK thumbprint (RFC 7638), which is also the fingerprint people compare.
+- A unique index allows one active key, so replicas that start together end up with one key. A start that stopped
+  between storing the key and recording its public half is repaired on the next start.
+- The public keys are published at `/.well-known/jwks.json` (a JWK Set, no login needed), so what the server signs
+  can be verified by anyone who can reach it.

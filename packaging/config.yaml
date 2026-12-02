@@ -53,6 +53,13 @@ migrate-on-startup: false
 # Key used to sign session cookies. Generate with: openssl rand -base64 32
 #cookie-key: "CHANGE_ME"
 
+# Encrypts the private key this server signs with (an Ed25519 key, created on first start) in the
+# database. 32 bytes, base64: generate with `openssl rand -base64 32`. Without it the key is stored in
+# the clear and the server logs a warning. Keep it stable: the server refuses to start if it cannot
+# decrypt its key. Turning it on later encrypts the existing key; the public key stays the same.
+# Env: SITREP_SIGNING_KEY_ENCRYPTION_KEY
+#signing-key-encryption-key: "CHANGE_ME"
+
 # ── Retention ────────────────────────────────────────────────────────────────
 
 # Automatically close incidents that stayed open this many days (0 disables).

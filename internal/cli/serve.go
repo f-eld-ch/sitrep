@@ -45,6 +45,11 @@ var serveConfigOptions = []configOption{
 	stringOption("oidc-issuer", "", "OIDC issuer URL", "OIDC_ISSUER", "OAUTH2_PROXY_OIDC_ISSUER_URL"),
 	stringOption("oidc-client-secret", "", "OIDC client secret", "OIDC_CLIENT_SECRET", "OAUTH2_PROXY_CLIENT_SECRET"),
 	stringOption(
+		"signing-key-encryption-key",
+		"",
+		"Key (32 bytes, base64) that encrypts the private signing key of this server in the database. Without it the key is stored in the clear. Generate with: openssl rand -base64 32",
+	),
+	stringOption(
 		"public-url",
 		"",
 		"Public address of this server, e.g. https://sitrep.example.ch. Names the server in exported incident files",
@@ -234,6 +239,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		withDSN(v.GetString("database-url")),
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
+		withKeyEncryption(v.GetString("signing-key-encryption-key")),
 		withImportConfig(importConfig{
 			dir:      v.GetString("import.staging-dir"),
 			instance: instanceName(v.GetString("public-url")),
@@ -253,6 +259,20 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		return err
 	}
 	defer s.Teardown()
+
+	keyInfo, err := s.InstanceKeySvc.EnsureKey(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to set up the signing key", slog.String("error", err.Error()))
+
+		return err
+	}
+
+	slog.InfoContext(ctx, "signing key ready",
+		slog.String("key_id", keyInfo.KeyID), slog.String("algorithm", keyInfo.Algorithm))
+
+	if !keyInfo.Encrypted {
+		slog.WarnContext(ctx, "the signing key is stored unencrypted; set signing-key-encryption-key to encrypt it")
+	}
 
 	go sweepImports(ctx, s.ImportSvc)
 
@@ -284,6 +304,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		server.WithPort(v.GetUint("port")),
 		server.WithVersion(Version, Sha),
 		server.WithAllowedOrigins(splitList(v.GetStringSlice("allowed-origins"))),
+		server.WithInstanceKeys(s.InstanceKeySvc),
 		server.WithApiV2(server.Stack{
 			Incidents:             s.IncidentSvc,
 			Messages:              s.MessageSvc,

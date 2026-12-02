@@ -610,6 +610,30 @@
       "optional": false
     }
   ],
+  "InstanceIdentity/KeyCreated": [
+    {
+      "name": "keyId",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "algorithm",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "publicKey",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "InstanceIdentity/KeyRetired": [
+    {
+      "name": "keyId",
+      "type": "string",
+      "optional": false
+    }
+  ],
   "Layer/Created": [
     {
       "name": "incidentId",

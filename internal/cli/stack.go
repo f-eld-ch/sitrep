@@ -24,6 +24,9 @@ import (
 	sqstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite"
 	sqprojection "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite/projection"
 	sqlitex "github.com/f-eld-ch/sitrep/internal/adapter/outbound/helpers/sqlite"
+	inmemkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/inmem"
+	pgkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/postgres"
+	sqkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/sqlite"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
@@ -35,6 +38,7 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
 	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 	"github.com/f-eld-ch/sitrep/internal/core/service"
+	"github.com/f-eld-ch/sitrep/internal/platform/keys"
 	"github.com/f-eld-ch/sitrep/migrations"
 )
 
@@ -58,6 +62,7 @@ type stack struct {
 	TimelineSvc           inbound.TimelineService
 	TransferSvc           inbound.TransferService
 	ImportSvc             *service.ImportService
+	InstanceKeySvc        *service.InstanceKeyService
 	Queries               outbound.Queries
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
@@ -81,6 +86,8 @@ type stackConfig struct {
 	autoArchiveDays uint
 	attCfg          attachmentConfig
 	impCfg          importConfig
+	// keyEncryption is the key that encrypts the private signing key at rest; empty stores it in the clear.
+	keyEncryption string
 }
 
 func withDSN(dsn string) stackOption { return func(c *stackConfig) { c.dsn = dsn } }
@@ -94,6 +101,10 @@ func withAutoArchive(days uint) stackOption {
 
 func withImportConfig(cfg importConfig) stackOption {
 	return func(c *stackConfig) { c.impCfg = cfg }
+}
+
+func withKeyEncryption(key string) stackOption {
+	return func(c *stackConfig) { c.keyEncryption = key }
 }
 
 func withAttachmentConfig(cfg attachmentConfig) stackOption {
@@ -120,20 +131,26 @@ func buildStack(ctx context.Context, opts ...stackOption) (*stack, error) {
 	}
 
 	cfg.impCfg.staging = staged
+
+	sealer, err := keys.NewSealer(cfg.keyEncryption)
+	if err != nil {
+		return nil, fmt.Errorf("signing key encryption: %w", err)
+	}
+
 	if cfg.impCfg.instance == "" {
 		cfg.impCfg.instance = instanceName("")
 	}
 
 	if cfg.dsn == "" {
 		slog.WarnContext(ctx, "no database_url set, using in-memory stores (data will not persist)")
-		return buildInmemStack(ctx, cfg.attCfg, cfg.impCfg)
+		return buildInmemStack(ctx, cfg.attCfg, cfg.impCfg, sealer)
 	}
 
 	if migrations.IsSQLiteDSN(cfg.dsn) {
-		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg)
+		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer)
 	}
 
-	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg)
+	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer)
 }
 
 // buildBlobStore constructs the BlobStore for the given config and returns a teardown function.
@@ -197,7 +214,12 @@ func buildBlobStore(ctx context.Context, pool *pgxpool.Pool, cfg attachmentConfi
 // ── Postgres ──────────────────────────────────────────────────────────────────
 
 func buildPostgresStack(
-	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig, impCfg importConfig,
+	ctx context.Context,
+	dsn string,
+	autoCloseDays, autoArchiveDays uint,
+	attCfg attachmentConfig,
+	impCfg importConfig,
+	sealer outbound.KeySealer,
 ) (*stack, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -314,6 +336,12 @@ func buildPostgresStack(
 
 	importSvc.WithProjectionProgress(proj, 0, 0)
 
+	keySvc := factory.InstanceKeyService(
+		pgkeys.NewRepository(pool),
+		eventstore.NewInstanceIdentityRepository(store),
+		sealer,
+	)
+
 	projCtx, cancelProj := context.WithCancel(ctx)
 
 	projDone := make(chan struct{})
@@ -339,6 +367,7 @@ func buildPostgresStack(
 			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
 		),
 		ImportSvc:             importSvc,
+		InstanceKeySvc:        keySvc,
 		Queries:               queries,
 		AccessQueries:         pgAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -357,7 +386,9 @@ func buildPostgresStack(
 
 // ── In-memory ─────────────────────────────────────────────────────────────────
 
-func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg importConfig) (*stack, error) {
+func buildInmemStack(
+	ctx context.Context, attCfg attachmentConfig, impCfg importConfig, sealer outbound.KeySealer,
+) (*stack, error) {
 	store := inmem.NewEventStore()
 	tx := inmem.NewTransactor()
 	notifier := inmem.NewNotifier()
@@ -451,6 +482,12 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg import
 	)
 	importSvc.WithProjectionProgress(proj, 0, 0)
 
+	keySvc := factory.InstanceKeyService(
+		inmemkeys.NewRepository(),
+		eventstore.NewInstanceIdentityRepository(store),
+		sealer,
+	)
+
 	incidentSvcInmem.WithSchadenplatzRepository(schadenplaetzeInmem)
 	incidentSvcInmem.WithMessageSource(queries, messages)
 
@@ -467,6 +504,7 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg import
 			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
 		),
 		ImportSvc:             importSvc,
+		InstanceKeySvc:        keySvc,
 		Queries:               queries,
 		AccessQueries:         inmemAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -484,7 +522,12 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg import
 // ── SQLite ────────────────────────────────────────────────────────────────────
 
 func buildSQLiteStack(
-	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig, impCfg importConfig,
+	ctx context.Context,
+	dsn string,
+	autoCloseDays, autoArchiveDays uint,
+	attCfg attachmentConfig,
+	impCfg importConfig,
+	sealer outbound.KeySealer,
 ) (*stack, error) {
 	path := sqlitePathFromDSN(dsn)
 
@@ -598,6 +641,12 @@ func buildSQLiteStack(
 
 	importSvc.WithProjectionProgress(proj, 0, 0)
 
+	keySvc := factory.InstanceKeyService(
+		sqkeys.NewRepository(write),
+		eventstore.NewInstanceIdentityRepository(store),
+		sealer,
+	)
+
 	projCtx, cancelProj := context.WithCancel(ctx)
 
 	projDone := make(chan struct{})
@@ -622,6 +671,7 @@ func buildSQLiteStack(
 			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
 		),
 		ImportSvc:             importSvc,
+		InstanceKeySvc:        keySvc,
 		Queries:               queries,
 		AccessQueries:         sqAccessQueries,
 		IncidentAccessChecker: accessChecker,

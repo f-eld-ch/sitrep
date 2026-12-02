@@ -52,11 +52,16 @@ secrets:
   #   database-url         (postgres)
   #   oidc-client-secret   (when oidc.clientId is set)
   #   cookie-key           (required for more than one replica)
+  #   signing-key-encryption-key   (optional; encrypts the signing key of the server in the database)
   existingSecret: ""
   # Only used when existingSecret is empty. Rendered into a chart-managed Secret.
   oidcClientSecret: ""
   # Session cookie signing key. Must be identical on all replicas.
   cookieKey: ""
+  # Encrypts the private signing key of the server in the database (32 bytes, base64; generate with
+  # `openssl rand -base64 32`). Keep it stable: the server refuses to start if it cannot decrypt its key.
+  # Without it the key is stored in the clear.
+  signingKeyEncryptionKey: ""
   # Pods read the Secret only at start. After rotating secrets.existingSecret, change this value
   # (any string) to roll them; it is a pod annotation, so the change is visible in Git/ArgoCD.
   # A rollout-on-change controller can be used instead via podAnnotations.

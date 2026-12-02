@@ -20,6 +20,7 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/feature"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/incident"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/instance"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/layer"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/message"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
@@ -50,6 +51,7 @@ var factories = []func(id uuid.UUID) eventsourcing.Aggregate{
 	func(uuid.UUID) eventsourcing.Aggregate { return access.NewGlobalAccess() },
 	func(id uuid.UUID) eventsourcing.Aggregate { return access.NewAccessGroup(id) },
 	func(id uuid.UUID) eventsourcing.Aggregate { return transfer.NewByStreamID(id) },
+	func(uuid.UUID) eventsourcing.Aggregate { return instance.New() },
 }
 
 // transferable lists the stream types that belong to an incident's content and may be

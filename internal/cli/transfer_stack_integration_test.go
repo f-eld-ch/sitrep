@@ -37,3 +37,14 @@ func TestStacks_ExportFromPostgresImportIntoSQLite(t *testing.T) {
 func TestStacks_ExportFromSQLiteImportIntoPostgres(t *testing.T) {
 	exportAndImport(t, newSQLiteTestStack(t), newPostgresTestStack(t))
 }
+
+// The key table and the identity history work on PostgreSQL too: one key, kept across restarts.
+func TestPostgresStack_KeepsItsSigningKeyAcrossRestarts(t *testing.T) {
+	dsn := pgtest.Pool(t).Config().ConnString()
+
+	first, _ := startAndKey(t, dsn, "")
+	second, _ := startAndKey(t, dsn, "")
+
+	require.NotEmpty(t, first)
+	require.Equal(t, first, second)
+}

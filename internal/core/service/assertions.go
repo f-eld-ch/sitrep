@@ -44,6 +44,7 @@ var (
 	_ inbound.IncidentService     = (*IncidentService)(nil)
 	_ inbound.TransferService     = (*TransferService)(nil)
 	_ inbound.ImportService       = (*ImportService)(nil)
+	_ inbound.InstanceKeyService  = (*InstanceKeyService)(nil)
 	_ inbound.MessageService      = (*MessageService)(nil)
 	_ inbound.LayerService        = (*LayerService)(nil)
 	_ inbound.FeatureService      = (*FeatureService)(nil)
