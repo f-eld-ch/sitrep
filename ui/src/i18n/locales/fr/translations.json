@@ -701,7 +701,7 @@
     "parentNone": "Aucune intervention parente",
     "confirm": "Importer",
     "cancel": "Annuler",
-    "importing": "Importation… {{done}} sur {{total}} entrées",
+    "importing": "Importation des entrées ({{done}} sur {{total}})",
     "done": "L'intervention a été importée.",
     "openIncident": "Ouvrir l'intervention",
     "importAnother": "Importer un autre fichier",
@@ -718,6 +718,6 @@
     "dropOrChoose": "Déposez le fichier d'intervention ici ou cliquez pour le choisir",
     "dropHere": "Déposez le fichier ici",
     "notABundle": "Seuls les fichiers d'intervention (.sitrep) peuvent être importés.",
-    "projecting": "Tout est importé. Préparation de l'intervention pour les listes…"
+    "projecting": "Préparation pour les listes"
   }
 }

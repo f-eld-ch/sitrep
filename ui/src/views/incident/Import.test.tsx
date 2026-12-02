@@ -263,3 +263,23 @@ describe("Import projecting step", () => {
     expect(screen.queryByTestId("open-imported")).toBeNull();
   });
 });
+
+describe("Import progress bar", () => {
+  it("is one bar: the entries fill the first part and the projector the rest", async () => {
+    status.value = { ...base, state: "IMPORTING", processedEvents: 20, totalEvents: 40 };
+    await uploadAndCheck(status.value);
+
+    const bar = await screen.findByRole("progressbar");
+    expect(bar).toHaveAttribute("value", "43");
+    expect(screen.queryByTestId("projecting")).toBeNull();
+    expect(screen.getByText(/incidentTransfer.projecting/)).toBeInTheDocument();
+  });
+
+  it("holds at the end of the first part while the read models catch up", async () => {
+    status.value = { ...base, state: "PROJECTING", processedEvents: 40, totalEvents: 40 };
+    await uploadAndCheck(status.value);
+
+    expect(await screen.findByRole("progressbar")).toHaveAttribute("value", "85");
+    expect(screen.getByTestId("projecting")).toBeInTheDocument();
+  });
+});

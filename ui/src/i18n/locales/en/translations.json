@@ -701,7 +701,7 @@
     "parentNone": "No parent",
     "confirm": "Import",
     "cancel": "Cancel",
-    "importing": "Importing… {{done}} of {{total}} entries",
+    "importing": "Importing entries ({{done}} of {{total}})",
     "done": "The incident was imported.",
     "openIncident": "Open incident",
     "importAnother": "Import another file",
@@ -718,6 +718,6 @@
     "dropOrChoose": "Drop the incident file here or click to choose it",
     "dropHere": "Drop the file here",
     "notABundle": "Only incident files (.sitrep) can be imported.",
-    "projecting": "Everything is imported. Preparing the incident for the lists…"
+    "projecting": "Preparing for the lists"
   }
 }

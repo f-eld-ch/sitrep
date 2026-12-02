@@ -42,6 +42,50 @@ function ProgressBar({ value, max }: { value: number; max: number }) {
   );
 }
 
+/** Share of the whole bar that the import of the entries takes; waiting for the read models is the rest. */
+const IMPORT_SHARE = 85;
+
+/**
+ * One bar for the whole import, in two parts: writing the entries (messages, layers, drawn objects,
+ * ...) and waiting until the read models have caught up. The box keeps its size in both parts.
+ */
+function ImportProgress({ status }: { status: IncidentImport }) {
+  const { t } = useTranslation();
+  const projecting = status.state === "PROJECTING";
+  const written = projecting
+    ? 1
+    : Math.min(status.processedEvents / Math.max(status.totalEvents, 1), 1);
+  const overall = Math.round(written * IMPORT_SHARE);
+
+  return (
+    <div data-testid="import-progress">
+      <progress
+        className={clsx(
+          "h-3 w-full overflow-hidden rounded [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-bg-subtle [&::-webkit-progress-value]:bg-primary",
+          projecting && "animate-pulse",
+        )}
+        value={overall}
+        max={100}
+      />
+      <div className="mt-2 flex text-sm">
+        <span style={{ width: `${IMPORT_SHARE}%` }} className={clsx(!projecting && "font-bold")}>
+          {t("incidentTransfer.importing", {
+            done: status.processedEvents,
+            total: status.totalEvents,
+          })}
+        </span>
+        <span
+          style={{ width: `${100 - IMPORT_SHARE}%` }}
+          className={clsx(projecting ? "font-bold" : "text-fg-muted")}
+          data-testid={projecting ? "projecting" : undefined}
+        >
+          {t("incidentTransfer.projecting")}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function PreviewSummary({ preview }: { preview: ImportPreview }) {
   const { t } = useTranslation();
   const rows: [string, string][] = [
@@ -418,22 +462,9 @@ function Import() {
         </div>
       )}
 
-      {status?.state === "IMPORTING" && (
+      {(status?.state === "IMPORTING" || status?.state === "PROJECTING") && (
         <div className={boxClass}>
-          <p className="mb-2 text-sm">
-            {t("incidentTransfer.importing", {
-              done: status.processedEvents,
-              total: status.totalEvents,
-            })}
-          </p>
-          <ProgressBar value={status.processedEvents} max={status.totalEvents} />
-        </div>
-      )}
-
-      {status?.state === "PROJECTING" && (
-        <div className={boxClass} data-testid="projecting">
-          <p className="mb-2 text-sm">{t("incidentTransfer.projecting")}</p>
-          <Spinner />
+          <ImportProgress status={status} />
         </div>
       )}
 

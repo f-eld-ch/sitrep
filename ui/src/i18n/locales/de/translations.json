@@ -701,7 +701,7 @@
     "parentNone": "Kein übergeordneter Einsatz",
     "confirm": "Importieren",
     "cancel": "Abbrechen",
-    "importing": "Importiere… {{done}} von {{total}} Einträgen",
+    "importing": "Einträge importieren ({{done}} von {{total}})",
     "done": "Der Einsatz wurde importiert.",
     "openIncident": "Einsatz öffnen",
     "importAnother": "Weitere Datei importieren",
@@ -718,6 +718,6 @@
     "dropOrChoose": "Einsatzdatei hierher ziehen oder klicken, um sie auszuwählen",
     "dropHere": "Datei hier ablegen",
     "notABundle": "Nur Einsatzdateien (.sitrep) können importiert werden.",
-    "projecting": "Alles ist importiert. Der Einsatz wird für die Listen aufbereitet…"
+    "projecting": "Für die Listen aufbereiten"
   }
 }

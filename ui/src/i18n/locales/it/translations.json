@@ -701,7 +701,7 @@
     "parentNone": "Nessun intervento superiore",
     "confirm": "Importa",
     "cancel": "Annulla",
-    "importing": "Importazione… {{done}} di {{total}} voci",
+    "importing": "Importazione delle voci ({{done}} di {{total}})",
     "done": "L'intervento è stato importato.",
     "openIncident": "Apri l'intervento",
     "importAnother": "Importa un altro file",
@@ -718,6 +718,6 @@
     "dropOrChoose": "Trascina qui il file dell'intervento o clicca per sceglierlo",
     "dropHere": "Rilascia qui il file",
     "notABundle": "Si possono importare solo file di intervento (.sitrep).",
-    "projecting": "Tutto è importato. Preparazione dell'intervento per gli elenchi…"
+    "projecting": "Preparazione per gli elenchi"
   }
 }
