@@ -265,14 +265,14 @@ describe("Import projecting step", () => {
 });
 
 describe("Import progress bar", () => {
-  it("is one bar: the entries fill the first part and the projector the rest", async () => {
+  it("is one bar, and names only the part that is running", async () => {
     status.value = { ...base, state: "IMPORTING", processedEvents: 20, totalEvents: 40 };
     await uploadAndCheck(status.value);
 
     const bar = await screen.findByRole("progressbar");
     expect(bar).toHaveAttribute("value", "43");
-    expect(screen.queryByTestId("projecting")).toBeNull();
-    expect(screen.getByText(/incidentTransfer.projecting/)).toBeInTheDocument();
+    expect(screen.getByTestId("importing-entries")).toBeInTheDocument();
+    expect(screen.queryByText(/incidentTransfer.projecting/)).toBeNull();
   });
 
   it("holds at the end of the first part while the read models catch up", async () => {
@@ -281,5 +281,31 @@ describe("Import progress bar", () => {
 
     expect(await screen.findByRole("progressbar")).toHaveAttribute("value", "85");
     expect(screen.getByTestId("projecting")).toBeInTheDocument();
+  });
+});
+
+describe("Import steps", () => {
+  const current = (label: string) =>
+    screen.getByText(label).closest("li")?.querySelector("[aria-current]");
+
+  it("starts at the upload step", () => {
+    render(<Import />);
+
+    expect(current("incidentTransfer.stepUpload")).not.toBeNull();
+    expect(current("incidentTransfer.stepReview")).toBeNull();
+  });
+
+  it("moves to the review step once the file is checked", async () => {
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    expect(current("incidentTransfer.stepReview")).not.toBeNull();
+  });
+
+  it("shows the counts of the file as tiles", async () => {
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    expect(screen.getByText("incidentTransfer.messages").previousSibling).toHaveTextContent("12");
   });
 });

@@ -718,6 +718,10 @@
     "dropOrChoose": "Déposez le fichier d'intervention ici ou cliquez pour le choisir",
     "dropHere": "Déposez le fichier ici",
     "notABundle": "Seuls les fichiers d'intervention (.sitrep) peuvent être importés.",
-    "projecting": "Préparation pour les listes"
+    "projecting": "Traitement de l'intervention sur le serveur…",
+    "stepUpload": "Téléverser",
+    "stepReview": "Vérifier",
+    "stepImport": "Importer",
+    "chooseAnother": "Choisir un autre fichier"
   }
 }

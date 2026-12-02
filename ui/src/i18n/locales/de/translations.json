@@ -718,6 +718,10 @@
     "dropOrChoose": "Einsatzdatei hierher ziehen oder klicken, um sie auszuwählen",
     "dropHere": "Datei hier ablegen",
     "notABundle": "Nur Einsatzdateien (.sitrep) können importiert werden.",
-    "projecting": "Für die Listen aufbereiten"
+    "projecting": "Einsatz wird auf dem Server verarbeitet…",
+    "stepUpload": "Hochladen",
+    "stepReview": "Prüfen",
+    "stepImport": "Importieren",
+    "chooseAnother": "Andere Datei wählen"
   }
 }

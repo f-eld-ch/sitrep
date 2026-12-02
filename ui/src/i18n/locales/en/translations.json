@@ -718,6 +718,10 @@
     "dropOrChoose": "Drop the incident file here or click to choose it",
     "dropHere": "Drop the file here",
     "notABundle": "Only incident files (.sitrep) can be imported.",
-    "projecting": "Preparing for the lists"
+    "projecting": "Processing the incident on the server…",
+    "stepUpload": "Upload",
+    "stepReview": "Review",
+    "stepImport": "Import",
+    "chooseAnother": "Choose another file"
   }
 }
