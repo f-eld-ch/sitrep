@@ -24,6 +24,19 @@ flags:
       - segment:
           key: earlyadopter
           value: true
+  # nimdanitro: flag for rolling out the export and import of incidents as .sitrep bundles, remove within 3 months after it is integrated
+  - key: incident-export-import
+    name: Incident Export and Import
+    type: BOOLEAN_FLAG_TYPE
+    description: Show the export of an incident on its edit page and the import of an incident bundle in the incident list
+    enabled: false
+    rollouts:
+      - segment:
+          key: Development
+          value: true
+      - segment:
+          key: earlyadopter
+          value: true
   # nimdanitro: flag for indicating that it is a sitrep managed instances
   - key: is-sitrep-managed
     name: Sitrep Managed
