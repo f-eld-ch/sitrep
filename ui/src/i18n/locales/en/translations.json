@@ -725,6 +725,9 @@
     "chooseAnother": "Choose another file",
     "signatureVerified": "Signed by {{signer}}. The signature is valid, so the file comes from that server and is unchanged.",
     "signatureUnverifiable": "Signed by {{signer}}, but that server's key could not be checked, so the origin is not verified.",
-    "signatureKey": "Key"
+    "signatureKey": "Key",
+    "signatureTitleVerified": "Signature verified",
+    "signatureTitleUnverifiable": "Signature not verified",
+    "signatureTitleNone": "Not signed"
   }
 }

@@ -350,3 +350,29 @@ describe("Import signature", () => {
     expect(await screen.findByTestId("signature-none")).toBeInTheDocument();
   });
 });
+
+describe("Import signature badge", () => {
+  it("titles each outcome, so it reads at a glance", async () => {
+    await uploadAndCheck({
+      ...base,
+      preview: {
+        ...base.preview!,
+        signed: true,
+        signature: "VERIFIED",
+        signer: "kanton.example.ch",
+      },
+    });
+
+    const badge = await screen.findByTestId("signature-verified");
+    expect(badge).toHaveTextContent("incidentTransfer.signatureTitleVerified");
+    expect(badge.querySelector("svg")).not.toBeNull();
+  });
+
+  it("gives an unsigned file a warning icon and title", async () => {
+    await uploadAndCheck(base);
+
+    const badge = await screen.findByTestId("signature-none");
+    expect(badge).toHaveTextContent("incidentTransfer.signatureTitleNone");
+    expect(badge.querySelector("svg")).not.toBeNull();
+  });
+});

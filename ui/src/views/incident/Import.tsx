@@ -6,12 +6,16 @@ import {
   faCheck,
   faCircleCheck,
   faCircleExclamation,
+  faCircleQuestion,
   faCloudArrowUp,
   faFileImport,
+  faShieldHalved,
+  faTriangleExclamation,
 } from "@fortawesome/free-solid-svg-icons";
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useDropzone } from "react-dropzone";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
 import {
@@ -146,38 +150,88 @@ function ImportProgress({ status }: { status: IncidentImport }) {
   );
 }
 
+/** A result with an icon badge, a title and the details. */
+function SignatureBadge(props: {
+  tone: "success" | "warning";
+  icon: IconDefinition;
+  title: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  const { tone, icon, title, testId, children } = props;
+
+  return (
+    <div
+      className={clsx(
+        "mt-4 flex items-start gap-3 rounded-lg p-3 text-sm",
+        tone === "success" ? "bg-success/10" : "bg-warning/15",
+      )}
+      data-testid={testId}
+    >
+      <span
+        className={clsx(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg",
+          tone === "success"
+            ? "bg-success/20 text-success"
+            : "bg-warning/30 text-ink dark:text-warning",
+        )}
+        aria-hidden="true"
+      >
+        <FontAwesomeIcon icon={icon} />
+      </span>
+      <div className="min-w-0">
+        <p className="font-bold">{title}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** Who signed the file, and whether that could be checked. */
 function SignatureNotice({ preview }: { preview: ImportPreview }) {
   const { t } = useTranslation();
 
   if (preview.signature === "VERIFIED") {
     return (
-      <Notification variant="success" light className="mt-4" data-testid="signature-verified">
-        {t("incidentTransfer.signatureVerified", { signer: preview.signer })}
-        <span className="mt-1 block font-mono text-xs break-all opacity-80">
+      <SignatureBadge
+        tone="success"
+        icon={faShieldHalved}
+        title={t("incidentTransfer.signatureTitleVerified")}
+        testId="signature-verified"
+      >
+        <p>{t("incidentTransfer.signatureVerified", { signer: preview.signer })}</p>
+        <p className="mt-1 font-mono text-xs break-all text-fg-muted">
           {t("incidentTransfer.signatureKey")}: {preview.signerKeyId}
-        </span>
-      </Notification>
+        </p>
+      </SignatureBadge>
     );
   }
 
   if (preview.signature === "UNVERIFIABLE") {
     return (
-      <Notification variant="warning" light className="mt-4" data-testid="signature-unverifiable">
-        {t("incidentTransfer.signatureUnverifiable", { signer: preview.signer })}
+      <SignatureBadge
+        tone="warning"
+        icon={faCircleQuestion}
+        title={t("incidentTransfer.signatureTitleUnverifiable")}
+        testId="signature-unverifiable"
+      >
+        <p>{t("incidentTransfer.signatureUnverifiable", { signer: preview.signer })}</p>
         {preview.signatureReason && (
-          <span className="mt-1 block text-xs wrap-break-word opacity-80">
-            {preview.signatureReason}
-          </span>
+          <p className="mt-1 text-xs wrap-break-word text-fg-muted">{preview.signatureReason}</p>
         )}
-      </Notification>
+      </SignatureBadge>
     );
   }
 
   return (
-    <Notification variant="warning" light className="mt-4" data-testid="signature-none">
-      {t("incidentTransfer.unsigned")}
-    </Notification>
+    <SignatureBadge
+      tone="warning"
+      icon={faTriangleExclamation}
+      title={t("incidentTransfer.signatureTitleNone")}
+      testId="signature-none"
+    >
+      <p>{t("incidentTransfer.unsigned")}</p>
+    </SignatureBadge>
   );
 }
 
