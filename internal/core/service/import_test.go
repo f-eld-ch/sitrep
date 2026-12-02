@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -422,4 +423,67 @@ func TestImportService_AttachmentOfADisallowedTypeIsSkippedWithAWarning(t *testi
 	require.Equal(t, "DONE", st.State, st.ErrorMessage)
 	assert.Len(t, st.Warnings, 1)
 	assert.Equal(t, 1, s.blobs.count(), "only the original file exists")
+}
+
+// fakeProgress reports the read models as caught up only once released.
+type fakeProgress struct {
+	released atomic.Bool
+	cursors  atomic.Int32
+}
+
+func (f *fakeProgress) Applied(_ context.Context, cursor outbound.Cursor) (bool, error) {
+	if len(cursor) > 0 {
+		f.cursors.Add(1)
+	}
+
+	return f.released.Load(), nil
+}
+
+func TestImportService_WaitsForTheReadModelsAsAStepOfItsOwn(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	progress := &fakeProgress{}
+	s.imp.WithProjectionProgress(progress, time.Millisecond, time.Minute)
+
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	_, err := s.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+	_, err = s.imp.ConfirmImport(ctx(), id, inbound.ImportOptions{Mode: inbound.ImportCopy}, testActor)
+	require.NoError(t, err)
+
+	// Everything is written, and the import says it is waiting, not done.
+	require.Eventually(t, func() bool {
+		st, err := s.imp.GetImportStatus(ctx(), id, testActor)
+
+		return err == nil && st.State == "PROJECTING"
+	}, 5*time.Second, time.Millisecond)
+
+	st, err := s.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+	assert.Nil(t, st.IncidentID, "the result is only handed out once the read models are ready")
+	assert.Positive(t, progress.cursors.Load(), "it waits for the position of what it wrote")
+
+	progress.released.Store(true)
+	s.imp.Wait()
+
+	st, err = s.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+	assert.Equal(t, "DONE", st.State, st.ErrorMessage)
+	assert.NotNil(t, st.IncidentID)
+	assert.Empty(t, st.Warnings)
+}
+
+func TestImportService_FinishesWithANoteWhenTheReadModelsAreSlow(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	s.imp.WithProjectionProgress(&fakeProgress{}, time.Millisecond, 20*time.Millisecond)
+
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	require.Len(t, st.Warnings, 1)
+	assert.Contains(t, st.Warnings[0], "may take a moment")
 }

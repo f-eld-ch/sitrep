@@ -307,6 +307,8 @@ func buildPostgresStack(
 			return result.Archived > 0, err
 		})), "postgres")
 
+	importSvc.WithProjectionProgress(proj, 0, 0)
+
 	projCtx, cancelProj := context.WithCancel(ctx)
 
 	projDone := make(chan struct{})
@@ -442,6 +444,7 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg import
 	importSvc := newImportService(
 		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcInmem, impCfg,
 	)
+	importSvc.WithProjectionProgress(proj, 0, 0)
 
 	incidentSvcInmem.WithSchadenplatzRepository(schadenplaetzeInmem)
 	incidentSvcInmem.WithMessageSource(queries, messages)
@@ -587,6 +590,8 @@ func buildSQLiteStack(
 
 			return result.Archived > 0, err
 		})), "sqlite")
+
+	importSvc.WithProjectionProgress(proj, 0, 0)
 
 	projCtx, cancelProj := context.WithCancel(ctx)
 

@@ -441,3 +441,10 @@ func (p *Projector) Run(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
+
+// CursorReached implements outbound.CursorOrder.
+func (s *EventStore) CursorReached(have, want outbound.Cursor) bool {
+	return len(have) >= 8 && decodeInmemCursor(have) >= decodeInmemCursor(want)
+}
+
+var _ outbound.CursorOrder = (*EventStore)(nil)

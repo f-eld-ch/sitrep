@@ -253,3 +253,13 @@ describe("Import file choice", () => {
     expect(screen.getByTestId("start-upload")).toBeEnabled();
   });
 });
+
+describe("Import projecting step", () => {
+  it("says the read models are being prepared before it reports done", async () => {
+    status.value = { ...base, state: "PROJECTING" };
+    await uploadAndCheck(status.value);
+
+    expect(await screen.findByTestId("projecting")).toBeInTheDocument();
+    expect(screen.queryByTestId("open-imported")).toBeNull();
+  });
+});

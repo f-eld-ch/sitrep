@@ -570,3 +570,17 @@ func decodeCursor(c outbound.Cursor) (xid uint64, seq int64) {
 
 	return
 }
+
+// CursorReached implements outbound.CursorOrder: cursors order by (xid, seq).
+func (s *EventStore) CursorReached(have, want outbound.Cursor) bool {
+	if len(have) < 16 {
+		return false
+	}
+
+	hx, hs := decodeCursor(have)
+	wx, ws := decodeCursor(want)
+
+	return hx > wx || (hx == wx && hs >= ws)
+}
+
+var _ outbound.CursorOrder = (*EventStore)(nil)

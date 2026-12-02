@@ -4044,6 +4044,8 @@ enum ImportState {
   UPLOADED
   READY
   IMPORTING
+  """Everything is written; the read models are catching up."""
+  PROJECTING
   DONE
   FAILED
   INTERRUPTED

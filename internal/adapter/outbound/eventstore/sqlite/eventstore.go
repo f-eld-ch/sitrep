@@ -586,3 +586,10 @@ func decodeCursor(c outbound.Cursor) int64 {
 	return int64(c[0])<<56 | int64(c[1])<<48 | int64(c[2])<<40 | int64(c[3])<<32 |
 		int64(c[4])<<24 | int64(c[5])<<16 | int64(c[6])<<8 | int64(c[7])
 }
+
+// CursorReached implements outbound.CursorOrder: cursors order by rowid.
+func (s *EventStore) CursorReached(have, want outbound.Cursor) bool {
+	return len(have) == 8 && decodeCursor(have) >= decodeCursor(want)
+}
+
+var _ outbound.CursorOrder = (*EventStore)(nil)

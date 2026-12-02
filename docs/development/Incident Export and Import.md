@@ -101,6 +101,15 @@ Blobs follow the events in the bundle. Each blob is verified against its checksu
 its content type and accepted only if the type is allowed for uploads (`shared.IsAllowedAttachmentType`) and the
 size is within the limit. A blob that fails these checks is skipped with a warning; the import continues.
 
+### Waiting for the read models
+
+When everything is written, the job enters its own state `PROJECTING` and waits until the projector has applied what
+it wrote (`outbound.ProjectionProgress`, answered from the projection checkpoints, so it is also right when another pod
+runs the projector). Only then is the import `DONE`. The projector works in order and the importer's ownership is the
+last thing written, so the incident appears in the list with all of its content. If the projector does not catch up
+within five minutes the import still ends as done, with a note. The UI fetches the incident list again when an import
+turns done; before, the list view kept the copy it had fetched before the incident existed.
+
 ### Provenance
 
 Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance, mode, shiftSeconds, at}`.

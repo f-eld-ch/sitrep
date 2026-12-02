@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -41,6 +42,7 @@ type Projector struct {
 	notifier outbound.EventNotifier
 	handlers []Handler
 	cursors  map[string]outbound.Cursor
+	mu       sync.RWMutex
 	log      *slog.Logger
 	tracer   trace.Tracer
 }
@@ -86,7 +88,10 @@ func (p *Projector) CatchUp(ctx context.Context) (err error) {
 	var totalApplied int
 
 	for _, h := range p.handlers {
+		p.mu.RLock()
 		cursor := p.cursors[h.Name()]
+		p.mu.RUnlock()
+
 		handlerApplied := 0
 
 		for {
@@ -112,7 +117,10 @@ func (p *Projector) CatchUp(ctx context.Context) (err error) {
 				handlerApplied++
 			}
 
+			p.mu.Lock()
 			p.cursors[h.Name()] = next
+			p.mu.Unlock()
+
 			cursor = next
 
 			if len(events) < batchSize {
@@ -172,7 +180,9 @@ func (p *Projector) Reset(ctx context.Context) (err error) {
 			return fmt.Errorf("inmem projector reset %s: %w", h.Name(), err)
 		}
 
+		p.mu.Lock()
 		p.cursors[h.Name()] = nil
+		p.mu.Unlock()
 	}
 
 	return p.CatchUp(ctx)
@@ -213,3 +223,24 @@ func (p *Projector) Run(ctx context.Context) error {
 		}
 	}
 }
+
+// Applied implements outbound.ProjectionProgress.
+func (p *Projector) Applied(_ context.Context, cursor outbound.Cursor) (bool, error) {
+	order, ok := p.store.(outbound.CursorOrder)
+	if !ok {
+		return false, errors.New("projector: the event store cannot compare cursors")
+	}
+
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	for _, h := range p.handlers {
+		if !order.CursorReached(p.cursors[h.Name()], cursor) {
+			return false, nil
+		}
+	}
+
+	return true, nil
+}
+
+var _ outbound.ProjectionProgress = (*Projector)(nil)

@@ -266,9 +266,11 @@ function Import() {
   const [confirm, confirmState] = useConfirmImport();
   const [discard] = useDiscardImport();
 
-  const running = current?.state === "IMPORTING";
-  const polled = useImportStatus(current?.id, running);
-  const status = polled.status === "ready" && running ? polled.data.import : current;
+  // While the server works (writing, then waiting for the read models) the status is polled; the
+  // polled copy is newer than the one the confirm call returned.
+  const working = current?.state === "IMPORTING" || current?.state === "PROJECTING";
+  const polled = useImportStatus(current?.id, working);
+  const status = polled.status === "ready" && working ? polled.data.import : current;
 
   if (!enabled) return <Navigate to="../list" replace />;
 
@@ -425,6 +427,13 @@ function Import() {
             })}
           </p>
           <ProgressBar value={status.processedEvents} max={status.totalEvents} />
+        </div>
+      )}
+
+      {status?.state === "PROJECTING" && (
+        <div className={boxClass} data-testid="projecting">
+          <p className="mb-2 text-sm">{t("incidentTransfer.projecting")}</p>
+          <Spinner />
         </div>
       )}
 

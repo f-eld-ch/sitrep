@@ -151,3 +151,16 @@ type LockLivenessChecker interface {
 type Projector interface {
 	Run(ctx context.Context) error
 }
+
+// CursorOrder is implemented by event stores, which alone know how their cursors compare.
+type CursorOrder interface {
+	// CursorReached reports whether have is at or after want.
+	CursorReached(have, want Cursor) bool
+}
+
+// ProjectionProgress tells whether the read models have caught up with a write.
+type ProjectionProgress interface {
+	// Applied reports whether every read-model handler has processed all events up to and
+	// including cursor (as returned by a write). A handler that is rebuilding has not.
+	Applied(ctx context.Context, cursor Cursor) (bool, error)
+}

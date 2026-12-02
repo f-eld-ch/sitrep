@@ -115,16 +115,14 @@ func exportAndImport(t *testing.T, source, dest *stack) {
 		return err == nil && st.State == "DONE"
 	}, 15*time.Second, 50*time.Millisecond)
 
-	// The projection builds the read model from the imported events, and the importer owns it.
-	require.Eventually(t, func() bool {
-		list, err := dest.Queries.ListIncidents(ctx)
+	// "Done" means the read models have caught up: the incident is in the list and the importer may
+	// use it right away, without waiting.
+	list, err := dest.Queries.ListIncidents(ctx)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, "Hochwasser", list[0].Name)
 
-		return err == nil && len(list) == 1 && list[0].Name == "Hochwasser"
-	}, 15*time.Second, 50*time.Millisecond)
-
-	require.Eventually(t, func() bool {
-		ok, err := dest.IncidentAccessChecker.Can(ctx, actor.Sub, id, access.IncidentExport)
-
-		return err == nil && ok
-	}, 15*time.Second, 50*time.Millisecond)
+	ok, err := dest.IncidentAccessChecker.Can(ctx, actor.Sub, id, access.IncidentExport)
+	require.NoError(t, err)
+	assert.True(t, ok)
 }

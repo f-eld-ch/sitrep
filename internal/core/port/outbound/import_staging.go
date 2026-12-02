@@ -22,10 +22,12 @@ var ErrStagingTooLarge = errors.New("upload exceeds the size limit")
 type ImportState string
 
 const (
-	ImportUploading   ImportState = "UPLOADING"
-	ImportUploaded    ImportState = "UPLOADED"
-	ImportReady       ImportState = "READY"
-	ImportImporting   ImportState = "IMPORTING"
+	ImportUploading ImportState = "UPLOADING"
+	ImportUploaded  ImportState = "UPLOADED"
+	ImportReady     ImportState = "READY"
+	ImportImporting ImportState = "IMPORTING"
+	// ImportProjecting means everything is written and the read models are catching up.
+	ImportProjecting  ImportState = "PROJECTING"
 	ImportDone        ImportState = "DONE"
 	ImportFailed      ImportState = "FAILED"
 	ImportInterrupted ImportState = "INTERRUPTED"
@@ -84,7 +86,10 @@ type ImportManifest struct {
 	ShiftFixed bool
 
 	ProcessedEvents int64
-	Warnings        []string
+	// LastCursor is the position of the last event the import wrote. The import is done once the
+	// read models have reached it.
+	LastCursor []byte
+	Warnings   []string
 
 	ErrorCode    string
 	ErrorMessage string

@@ -7,6 +7,7 @@ export type ImportState =
   | "UPLOADED"
   | "READY"
   | "IMPORTING"
+  | "PROJECTING"
   | "DONE"
   | "FAILED"
   | "INTERRUPTED";

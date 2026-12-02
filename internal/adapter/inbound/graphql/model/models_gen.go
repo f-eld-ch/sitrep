@@ -1047,10 +1047,12 @@ func (e ImportShiftKind) MarshalJSON() ([]byte, error) {
 type ImportState string
 
 const (
-	ImportStateUploading   ImportState = "UPLOADING"
-	ImportStateUploaded    ImportState = "UPLOADED"
-	ImportStateReady       ImportState = "READY"
-	ImportStateImporting   ImportState = "IMPORTING"
+	ImportStateUploading ImportState = "UPLOADING"
+	ImportStateUploaded  ImportState = "UPLOADED"
+	ImportStateReady     ImportState = "READY"
+	ImportStateImporting ImportState = "IMPORTING"
+	// Everything is written; the read models are catching up.
+	ImportStateProjecting  ImportState = "PROJECTING"
 	ImportStateDone        ImportState = "DONE"
 	ImportStateFailed      ImportState = "FAILED"
 	ImportStateInterrupted ImportState = "INTERRUPTED"
@@ -1061,6 +1063,7 @@ var AllImportState = []ImportState{
 	ImportStateUploaded,
 	ImportStateReady,
 	ImportStateImporting,
+	ImportStateProjecting,
 	ImportStateDone,
 	ImportStateFailed,
 	ImportStateInterrupted,
@@ -1068,7 +1071,7 @@ var AllImportState = []ImportState{
 
 func (e ImportState) IsValid() bool {
 	switch e {
-	case ImportStateUploading, ImportStateUploaded, ImportStateReady, ImportStateImporting, ImportStateDone, ImportStateFailed, ImportStateInterrupted:
+	case ImportStateUploading, ImportStateUploaded, ImportStateReady, ImportStateImporting, ImportStateProjecting, ImportStateDone, ImportStateFailed, ImportStateInterrupted:
 		return true
 	}
 	return false

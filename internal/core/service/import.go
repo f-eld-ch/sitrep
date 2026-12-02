@@ -32,7 +32,9 @@ const importMaxFutureShift = 5 * time.Minute
 
 // ParentLinker links a freshly imported incident under a parent.
 type ParentLinker interface {
-	LinkImportedIncident(ctx context.Context, childID, parentID shared.IncidentID, actor identity.Actor) error
+	LinkImportedIncident(
+		ctx context.Context, childID, parentID shared.IncidentID, actor identity.Actor,
+	) (outbound.Cursor, error)
 }
 
 // ImportService imports incidents from uploaded bundles.
@@ -58,13 +60,16 @@ type ImportService struct {
 	accessQueries outbound.AccessQueries
 	blobs         outbound.BlobStore
 	linker        ParentLinker
+	progress      outbound.ProjectionProgress
 
-	maxSize    int64
-	maxBlob    int64
-	location   *time.Location
-	instanceID string
-	version    string
-	baseCtx    context.Context //nolint:containedctx // lifetime of background jobs, set once at construction
+	projectionPoll    time.Duration
+	projectionTimeout time.Duration
+	maxSize           int64
+	maxBlob           int64
+	location          *time.Location
+	instanceID        string
+	version           string
+	baseCtx           context.Context //nolint:containedctx // lifetime of background jobs, set once at construction
 
 	mu      sync.Mutex
 	running map[uuid.UUID]struct{}
@@ -91,6 +96,7 @@ func NewImportService(
 		baseCtx: baseCtx, tx: tx, events: events, codec: codec, staging: staging, incidents: incidents,
 		accessRepo: accessRepo, transfers: transfers, counter: counter, global: global, clock: clock,
 		ids: ids, notifier: notifier, location: time.Local,
+		projectionPoll: 100 * time.Millisecond, projectionTimeout: 5 * time.Minute,
 		tracer:  otel.Tracer("github.com/f-eld-ch/sitrep/service"),
 		running: map[uuid.UUID]struct{}{},
 	}
@@ -114,6 +120,24 @@ func (s *ImportService) WithBlobStore(blobs outbound.BlobStore, maxBlob int64) *
 // WithParentLinker enables linking an import under a parent.
 func (s *ImportService) WithParentLinker(l ParentLinker) *ImportService {
 	s.linker = l
+
+	return s
+}
+
+// WithProjectionProgress makes an import wait, as a step of its own, until the read models have caught
+// up with what it wrote, so that "done" means the incident can be seen and used.
+func (s *ImportService) WithProjectionProgress(
+	p outbound.ProjectionProgress,
+	poll, timeout time.Duration,
+) *ImportService {
+	s.progress = p
+	if poll > 0 {
+		s.projectionPoll = poll
+	}
+
+	if timeout > 0 {
+		s.projectionTimeout = timeout
+	}
 
 	return s
 }
@@ -349,7 +373,7 @@ func (s *ImportService) prepareRun(ctx context.Context, m *outbound.ImportManife
 
 	switch {
 	case m.State == outbound.ImportReady, resuming:
-	case m.State == outbound.ImportImporting:
+	case m.State == outbound.ImportImporting, m.State == outbound.ImportProjecting:
 		return fmt.Errorf("%w: the import is already running", shared.ErrConflict)
 	default:
 		return fmt.Errorf("%w: the upload is %s and cannot be imported", shared.ErrConflict, m.State)
@@ -530,7 +554,7 @@ func (s *ImportService) Recover(ctx context.Context, maxAge time.Duration) error
 		}
 
 		switch {
-		case m.State == outbound.ImportImporting:
+		case m.State == outbound.ImportImporting, m.State == outbound.ImportProjecting:
 			m.State = outbound.ImportInterrupted
 			m.ErrorCode, m.ErrorMessage = "IMPORT_INTERRUPTED", "the server stopped while importing"
 

@@ -129,7 +129,11 @@ func (s *ImportService) execute(ctx context.Context, m *outbound.ImportManifest,
 		return mapBundleError(err)
 	}
 
-	return h.finalize(ctx)
+	if err := h.finalize(ctx); err != nil {
+		return err
+	}
+
+	return s.awaitProjection(ctx, m)
 }
 
 type streamKey struct {
@@ -150,7 +154,9 @@ type importHandler struct {
 	retime    *transform.Retimer
 	existing  map[streamKey][]eventsourcing.Hash
 	maxNumber int
-	skipped   int
+	// last is the position of the last event this run wrote.
+	last    outbound.Cursor
+	skipped int
 }
 
 // context returns the context of the running job; the reader's callbacks carry none.
@@ -327,7 +333,10 @@ func (h *importHandler) Events(events []eventsourcing.Event) error {
 
 	if len(toAppend) > 0 {
 		err := h.s.tx.WithinTx(ctx, func(ctx context.Context) error {
-			_, err := h.s.events.AppendReplicated(ctx, uuid.UUID(h.target), toAppend)
+			c, err := h.s.events.AppendReplicated(ctx, uuid.UUID(h.target), toAppend)
+			if err == nil {
+				h.note(c)
+			}
 
 			return err
 		})
@@ -337,6 +346,7 @@ func (h *importHandler) Events(events []eventsourcing.Event) error {
 	}
 
 	h.m.ProcessedEvents += int64(len(events))
+	h.m.LastCursor = h.last
 
 	return h.s.save(ctx, h.m)
 }
@@ -424,6 +434,14 @@ func (h *importHandler) skip(reason string) {
 	}
 }
 
+// note remembers the position of a write.
+func (h *importHandler) note(c outbound.Cursor) {
+	if len(c) > 0 {
+		h.last = c
+		h.m.LastCursor = c
+	}
+}
+
 func (h *importHandler) Trailer(outbound.BundleTrailer) error { return nil }
 
 // finalize makes the imported incident real: it seeds the message counter, makes the importer
@@ -458,12 +476,16 @@ func (h *importHandler) finalize(ctx context.Context) error {
 
 	if h.m.ParentID != nil {
 		parent := shared.IncidentID(*h.m.ParentID)
-		if err := s.linker.LinkImportedIncident(ctx, h.target, parent, h.actor); err != nil {
+
+		c, err := s.linker.LinkImportedIncident(ctx, h.target, parent, h.actor)
+		if err != nil {
 			h.m.Warnings = append(
 				h.m.Warnings,
 				"the incident was imported but could not be linked to the parent: "+err.Error(),
 			)
 		}
+
+		h.note(c)
 	}
 
 	return nil
@@ -499,7 +521,10 @@ func (h *importHandler) finishAccess(ctx context.Context, at time.Time) error {
 		}
 	}
 
-	_, err = s.accessRepo.Save(ctx, a)
+	c, err := s.accessRepo.Save(ctx, a)
+	if err == nil {
+		h.note(c)
+	}
 
 	return err
 }
@@ -531,7 +556,10 @@ func (h *importHandler) fixParent(ctx context.Context, at time.Time) error {
 		return err
 	}
 
-	_, err = s.incidents.Save(ctx, inc)
+	c, err := s.incidents.Save(ctx, inc)
+	if err == nil {
+		h.note(c)
+	}
 
 	return err
 }
@@ -562,7 +590,62 @@ func (h *importHandler) recordAudit(ctx context.Context, at time.Time) error {
 		return err
 	}
 
-	_, err = s.transfers.Save(ctx, t)
+	c, err := s.transfers.Save(ctx, t)
+	if err == nil {
+		h.note(c)
+	}
 
 	return err
+}
+
+// awaitProjection is the step between "everything is written" and "done": it waits until the
+// projector has applied what the import wrote. The projector works in order, and the importer's
+// ownership is the last thing written, so once the read models have caught up the incident appears
+// in the importer's list with all of its content. If the projector does not catch up in time the
+// import still counts as done, with a note, because nothing is wrong with the data.
+func (s *ImportService) awaitProjection(ctx context.Context, m *outbound.ImportManifest) error {
+	if s.progress == nil || len(m.LastCursor) == 0 {
+		return nil
+	}
+
+	m.State = outbound.ImportProjecting
+	if err := s.save(ctx, m); err != nil {
+		return err
+	}
+
+	slog.InfoContext(ctx, "waiting for the read models to catch up with an import",
+		slog.String("import_id", m.ID.String()), slog.String("incident_id", m.IncidentID.String()))
+
+	deadline := time.NewTimer(s.projectionTimeout)
+	defer deadline.Stop()
+
+	tick := time.NewTicker(s.projectionPoll)
+	defer tick.Stop()
+
+	for {
+		applied, err := s.progress.Applied(ctx, outbound.Cursor(m.LastCursor))
+		if err != nil {
+			return err
+		}
+
+		if applied {
+			return nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			slog.WarnContext(ctx, "read models did not catch up with an import in time",
+				slog.String("import_id", m.ID.String()))
+
+			m.Warnings = append(
+				m.Warnings,
+				"the incident was imported, but it may take a moment until it appears in the lists",
+			)
+
+			return nil
+		case <-tick.C:
+		}
+	}
 }

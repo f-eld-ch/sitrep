@@ -7,6 +7,7 @@ const IMPORT_STATES: readonly ImportState[] = [
   "UPLOADED",
   "READY",
   "IMPORTING",
+  "PROJECTING",
   "DONE",
   "FAILED",
   "INTERRUPTED",

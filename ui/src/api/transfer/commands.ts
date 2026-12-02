@@ -2,7 +2,6 @@ import { useMutation } from "@apollo/client/react";
 import { useState } from "react";
 import type { ImportMode, ImportShiftKind, IncidentImport } from "types";
 import { ApiError, apiErrorFromApolloError, rethrowAsApiError } from "../errors";
-import { afterIncidentWrite } from "../incident/invalidate";
 import type { CommandHook, CommandState } from "../result";
 import {
   BEGIN_INCIDENT_IMPORT,
@@ -55,11 +54,7 @@ export function usePreviewImport(): CommandHook<{ id: string }, IncidentImport> 
 }
 
 export function useConfirmImport(): CommandHook<ConfirmImportArgs, IncidentImport> {
-  const [mutate, { loading, error }] = useMutation(CONFIRM_INCIDENT_IMPORT, {
-    // The imported incident shows up in the list once the job is done; refreshing the list now
-    // only makes the next poll find it sooner.
-    refetchQueries: afterIncidentWrite(),
-  });
+  const [mutate, { loading, error }] = useMutation(CONFIRM_INCIDENT_IMPORT);
 
   const confirm = async (args: ConfirmImportArgs): Promise<IncidentImport> => {
     const result = await mutate({

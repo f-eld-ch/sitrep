@@ -748,10 +748,12 @@ func (s *IncidentService) LinkImportedIncident(
 	ctx context.Context,
 	childID, parentID shared.IncidentID,
 	actor identity.Actor,
-) error {
-	_, err := s.linkParent(ctx, childID, parentID, actor, false)
+) (outbound.Cursor, error) {
+	var cursor outbound.Cursor
 
-	return err
+	_, err := s.linkParentAt(ctx, childID, parentID, actor, false, &cursor)
+
+	return cursor, err
 }
 
 func (s *IncidentService) linkParent(
@@ -759,6 +761,17 @@ func (s *IncidentService) linkParent(
 	childID, parentID shared.IncidentID,
 	actor identity.Actor,
 	checkAccess bool,
+) (inbound.IncidentState, error) {
+	return s.linkParentAt(ctx, childID, parentID, actor, checkAccess, nil)
+}
+
+// linkParentAt links the parent and, when cursor is not nil, reports the position of the write.
+func (s *IncidentService) linkParentAt(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+	checkAccess bool,
+	cursor *outbound.Cursor,
 ) (inbound.IncidentState, error) {
 	ctx, span := s.tracer.Start(ctx, "IncidentService.LinkIncidentParent",
 		trace.WithAttributes(
@@ -802,8 +815,13 @@ func (s *IncidentService) linkParent(
 			return err
 		}
 
-		if _, err = s.repo.Save(ctx, child); err != nil {
+		c, err := s.repo.Save(ctx, child)
+		if err != nil {
 			return err
+		}
+
+		if cursor != nil {
+			*cursor = c
 		}
 
 		state = incidentToState(child, at)

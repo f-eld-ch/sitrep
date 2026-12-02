@@ -717,6 +717,7 @@
     "exportPrivacy": "The file contains all messages with their authors and all drawn objects. Share it only with people who may see this incident.",
     "dropOrChoose": "Drop the incident file here or click to choose it",
     "dropHere": "Drop the file here",
-    "notABundle": "Only incident files (.sitrep) can be imported."
+    "notABundle": "Only incident files (.sitrep) can be imported.",
+    "projecting": "Everything is imported. Preparing the incident for the lists…"
   }
 }

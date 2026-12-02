@@ -1,21 +1,47 @@
-import { useQuery } from "@apollo/client/react";
+import { useApolloClient, useQuery } from "@apollo/client/react";
+import { useEffect, useRef } from "react";
 import type { IncidentImport } from "types";
 import { apiErrorFromApolloError } from "../errors";
+import { GET_INCIDENTS } from "../incident/documents";
 import type { QueryResult } from "../result";
 import { INCIDENT_IMPORT_STATUS } from "./documents";
 import { toIncidentImport } from "./mapper";
 
-/** Progress of an import. Polls every second while `poll` is true, which is while it runs. */
+/** The states in which the server is still working, so the status is worth polling. */
+const WORKING = new Set(["IMPORTING", "PROJECTING"]);
+
+/**
+ * Progress of an import. Polls every second while `poll` is true, which is while it runs. When the
+ * import turns out to be done, the incident list is fetched again: it was fetched before the
+ * incident existed, and the list view would otherwise show that old copy until its next poll.
+ */
 export function useImportStatus(
   id: string | undefined,
   poll: boolean,
 ): QueryResult<{ import: IncidentImport }> {
-  const { loading, error, data, refetch } = useQuery(INCIDENT_IMPORT_STATUS, {
+  const client = useApolloClient();
+  const { loading, error, data, refetch, stopPolling } = useQuery(INCIDENT_IMPORT_STATUS, {
     variables: { id: id ?? "" },
     skip: !id,
     pollInterval: poll ? 1000 : 0,
     fetchPolicy: "network-only",
   });
+
+  const state = data?.incidentImportStatus.state;
+  const wasWorking = useRef(false);
+
+  useEffect(() => {
+    if (!state) return;
+    if (WORKING.has(state)) {
+      wasWorking.current = true;
+    } else if (state === "DONE" && wasWorking.current) {
+      wasWorking.current = false;
+      void client.refetchQueries({ include: [GET_INCIDENTS] });
+    }
+
+    // A finished import has nothing more to report, so stop asking.
+    if (!WORKING.has(state)) stopPolling();
+  }, [state, client, stopPolling]);
 
   const refresh = () => void refetch();
 

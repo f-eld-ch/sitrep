@@ -109,6 +109,8 @@ export type ImportState =
   | 'FAILED'
   | 'IMPORTING'
   | 'INTERRUPTED'
+  /** Everything is written; the read models are catching up. */
+  | 'PROJECTING'
   | 'READY'
   | 'UPLOADED'
   | 'UPLOADING';
