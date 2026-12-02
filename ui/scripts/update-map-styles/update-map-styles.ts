@@ -38,6 +38,8 @@ async function fetchStyle(
   return (await response.json()) as StyleSpecification;
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 /** The four files of a sprite: its index and image, for normal and double pixel density. */
 const SPRITE_FILES = ["sprite.json", "sprite.png", "sprite@2x.json", "sprite@2x.png"];
 
@@ -106,6 +108,13 @@ for (const style of Object.values(config.styles)) {
   const name = path.basename(style.sprite);
   const before = readIcons(path.join(spritesDirectory, `${name}.json`));
   for (const [file, content] of sprite) {
+    // A sprite image that is not a PNG (saved still compressed, say) makes the map drop every image
+    // of every sprite of the style, so it is refused here.
+    if (file.endsWith(".png") && !content.subarray(0, 8).equals(PNG_SIGNATURE)) {
+      throw new Error(
+        `${style.upstream} ${file} is not a PNG file: was it saved still compressed?`,
+      );
+    }
     const target = path.join(spritesDirectory, file.replace("sprite", name));
     fs.writeFileSync(target, content);
     if (target.endsWith(".json")) written.push(target);

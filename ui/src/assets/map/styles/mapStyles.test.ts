@@ -128,3 +128,50 @@ describe.each(STYLES)("the $name map style", ({ style, sprite, sources, ours }) 
       expect(known).toContain(`box_white_grey_casing_${length}`);
   });
 });
+
+/**
+ * Vector tile features do not all have every property: a hamlet has no population, a lake name
+ * may have no direction. An expression that reads one of them as a number, or hands a number to a
+ * text, throws for that feature, and MapLibre writes "Expected value to be of type number, but found
+ * null" to the console and falls back to the default. `overrides.json` makes these expressions
+ * safe; this keeps it so, whatever upstream version comes next.
+ */
+describe("the light map style, for features that lack a property", () => {
+  const layer = (id: string) => (light.layers as unknown as Layer[]).find((l) => l.id === id)!;
+  const text = (id: string, property: string) => JSON.stringify(layer(id).layout?.[property]);
+
+  it.each(["place_other", "place_town_village"])(
+    "reads the population of %s with a default",
+    (id) => {
+      const size = text(id, "text-size");
+
+      expect(size).toContain(JSON.stringify(["coalesce", ["get", "population"], 0]));
+      // every read of it is inside that coalesce
+      expect(size.split('["get","population"]').length - 1).toBe(
+        size.split('["coalesce",["get","population"],0]').length - 1,
+      );
+    },
+  );
+
+  it("reads the direction of a lake name with a default", () => {
+    expect(text("water_name_point_label", "text-rotate")).toBe(
+      JSON.stringify(["coalesce", ["get", "direction"], 0]),
+    );
+  });
+
+  it("makes texts of the elevation and the depth of a lake, which are numbers", () => {
+    // reads of the two properties that are not the argument of a to-string
+    const bare: string[] = [];
+    const walk = (value: unknown, parent: unknown) => {
+      if (!Array.isArray(value)) return;
+      const isRead = value[0] === "get" && (value[1] === "ele" || value[1] === "lake_depth");
+      if (isRead && !(Array.isArray(parent) && parent[0] === "to-string"))
+        bare.push(String(value[1]));
+      for (const item of value) walk(item, value);
+    };
+    walk(layer("spot_elevation").layout?.["text-field"], undefined);
+
+    expect(bare).toEqual([]);
+    expect(text("spot_elevation", "text-field")).toContain('["to-string",["get","lake_depth"]]');
+  });
+});
