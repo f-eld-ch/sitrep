@@ -1,8 +1,17 @@
-## [unreleased]
+## [26.12.0](https://github.com/f-eld-ch/sitrep/compare/v26.11.9..v26.12.0) - 2026-12-02
 
 ### ⛰️  Features
 
+- *(map)* Update the swisstopo map styles and generate them with a script ([#2217](https://github.com/f-eld-ch/sitrep/issues/2217)) - ([8903208](https://github.com/f-eld-ch/sitrep/commit/89032086a489ffa87d12c5c5e4ed522de5507820))
+- *(map)* Free colour and fill for lines and areas ([#2207](https://github.com/f-eld-ch/sitrep/issues/2207)) - ([11377dc](https://github.com/f-eld-ch/sitrep/commit/11377dc967bd5efde02e5180e07b6c9f42bfb129))
 - *(release)* Add security policies and check alerts before a stable release ([#2199](https://github.com/f-eld-ch/sitrep/issues/2199)) - ([426f8be](https://github.com/f-eld-ch/sitrep/commit/426f8bed8cff9ad028b6472a2b71722bc4a6535a))
+
+### 🐛 Bug Fixes
+
+- *(map)* Replace the gzip-compressed @2x sprites and silence the style warnings ([#2218](https://github.com/f-eld-ch/sitrep/issues/2218)) - ([7b64c46](https://github.com/f-eld-ch/sitrep/commit/7b64c4631ddcfbdd48c5efa5a8dde4a9008cc5f4))
+- *(map)* Rebuild the location search and search near the map first ([#2213](https://github.com/f-eld-ch/sitrep/issues/2213)) - ([13dd6e2](https://github.com/f-eld-ch/sitrep/commit/13dd6e283709f6732fcce5a78e48bfa0c7b7e9cd))
+- *(map)* Use a fieldset for the colour rows, fixing the lint warning on develop ([#2216](https://github.com/f-eld-ch/sitrep/issues/2216)) - ([4c162e7](https://github.com/f-eld-ch/sitrep/commit/4c162e7764a04514db4432f9c44ec069a1515c09))
+- *(map)* Label smoothed zones along the curve and space labels out ([#2211](https://github.com/f-eld-ch/sitrep/issues/2211)) - ([43e2489](https://github.com/f-eld-ch/sitrep/commit/43e2489b1a25e7e8fbe5c49da9c2668cd51a91c9))
 
 ### 📚 Documentation
 
@@ -10,8 +19,11 @@
 
 ### ⚙️  Other
 
+- *(deps)* Prune and update the UI dependencies ([#2214](https://github.com/f-eld-ch/sitrep/issues/2214)) - ([0b623ef](https://github.com/f-eld-ch/sitrep/commit/0b623efcb7c3eee3e33d0c0ce97f4125c5128f3c))
+- *(deps)* Bump the npm_and_yarn group across 1 directory with 2 updates ([#2212](https://github.com/f-eld-ch/sitrep/issues/2212)) - ([48e093a](https://github.com/f-eld-ch/sitrep/commit/48e093a5693c87c283be251ea071a8ae3ac1a505))
 - *(deps)* Bump @uiw/react-md-editor from 4.2.5 to 4.2.6 in /ui ([#2203](https://github.com/f-eld-ch/sitrep/issues/2203)) - ([d0ad9cd](https://github.com/f-eld-ch/sitrep/commit/d0ad9cd713e994226d11dee2f6eccbb61cb00a37))
 - *(deps)* Bump github.com/pressly/goose/v3 from 3.30.1 to 3.30.2 ([#2201](https://github.com/f-eld-ch/sitrep/issues/2201)) - ([738cef8](https://github.com/f-eld-ch/sitrep/commit/738cef8f1f79661afc24fa15f78826533c2c4ce9))
+- *(ui)* Drop git-rev-sync and fail lint on warnings ([#2210](https://github.com/f-eld-ch/sitrep/issues/2210)) - ([38c2ff0](https://github.com/f-eld-ch/sitrep/commit/38c2ff045e6e2aa3b6ec1b1dacacfe3ddf66ff29))
 - Stop building the retired main branch ([#2200](https://github.com/f-eld-ch/sitrep/issues/2200)) - ([9d17970](https://github.com/f-eld-ch/sitrep/commit/9d17970366aeb689a820c9fe3414a189e9f14dc3))
 
 
