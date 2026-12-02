@@ -71,5 +71,8 @@ func TestJWKS_ReportsAFailureWithoutDetails(t *testing.T) {
 func TestJWKS_IsNotServedWhenTheServerHasNoKeys(t *testing.T) {
 	rec := getJWKS(t, nil)
 
-	assert.NotEqual(t, "application/json", rec.Header().Get("Content-Type"))
+	// What else answers an unknown path depends on whether the UI is built (its page, or a 404); either way the
+	// key set is not served.
+	assert.NotContains(t, rec.Body.String(), "\"keys\"")
+	assert.Empty(t, rec.Header().Get("Access-Control-Allow-Origin"))
 }
