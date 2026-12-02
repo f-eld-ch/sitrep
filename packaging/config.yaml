@@ -16,6 +16,12 @@ port: 4180
 # Log level: debug, info, warn, error.
 log-level: info
 
+# Public address of this server. Its domain names the server in exported incident files, and it is
+# the address other SitRep servers will use to reach this one. Use the address people use in the
+# browser, including https://.
+# Env: SITREP_PUBLIC_URL
+#public-url: "https://sitrep.example.org"
+
 # ── Database ─────────────────────────────────────────────────────────────────
 
 # SQLite database file (default for single-machine deployments).
@@ -75,6 +81,17 @@ storage:
       # systemd creates /var/lib/sitrep via StateDirectory=sitrep before the process starts.
       # Env: SITREP_STORAGE_ATTACHMENTS_FILESYSTEM_DIR
       dir: "/var/lib/sitrep/attachments"
+
+# ── Incident import ──────────────────────────────────────────────────────────
+
+# Uploaded incident files are kept in this directory until they are imported (or for 24 hours).
+# Default: a directory under the system temp dir. With several instances it must be shared.
+# Env: SITREP_IMPORT_STAGING_DIR
+#import:
+#  staging-dir: "/var/lib/sitrep/import"
+#  # Largest incident file that can be uploaded. Accepts a plain byte count or a kb/mb/gb suffix.
+#  # Env: SITREP_IMPORT_MAX_SIZE
+#  max-size: 1gb
 
 # ── Map tiles ────────────────────────────────────────────────────────────────
 
