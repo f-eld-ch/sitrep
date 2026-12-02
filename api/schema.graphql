@@ -951,3 +951,104 @@ type Mutation {
   """
   restoreFeature(id: ID!, change: FeatureChangeInput): Feature!
 }
+
+# ─── Incident export and import ───────────────────────────────────────────────
+
+"""How an imported incident is placed on this server."""
+enum ImportMode {
+  """Keep every ID. Refused when the incident already exists here."""
+  VERBATIM
+  """Give the incident and everything in it new IDs."""
+  COPY
+}
+
+"""How the times of an imported copy move."""
+enum ImportShiftKind {
+  NONE
+  """Move the newest entry to now."""
+  TO_NOW
+  """Move the newest entry to a chosen time."""
+  TO_TIME
+}
+
+"""Where an import is in its life."""
+enum ImportState {
+  UPLOADING
+  UPLOADED
+  READY
+  IMPORTING
+  DONE
+  FAILED
+  INTERRUPTED
+}
+
+"""What reading an uploaded incident bundle found out."""
+type IncidentImportPreview {
+  sourceInstance: String!
+  sitrepVersion: String!
+  sourceIncidentId: ID!
+  incidentName: String!
+  exportedAt: DateTime!
+  firstEventAt: DateTime!
+  lastEventAt: DateTime!
+  events: Int!
+  messages: Int!
+  layers: Int!
+  features: Int!
+  resources: Int!
+  schadenplaetze: Int!
+  attachments: Int!
+  attachmentBytes: Int!
+  includesAttachments: Boolean!
+  """Event types this server does not know; the import is refused while there are any."""
+  unsupported: [String!]!
+  """The incident already exists on this server."""
+  exists: Boolean!
+  """Bundles are not signed yet, so their origin cannot be verified."""
+  signed: Boolean!
+}
+
+"""An incident import: an upload, then a preview, then a background job."""
+type IncidentImport {
+  id: ID!
+  state: ImportState!
+  uploadedBytes: Int!
+  preview: IncidentImportPreview
+  processedEvents: Int!
+  totalEvents: Int!
+  """Set once the import is done."""
+  incidentId: ID
+  warnings: [String!]!
+  errorCode: String
+  errorMessage: String
+}
+
+input ConfirmIncidentImportInput {
+  mode: ImportMode!
+  """Only for COPY."""
+  shiftKind: ImportShiftKind
+  shiftTo: DateTime
+  """Keep clock times across daylight saving: the shift is a whole number of days."""
+  wholeDays: Boolean
+  """Link the imported incident under this one."""
+  parentId: ID
+}
+
+extend type Query {
+  """Progress and result of an import (system administrators)."""
+  incidentImportStatus(id: ID!): IncidentImport!
+}
+
+extend type Mutation {
+  """Start an upload. The file itself goes to PUT /api/v2/incidents/import/:id?offset=N in chunks."""
+  beginIncidentImport: IncidentImport!
+
+  """Read the whole uploaded bundle and report what it holds."""
+  previewIncidentImport(id: ID!): IncidentImport!
+
+  """Start importing in the background; poll incidentImportStatus."""
+  confirmIncidentImport(id: ID!, input: ConfirmIncidentImportInput!): IncidentImport!
+
+  """Remove an upload that was not imported."""
+  discardIncidentImport(id: ID!): ID!
+}

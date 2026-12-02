@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -99,6 +101,20 @@ var serveConfigOptions = []configOption{
 		"attachments-dir",
 		"/var/lib/sitrep/attachments",
 		"Root directory for attachment blobs (backend=filesystem only)",
+	),
+
+	// Incident import
+	stringOptionF(
+		"import.staging-dir",
+		"import-staging-dir",
+		"",
+		"Directory for uploaded incident bundles until they are imported (default: a directory in the system temp dir)",
+	),
+	stringOptionF(
+		"import.max-size",
+		"import-max-size",
+		"1gb",
+		"Maximum size of an incident bundle that can be uploaded (e.g. 500mb, 1gb)",
 	),
 
 	// Map tiles
@@ -212,6 +228,11 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		withDSN(v.GetString("database-url")),
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
+		withImportConfig(importConfig{
+			dir: v.GetString("import.staging-dir"),
+			//nolint:gosec // viper returns uint64 safely bounded by config validation
+			maxSize: int64(v.GetSizeInBytes("import.max-size")),
+		}),
 		withAttachmentConfig(attachmentConfig{
 			enabled: v.GetBool("storage.attachments.enabled"),
 			backend: v.GetString("storage.attachments.backend"),
@@ -225,6 +246,8 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		return err
 	}
 	defer s.Teardown()
+
+	go sweepImports(ctx, s.ImportSvc)
 
 	tilesCfg, err := readTilesConfig(v)
 	if err != nil {
@@ -264,6 +287,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			Resources:             s.ResourceSvc,
 			Timeline:              s.TimelineSvc,
 			Transfer:              s.TransferSvc,
+			Imports:               s.ImportSvc,
 			Tiles:                 tileSvc,
 			IncidentAccessChecker: s.IncidentAccessChecker,
 			GlobalAccessChecker:   s.GlobalAccessChecker,
@@ -362,4 +386,35 @@ func deriveCookieKey(input string) string {
 	sum := sha256.Sum256([]byte(input))
 
 	return string(sum[:])
+}
+
+// importStagingMaxAge is how long an upload that was never imported is kept.
+const importStagingMaxAge = 24 * time.Hour
+
+// sweepImports marks imports that a stopped server left running as interrupted and removes old
+// uploads, once at startup and then every hour.
+func sweepImports(ctx context.Context, svc *service.ImportService) {
+	if svc == nil {
+		return
+	}
+
+	run := func() {
+		if err := svc.Recover(ctx, importStagingMaxAge); err != nil && !errors.Is(err, context.Canceled) {
+			slog.WarnContext(ctx, "import sweep failed", slog.String("error", err.Error()))
+		}
+	}
+
+	run()
+
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run()
+		}
+	}
 }

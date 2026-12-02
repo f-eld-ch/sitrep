@@ -107,6 +107,8 @@ spec:
               value: {{ .Values.autoCloseIncidents | quote }}
             - name: SITREP_AUTO_ARCHIVE_INCIDENTS
               value: {{ .Values.autoArchiveIncidents | quote }}
+            - name: SITREP_IMPORT_MAX_SIZE
+              value: {{ .Values.incidentImport.maxSize | quote }}
             - name: SITREP_STORAGE_ATTACHMENTS_ENABLED
               value: {{ .Values.attachments.enabled | quote }}
             {{- with .Values.attachments.backend }}

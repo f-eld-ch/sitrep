@@ -1719,6 +1719,70 @@ func (r *mutationResolver) RestoreFeature(ctx context.Context, id string, change
 	return featureStateToModel(state), nil
 }
 
+// BeginIncidentImport is the resolver for the beginIncidentImport field.
+func (r *mutationResolver) BeginIncidentImport(ctx context.Context) (*model.IncidentImport, error) {
+	actor, err := identity.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	st, err := r.Imports.BeginImport(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	return importStatusToModel(st), nil
+}
+
+// PreviewIncidentImport is the resolver for the previewIncidentImport field.
+func (r *mutationResolver) PreviewIncidentImport(ctx context.Context, id string) (*model.IncidentImport, error) {
+	actor, importID, err := importCall(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	st, err := r.Imports.PreviewImport(ctx, importID, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	return importStatusToModel(st), nil
+}
+
+// ConfirmIncidentImport is the resolver for the confirmIncidentImport field.
+func (r *mutationResolver) ConfirmIncidentImport(ctx context.Context, id string, input model.ConfirmIncidentImportInput) (*model.IncidentImport, error) {
+	actor, importID, err := importCall(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	opts, err := importOptionsFromInput(input)
+	if err != nil {
+		return nil, err
+	}
+
+	st, err := r.Imports.ConfirmImport(ctx, importID, opts, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	return importStatusToModel(st), nil
+}
+
+// DiscardIncidentImport is the resolver for the discardIncidentImport field.
+func (r *mutationResolver) DiscardIncidentImport(ctx context.Context, id string) (string, error) {
+	actor, importID, err := importCall(ctx, id)
+	if err != nil {
+		return "", err
+	}
+
+	if err := r.Imports.DiscardImport(ctx, importID, actor); err != nil {
+		return "", err
+	}
+
+	return id, nil
+}
+
 // Incidents is the resolver for the incidents field.
 func (r *queryResolver) Incidents(ctx context.Context) ([]*model.Incident, error) {
 	rows, err := r.Queries.ListIncidents(ctx)
@@ -2144,6 +2208,21 @@ func (r *queryResolver) DefaultAccess(ctx context.Context) (*model.DefaultAccess
 	}
 
 	return da, nil
+}
+
+// IncidentImportStatus is the resolver for the incidentImportStatus field.
+func (r *queryResolver) IncidentImportStatus(ctx context.Context, id string) (*model.IncidentImport, error) {
+	actor, importID, err := importCall(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	st, err := r.Imports.GetImportStatus(ctx, importID, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	return importStatusToModel(st), nil
 }
 
 // Resources is the resolver for the resources field.

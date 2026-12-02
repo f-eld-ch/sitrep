@@ -14,8 +14,8 @@ Status: **in progress** (branch `feat/incident-export-import`). Built first; fed
 | 4 | Transforms: `Rekey` and `Retime` | [x] |
 | 5 | Access and audit: `incident.export`, `IncidentTransfer`, `InitializeHidden` | [x] |
 | 6 | Export: service, REST endpoint, wiring | [x] |
-| 7 | Import: staging, upload, preview, confirm job, hidden import, GraphQL | [ ] |
-| 8a | Flipt flag `incident-export-import` (separate small change, merged first) | [ ] |
+| 7 | Import: staging, upload, preview, confirm job, hidden import, GraphQL | [x] |
+| 8a | Flipt flag `incident-export-import` (separate small change, merged first) | [x] |
 | 8b | UI: API module, import page, export action, tests | [ ] |
 | 9 | Developer docs (admin and user docs go to `../sitrep.ch`, separate pull request) | [ ] |
 | 10 | Update `federation.md` and these tables after the implementation | [ ] |

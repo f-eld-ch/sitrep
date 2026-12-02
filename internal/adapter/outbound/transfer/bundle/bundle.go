@@ -11,7 +11,6 @@
 package bundle
 
 import (
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,11 +23,11 @@ import (
 
 var (
 	// ErrInvalid means the bundle is malformed, was cut off, or does not match its own hashes.
-	ErrInvalid = errors.New("bundle: invalid")
+	ErrInvalid = outbound.ErrBundleInvalid
 	// ErrUnsupported means the bundle uses a format or feature this version does not know.
-	ErrUnsupported = errors.New("bundle: unsupported")
+	ErrUnsupported = outbound.ErrBundleUnsupported
 	// ErrTooLarge means the bundle exceeds a configured limit.
-	ErrTooLarge = errors.New("bundle: too large")
+	ErrTooLarge = outbound.ErrBundleTooLarge
 )
 
 const (

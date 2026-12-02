@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -366,4 +367,18 @@ func (s *TransferService) recordExport(
 	_ = s.notifier.Notify(ctx)
 
 	return nil
+}
+
+// rawOf returns the JSON payload of an event read from a store or a bundle.
+func rawOf(e eventsourcing.Event) jsontext.Value {
+	if raw, ok := e.Data.(jsontext.Value); ok {
+		return raw
+	}
+
+	b, err := json.Marshal(e.Data)
+	if err != nil {
+		return nil
+	}
+
+	return b
 }

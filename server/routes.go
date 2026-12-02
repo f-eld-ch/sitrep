@@ -62,7 +62,7 @@ func (s *Server) RegisterMiddlewares() {
 	if len(s.allowedOrigins) > 0 {
 		s.router.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 			AllowOrigins:  s.allowedOrigins,
-			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodOptions},
+			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodOptions},
 			AllowHeaders:  []string{"Content-Type", "Authorization", "X-Sitrep-Upload"},
 			ExposeHeaders: []string{"Content-Length"},
 		}))

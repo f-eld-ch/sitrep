@@ -81,6 +81,11 @@ attachments:
   backend: ""
   maxSize: 25mb
 
+# Incident import: uploaded bundles are kept here until they are imported. With more than one
+# replica the directory must be shared, or requests of one upload must reach the same pod.
+incidentImport:
+  maxSize: 1gb
+
 telemetry:
   disabled: false
 

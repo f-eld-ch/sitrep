@@ -55,6 +55,7 @@ type Stack struct {
 	Resources             inbound.ResourceService
 	Timeline              inbound.TimelineService
 	Transfer              inbound.TransferService
+	Imports               inbound.ImportService
 	Tiles                 inbound.TileService
 	IncidentAccessChecker outbound.IncidentAccessChecker
 	GlobalAccessChecker   outbound.GlobalAccessChecker
@@ -153,6 +154,7 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 		Schadenplaetze:        stack.Schadenplaetze,
 		Resources:             stack.Resources,
 		Timeline:              stack.Timeline,
+		Imports:               stack.Imports,
 		IncidentAccessChecker: stack.IncidentAccessChecker,
 		GlobalAccessChecker:   stack.GlobalAccessChecker,
 		AccessQueries:         stack.AccessQueries,
@@ -209,6 +211,10 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 		apiv2.GET("/incidents/:id/export", exportIncident(stack.Transfer))
 	}
 
+	if stack.Imports != nil {
+		apiv2.PUT("/incidents/import/:id", uploadImportChunk(stack.Imports))
+	}
+
 	if stack.Tiles != nil {
 		registerTiles(apiv2, stack.Tiles)
 	}
@@ -262,6 +268,14 @@ func logAndPresentError(ctx context.Context, e error) *gqlerror.Error {
 		code = "INVALID_PARENT_INCIDENT"
 	case errors.Is(e, shared.ErrSchadenplatzMerged):
 		code = "SCHADENPLATZ_MERGED"
+	case errors.Is(e, shared.ErrImportInvalid):
+		code = "IMPORT_INVALID"
+	case errors.Is(e, shared.ErrImportUnsupported):
+		code = "IMPORT_UNSUPPORTED"
+	case errors.Is(e, shared.ErrImportExists):
+		code = "IMPORT_EXISTS"
+	case errors.Is(e, shared.ErrNotSupported):
+		code = "NOT_SUPPORTED"
 	case errors.Is(e, shared.ErrConflict):
 		code = "CONFLICT"
 	default:

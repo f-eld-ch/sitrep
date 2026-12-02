@@ -178,6 +178,13 @@ var (
 	ErrInvalidInput      = errors.New("INVALID_INPUT")
 	ErrInvalidParent     = errors.New("INVALID_PARENT_INCIDENT")
 	ErrConflict          = errors.New("CONFLICT")
+
+	// ErrImportInvalid means an uploaded bundle is damaged, cut off or does not match its own hashes.
+	ErrImportInvalid = errors.New("IMPORT_INVALID")
+	// ErrImportUnsupported means a bundle needs a newer version of this server or uses a feature it lacks.
+	ErrImportUnsupported = errors.New("IMPORT_UNSUPPORTED")
+	// ErrImportExists means the incident of a bundle already exists on this server.
+	ErrImportExists = errors.New("IMPORT_EXISTS")
 	// ErrNotSupported is returned when the requested operation is not enabled
 	// in this deployment (e.g. attachments storage is not configured).
 	ErrNotSupported = errors.New("NOT_SUPPORTED")
@@ -225,3 +232,19 @@ func (e ValidationError) Error() string {
 }
 
 func (e ValidationError) Unwrap() error { return ErrInvalidInput }
+
+// allowedAttachmentTypes is the set of MIME types permitted for attachments.
+// SVG and HTML are intentionally excluded to prevent stored XSS.
+var allowedAttachmentTypes = map[string]bool{
+	"image/jpeg":      true,
+	"image/png":       true,
+	"image/gif":       true,
+	"image/webp":      true,
+	"image/tiff":      true,
+	"application/pdf": true,
+	"application/zip": true,
+}
+
+// IsAllowedAttachmentType reports whether files of this media type (without parameters) may be
+// attached to a message, whether uploaded or imported.
+func IsAllowedAttachmentType(mediaType string) bool { return allowedAttachmentTypes[mediaType] }

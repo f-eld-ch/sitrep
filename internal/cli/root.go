@@ -264,6 +264,14 @@ func validateConfig(v *viper.Viper) error {
 	}
 
 	// Validate attachment config only when attachments are enabled.
+	rawImportSize := v.GetString("import.max-size")
+	if !validSizePattern.MatchString(rawImportSize) || v.GetSizeInBytes("import.max-size") == 0 {
+		return fmt.Errorf(
+			"invalid import.max-size %q: use bytes or a kb/mb/gb suffix greater than zero (e.g. 1gb)",
+			rawImportSize,
+		)
+	}
+
 	if v.GetBool("storage.attachments.enabled") {
 		backend := v.GetString("storage.attachments.backend")
 		switch backend {

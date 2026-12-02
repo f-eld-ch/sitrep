@@ -1,0 +1,425 @@
+package service_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/bundle"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/staging"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
+	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
+	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
+	"github.com/f-eld-ch/sitrep/internal/core/service"
+	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
+)
+
+// importStack is a complete in-memory server that can export and import.
+type importStack struct {
+	store    *inmem.EventStore
+	blobs    *memBlobStore
+	counter  *inmem.MessageCounter
+	factory  *service.Factory
+	exp      *exportStack
+	imp      *service.ImportService
+	accesses *eventstore.IncidentAccessRepository
+	incRepo  *eventstore.IncidentRepository
+	msgRepo  *eventstore.MessageRepository
+}
+
+// flakyStore fails AppendReplicated on a chosen call, to interrupt an import.
+type flakyStore struct {
+	outbound.EventTransferStore
+	calls, failOn int
+}
+
+func (f *flakyStore) AppendReplicated(
+	ctx context.Context, id uuid.UUID, events []eventsourcing.Event,
+) (outbound.Cursor, error) {
+	f.calls++
+	if f.calls == f.failOn {
+		return nil, errors.New("disk full")
+	}
+
+	return f.EventTransferStore.AppendReplicated(ctx, id, events)
+}
+
+func newImportStack(t *testing.T, failOn int, global outbound.GlobalAccessChecker) *importStack {
+	t.Helper()
+
+	exp := newExportStack(t, true, nil)
+	store := exp.store
+	counter := inmem.NewMessageCounter()
+	blobs := exp.blobs
+
+	opts := []service.FactoryOption{
+		service.WithTransactor(inmem.NewTransactor()),
+		service.WithClock(fixedClock{t: testAt.Add(48 * time.Hour)}),
+		service.WithIDs(inmem.UUIDGen{}),
+		service.WithNotifier(inmem.NewNotifier()),
+		service.WithMessageCounter(counter),
+		service.WithIncidentHierarchyGuard(inmem.NewIncidentHierarchyGuard(store)),
+		service.WithIncidentAccessRepository(eventstore.NewIncidentAccessRepository(store)),
+		service.WithBlobStore(blobs),
+	}
+	if global != nil {
+		opts = append(opts, service.WithGlobalAccessChecker(global))
+	}
+
+	factory := service.NewFactory(opts...)
+	incRepo := eventstore.NewIncidentRepository(store)
+	flaky := &flakyStore{EventTransferStore: store, failOn: failOn}
+
+	stg, err := staging.New(t.TempDir())
+	require.NoError(t, err)
+
+	imp := factory.ImportService(t.Context(), service.ImportDeps{
+		Events: flaky, Codec: bundle.Codec{}, Staging: stg, Incidents: incRepo,
+		Transfers:  eventstore.NewIncidentTransferRepository(store),
+		Linker:     factory.IncidentService(incRepo, eventstore.NewLayerRepository(store)),
+		InstanceID: "dest", Version: "test",
+	})
+
+	return &importStack{
+		store: store, blobs: blobs, counter: counter, factory: factory, exp: exp, imp: imp,
+		accesses: eventstore.NewIncidentAccessRepository(store), incRepo: incRepo,
+		msgRepo: eventstore.NewMessageRepository(store),
+	}
+}
+
+// exported returns a bundle of a seeded incident of the stack's export side.
+func (s *importStack) exported(t *testing.T) (shared.IncidentID, []byte) {
+	t.Helper()
+
+	id, _ := seedExportIncident(t, s.exp, pngBytes)
+
+	var out bytes.Buffer
+
+	_, err := s.exp.transfer.ExportIncident(ctx(), id, inbound.ExportOptions{WithAttachments: true}, &out, testActor)
+	require.NoError(t, err)
+
+	return id, out.Bytes()
+}
+
+func (s *importStack) upload(t *testing.T, data []byte) uuid.UUID {
+	t.Helper()
+
+	st, err := s.imp.BeginImport(ctx(), testActor)
+	require.NoError(t, err)
+
+	// Two chunks, to exercise the resumable upload.
+	half := len(data) / 2
+	_, err = s.imp.AppendImportChunk(ctx(), st.ID, 0, bytes.NewReader(data[:half]), testActor)
+	require.NoError(t, err)
+	_, err = s.imp.AppendImportChunk(ctx(), st.ID, int64(half), bytes.NewReader(data[half:]), testActor)
+	require.NoError(t, err)
+
+	return st.ID
+}
+
+func (s *importStack) confirm(t *testing.T, id uuid.UUID, opts inbound.ImportOptions) inbound.ImportStatus {
+	t.Helper()
+
+	_, err := s.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+
+	_, err = s.imp.ConfirmImport(ctx(), id, opts, testActor)
+	require.NoError(t, err)
+
+	s.imp.Wait()
+
+	st, err := s.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+
+	return st
+}
+
+func (s *importStack) eventsOf(t *testing.T, id shared.IncidentID) []eventsourcing.Event {
+	t.Helper()
+
+	var (
+		all    []eventsourcing.Event
+		cursor outbound.Cursor
+	)
+
+	for {
+		batch, next, err := s.store.ReadIncident(ctx(), uuid.UUID(id), cursor, 100)
+		require.NoError(t, err)
+
+		if len(batch) == 0 {
+			return all
+		}
+
+		cursor = next
+
+		all = append(all, batch...)
+	}
+}
+
+func contentEvents(events []eventsourcing.Event) []eventsourcing.Event {
+	var out []eventsourcing.Event
+
+	for _, e := range events {
+		if e.StreamType != "IncidentAccess" && e.StreamType != "IncidentTransfer" {
+			out = append(out, e)
+		}
+	}
+
+	return out
+}
+
+func TestImportService_CopyIntoTheSameServer(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	src, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	require.NotNil(t, st.IncidentID)
+	assert.NotEqual(t, src, *st.IncidentID, "a copy gets its own ID")
+	assert.Equal(t, "Übung", st.Preview.IncidentName)
+
+	srcEvents, copyEvents := contentEvents(s.eventsOf(t, src)), contentEvents(s.eventsOf(t, *st.IncidentID))
+	assert.Len(t, copyEvents, len(srcEvents))
+
+	for _, e := range copyEvents {
+		assert.NotContains(t, srcEvents, e)
+		assert.Contains(t, e.Metadata, eventsourcing.OriginMetadataKey, "imported events record where they came from")
+	}
+
+	// The importer owns it, and the audit trail says where it came from.
+	acc, err := s.accesses.Load(ctx(), *st.IncidentID)
+	require.NoError(t, err)
+	assert.True(t, acc.IsOwner(testActor.Sub))
+
+	// The next message continues the numbering instead of starting over.
+	next, err := s.counter.Next(ctx(), *st.IncidentID)
+	require.NoError(t, err)
+	assert.Equal(t, 2, next)
+
+	// The attachment travelled to the new key.
+	assert.Equal(t, 2, s.blobs.count())
+}
+
+func TestImportService_VerbatimIsRefusedWhereTheIncidentExists(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	_, err := s.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+
+	_, err = s.imp.ConfirmImport(ctx(), id, inbound.ImportOptions{Mode: inbound.ImportVerbatim}, testActor)
+	require.ErrorIs(t, err, shared.ErrImportExists)
+}
+
+func TestImportService_VerbatimOnAnotherServerKeepsEveryHash(t *testing.T) {
+	src := newImportStack(t, 0, nil)
+	srcID, data := src.exported(t)
+
+	dst := newImportStack(t, 0, nil)
+	id := dst.upload(t, data)
+
+	st := dst.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportVerbatim})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	assert.Equal(t, srcID, *st.IncidentID)
+
+	want, got := contentEvents(src.eventsOf(t, srcID)), contentEvents(dst.eventsOf(t, srcID))
+	require.Len(t, got, len(want))
+
+	for i := range want {
+		wh, err := eventsourcing.CanonicalHash(want[i])
+		require.NoError(t, err)
+		gh, err := eventsourcing.CanonicalHash(got[i])
+		require.NoError(t, err)
+		assert.Equal(t, wh, gh, "event %d", i)
+	}
+}
+
+func TestImportService_ShiftedCopyMovesAllTimes(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	src, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy, Shift: inbound.ShiftToNow})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+
+	srcEvents, copyEvents := contentEvents(s.eventsOf(t, src)), contentEvents(s.eventsOf(t, *st.IncidentID))
+	_, newest := latestTime(copyEvents)
+
+	assert.True(t, newest.Equal(testAt.Add(48*time.Hour)), "the newest entry moves to now, got %s", newest)
+
+	// Intervals between events stay the same.
+	first, last := srcEvents[0].OccurredAt, srcEvents[len(srcEvents)-1].OccurredAt
+	assert.Equal(t, last.Sub(first), copyEvents[len(copyEvents)-1].OccurredAt.Sub(copyEvents[0].OccurredAt))
+}
+
+func latestTime(events []eventsourcing.Event) (int, time.Time) {
+	idx, latest := 0, events[0].OccurredAt
+
+	for i, e := range events {
+		if e.OccurredAt.After(latest) {
+			idx, latest = i, e.OccurredAt
+		}
+	}
+
+	return idx, latest
+}
+
+func TestImportService_InterruptedImportIsInvisibleAndResumes(t *testing.T) {
+	// The first write of events fails, as if the disk were full.
+	s := newImportStack(t, 1, nil)
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "FAILED", st.State)
+	assert.Nil(t, st.IncidentID, "an unfinished import does not hand out its incident")
+
+	target := hiddenIncident(t, s)
+
+	acc, err := s.accesses.Load(ctx(), target)
+	require.NoError(t, err, "the hidden access stream exists before any event")
+	assert.Equal(t, access.Restricted, acc.Mode())
+	assert.False(t, acc.HasAnyOwner(), "nobody can see an unfinished import")
+
+	// Confirming again completes the same incident.
+	_, err = s.imp.ConfirmImport(ctx(), id, inbound.ImportOptions{Mode: inbound.ImportCopy}, testActor)
+	require.NoError(t, err)
+	s.imp.Wait()
+
+	st, err = s.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	assert.Equal(t, target, *st.IncidentID)
+
+	acc, err = s.accesses.Load(ctx(), target)
+	require.NoError(t, err)
+	assert.True(t, acc.IsOwner(testActor.Sub))
+
+	events := contentEvents(s.eventsOf(t, target))
+	seen := map[string]bool{}
+
+	for _, e := range events {
+		k := fmt.Sprintf("%s/%s/%d", e.StreamType, e.StreamID, e.Version)
+		assert.False(t, seen[k], "no event is written twice")
+
+		seen[k] = true
+	}
+}
+
+// hiddenIncident finds the one incident whose access stream has no owner.
+func hiddenIncident(t *testing.T, s *importStack) shared.IncidentID {
+	t.Helper()
+
+	var found []shared.IncidentID
+
+	events, _, err := s.store.Read(ctx(), nil, 1000)
+	require.NoError(t, err)
+
+	for _, e := range events {
+		if e.StreamType != "IncidentAccess" {
+			continue
+		}
+
+		a, err := s.accesses.Load(ctx(), shared.IncidentID(e.StreamID))
+		require.NoError(t, err)
+
+		if !a.HasAnyOwner() {
+			found = append(found, shared.IncidentID(e.StreamID))
+		}
+	}
+
+	require.Len(t, found, 1)
+
+	return found[0]
+}
+
+func TestImportService_TamperedBundleIsRefusedInThePreview(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+
+	bad := bytes.Clone(data)
+	bad[len(bad)/2] ^= 0xff
+
+	id := s.upload(t, bad)
+
+	_, err := s.imp.PreviewImport(ctx(), id, testActor)
+	require.ErrorIs(t, err, shared.ErrImportInvalid)
+}
+
+type denyGlobal struct{}
+
+func (denyGlobal) Can(context.Context, string, access.GlobalAction) (bool, error) { return false, nil }
+
+func TestImportService_NeedsSystemAdmin(t *testing.T) {
+	s := newImportStack(t, 0, denyGlobal{})
+
+	_, err := s.imp.BeginImport(ctx(), testActor)
+	require.ErrorIs(t, err, shared.ErrForbidden)
+}
+
+func TestImportService_UploadRulesAndOwnership(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+
+	st, err := s.imp.BeginImport(ctx(), testActor)
+	require.NoError(t, err)
+
+	_, err = s.imp.AppendImportChunk(ctx(), st.ID, 5, bytes.NewReader([]byte("x")), testActor)
+	require.Error(t, err, "a chunk must continue where the file ends")
+
+	other := testActor
+	other.Sub = "someone-else"
+	_, err = s.imp.GetImportStatus(ctx(), st.ID, other)
+	require.ErrorIs(t, err, shared.ErrNotFound, "another user's upload does not exist for you")
+
+	require.NoError(t, s.imp.DiscardImport(ctx(), st.ID, testActor))
+	_, err = s.imp.GetImportStatus(ctx(), st.ID, testActor)
+	require.ErrorIs(t, err, shared.ErrNotFound)
+}
+
+func TestImportService_ShiftNeedsACopy(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+	dst := newImportStack(t, 0, nil)
+	_ = s
+	id := dst.upload(t, data)
+
+	_, err := dst.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+
+	_, err = dst.imp.ConfirmImport(ctx(), id,
+		inbound.ImportOptions{Mode: inbound.ImportVerbatim, Shift: inbound.ShiftToNow}, testActor)
+	require.ErrorIs(t, err, shared.ErrInvalidInput)
+}
+
+// pngBytes starts with the PNG signature, so it is sniffed as an allowed image type.
+var pngBytes = append([]byte("\x89PNG\r\n\x1a\n"), []byte("not really an image")...)
+
+func TestImportService_AttachmentOfADisallowedTypeIsSkippedWithAWarning(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+
+	id, _ := seedExportIncident(t, s.exp, []byte("plain text is not an allowed attachment"))
+
+	var out bytes.Buffer
+
+	_, err := s.exp.transfer.ExportIncident(ctx(), id, inbound.ExportOptions{WithAttachments: true}, &out, testActor)
+	require.NoError(t, err)
+
+	upload := s.upload(t, out.Bytes())
+	st := s.confirm(t, upload, inbound.ImportOptions{Mode: inbound.ImportCopy})
+
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	assert.Len(t, st.Warnings, 1)
+	assert.Equal(t, 1, s.blobs.count(), "only the original file exists")
+}

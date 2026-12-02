@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,8 +26,10 @@ import (
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/bundle"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/staging"
 	pguser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/postgres"
 	squser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/sqlite"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/message"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
 	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 	"github.com/f-eld-ch/sitrep/internal/core/service"
@@ -52,6 +55,7 @@ type stack struct {
 	ResourceSvc           inbound.ResourceService
 	TimelineSvc           inbound.TimelineService
 	TransferSvc           inbound.TransferService
+	ImportSvc             *service.ImportService
 	Queries               outbound.Queries
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
@@ -74,6 +78,7 @@ type stackConfig struct {
 	autoCloseDays   uint
 	autoArchiveDays uint
 	attCfg          attachmentConfig
+	impCfg          importConfig
 }
 
 func withDSN(dsn string) stackOption { return func(c *stackConfig) { c.dsn = dsn } }
@@ -83,6 +88,10 @@ func withAutoClose(days uint) stackOption {
 
 func withAutoArchive(days uint) stackOption {
 	return func(c *stackConfig) { c.autoArchiveDays = days }
+}
+
+func withImportConfig(cfg importConfig) stackOption {
+	return func(c *stackConfig) { c.impCfg = cfg }
 }
 
 func withAttachmentConfig(cfg attachmentConfig) stackOption {
@@ -98,16 +107,28 @@ func buildStack(ctx context.Context, opts ...stackOption) (*stack, error) {
 		o(cfg)
 	}
 
+	dir := cfg.impCfg.dir
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "sitrep-import")
+	}
+
+	staged, err := staging.New(dir)
+	if err != nil {
+		return nil, fmt.Errorf("import staging directory: %w", err)
+	}
+
+	cfg.impCfg.staging = staged
+
 	if cfg.dsn == "" {
 		slog.WarnContext(ctx, "no database_url set, using in-memory stores (data will not persist)")
-		return buildInmemStack(ctx, cfg.attCfg)
+		return buildInmemStack(ctx, cfg.attCfg, cfg.impCfg)
 	}
 
 	if migrations.IsSQLiteDSN(cfg.dsn) {
-		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg)
+		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg)
 	}
 
-	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg)
+	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg)
 }
 
 // buildBlobStore constructs the BlobStore for the given config and returns a teardown function.
@@ -171,7 +192,7 @@ func buildBlobStore(ctx context.Context, pool *pgxpool.Pool, cfg attachmentConfi
 // ── Postgres ──────────────────────────────────────────────────────────────────
 
 func buildPostgresStack(
-	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig,
+	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig, impCfg importConfig,
 ) (*stack, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -262,6 +283,11 @@ func buildPostgresStack(
 	projLock := pgstore.NewProjectorLock(pool)
 
 	incidentSvcPg := factory.IncidentService(repos, layers)
+
+	importSvc := newImportService(
+		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcPg, impCfg,
+	)
+
 	incidentSvcPg.WithSchadenplatzRepository(schadenplaetze)
 	incidentSvcPg.WithMessageSource(queries, messages)
 
@@ -305,6 +331,7 @@ func buildPostgresStack(
 		TransferSvc: factory.TransferService(
 			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
 		),
+		ImportSvc:             importSvc,
 		Queries:               queries,
 		AccessQueries:         pgAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -323,7 +350,7 @@ func buildPostgresStack(
 
 // ── In-memory ─────────────────────────────────────────────────────────────────
 
-func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, error) {
+func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg importConfig) (*stack, error) {
 	store := inmem.NewEventStore()
 	tx := inmem.NewTransactor()
 	notifier := inmem.NewNotifier()
@@ -411,6 +438,11 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 	}()
 
 	incidentSvcInmem := factory.IncidentService(repos, layers)
+
+	importSvc := newImportService(
+		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcInmem, impCfg,
+	)
+
 	incidentSvcInmem.WithSchadenplatzRepository(schadenplaetzeInmem)
 	incidentSvcInmem.WithMessageSource(queries, messages)
 
@@ -426,6 +458,7 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 		TransferSvc: factory.TransferService(
 			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
 		),
+		ImportSvc:             importSvc,
 		Queries:               queries,
 		AccessQueries:         inmemAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -443,7 +476,7 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 // ── SQLite ────────────────────────────────────────────────────────────────────
 
 func buildSQLiteStack(
-	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig,
+	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig, impCfg importConfig,
 ) (*stack, error) {
 	path := sqlitePathFromDSN(dsn)
 
@@ -532,6 +565,11 @@ func buildSQLiteStack(
 	}
 
 	incidentSvcSq := factory.IncidentService(repos, layers)
+
+	importSvc := newImportService(
+		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcSq, impCfg,
+	)
+
 	incidentSvcSq.WithSchadenplatzRepository(schadenplaetzeSq)
 	incidentSvcSq.WithMessageSource(queries, messages)
 
@@ -573,6 +611,7 @@ func buildSQLiteStack(
 		TransferSvc: factory.TransferService(
 			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
 		),
+		ImportSvc:             importSvc,
 		Queries:               queries,
 		AccessQueries:         sqAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -602,4 +641,39 @@ func instanceID() string {
 	}
 
 	return host
+}
+
+// importConfig carries the import settings derived from viper flags.
+type importConfig struct {
+	// dir holds uploaded bundles until they are imported. Empty means a directory under the
+	// operating system's temporary directory.
+	dir string
+	// staging is opened from dir by buildStack, before any other resource exists.
+	staging outbound.ImportStaging
+	// maxSize is the largest bundle that is accepted.
+	maxSize int64
+}
+
+// newImportService creates the import service with its staging directory.
+func newImportService(
+	ctx context.Context,
+	factory *service.Factory,
+	store outbound.EventTransferStore,
+	incidents outbound.IncidentRepository,
+	transfers outbound.IncidentTransferRepository,
+	linker service.ParentLinker,
+	cfg importConfig,
+) *service.ImportService {
+	return factory.ImportService(ctx, service.ImportDeps{
+		Events:        store,
+		Codec:         bundle.Codec{},
+		Staging:       cfg.staging,
+		Incidents:     incidents,
+		Transfers:     transfers,
+		Linker:        linker,
+		MaxUploadSize: cfg.maxSize,
+		MaxBlobSize:   message.MaxAttachmentSize,
+		InstanceID:    instanceID(),
+		Version:       Version,
+	})
 }

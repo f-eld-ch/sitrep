@@ -738,6 +738,28 @@ func (s *IncidentService) LinkIncidentParent(
 	childID, parentID shared.IncidentID,
 	actor identity.Actor,
 ) (inbound.IncidentState, error) {
+	return s.linkParent(ctx, childID, parentID, actor, true)
+}
+
+// LinkImportedIncident links an incident that was just imported under a parent. The importer is
+// not checked against the child: its access grants are written in the same step and the access
+// read model has not caught up yet. The caller has checked the importer's right to import.
+func (s *IncidentService) LinkImportedIncident(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+) error {
+	_, err := s.linkParent(ctx, childID, parentID, actor, false)
+
+	return err
+}
+
+func (s *IncidentService) linkParent(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+	checkAccess bool,
+) (inbound.IncidentState, error) {
 	ctx, span := s.tracer.Start(ctx, "IncidentService.LinkIncidentParent",
 		trace.WithAttributes(
 			attribute.String("incident.child_id", childID.String()),
@@ -755,8 +777,10 @@ func (s *IncidentService) LinkIncidentParent(
 	var state inbound.IncidentState
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
-			return err
+		if checkAccess {
+			if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
+				return err
+			}
 		}
 
 		release, err := s.lockHierarchy(ctx)

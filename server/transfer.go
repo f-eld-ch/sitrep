@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
+	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 	"github.com/f-eld-ch/sitrep/internal/platform/identity"
 )
 
@@ -104,3 +106,60 @@ func transferErrorToHTTP(c *echo.Context, err error) error {
 }
 
 var _ io.Writer = (*lazyHeaderWriter)(nil)
+
+// maxImportChunk bounds one upload request. Clients send smaller chunks, so a proxy with a body
+// limit (the example ingress allows 30m) accepts them.
+const maxImportChunk = 32 << 20
+
+// uploadImportChunk handles PUT /api/v2/incidents/import/:id?offset=N, which appends the body to
+// an upload. A client resumes after an interruption by asking for the size (GET) and continuing
+// from there; a chunk at the wrong offset is answered with 409 and the current size.
+func uploadImportChunk(imports inbound.ImportService) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		// CSRF: requiring a custom header forces a preflight on cross-origin requests.
+		if c.Request().Header.Get("X-Sitrep-Upload") != "1" {
+			return c.JSON(http.StatusForbidden, map[string]string{"error": "missing X-Sitrep-Upload header"})
+		}
+
+		actor, err := identity.ActorFrom(c.Request().Context())
+		if err != nil {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthenticated"})
+		}
+
+		id, err := uuid.Parse(c.Param("id"))
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid import id"})
+		}
+
+		offset, err := strconv.ParseInt(c.QueryParam("offset"), 10, 64)
+		if err != nil || offset < 0 {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid offset"})
+		}
+
+		body := http.MaxBytesReader(c.Response(), c.Request().Body, maxImportChunk)
+
+		size, err := imports.AppendImportChunk(c.Request().Context(), id, offset, body, actor)
+		if err != nil {
+			return importErrorToHTTP(c, err)
+		}
+
+		return c.JSON(http.StatusOK, map[string]int64{"size": size})
+	}
+}
+
+func importErrorToHTTP(c *echo.Context, err error) error {
+	if off, ok := errors.AsType[outbound.StagingOffsetError](err); ok {
+		return c.JSON(http.StatusConflict, map[string]any{"error": off.Error(), "size": off.Size})
+	}
+
+	var tooBig *http.MaxBytesError
+
+	switch {
+	case errors.Is(err, outbound.ErrStagingTooLarge), errors.As(err, &tooBig):
+		return c.JSON(http.StatusRequestEntityTooLarge, map[string]string{"error": "upload is too large"})
+	case errors.Is(err, shared.ErrConflict):
+		return c.JSON(http.StatusConflict, map[string]string{"error": err.Error()})
+	default:
+		return transferErrorToHTTP(c, err)
+	}
+}

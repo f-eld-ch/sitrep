@@ -77,7 +77,7 @@ func (r *Rekeyer) Event(e eventsourcing.Event) (eventsourcing.Event, error) {
 				return nil
 			}
 
-			mapped, err := r.mapStorageKey(v.String())
+			mapped, err := r.MapStorageKey(v.String())
 			if err != nil {
 				return err
 			}
@@ -97,9 +97,9 @@ func (r *Rekeyer) Event(e eventsourcing.Event) (eventsourcing.Event, error) {
 	return out, nil
 }
 
-// mapStorageKey rewrites incidents/<incidentID>/<attachmentID>. A key in another shape
+// MapStorageKey rewrites incidents/<incidentID>/<attachmentID>. A key in another shape
 // cannot be moved safely, so it is refused.
-func (r *Rekeyer) mapStorageKey(key string) (string, error) {
+func (r *Rekeyer) MapStorageKey(key string) (string, error) {
 	parts := strings.Split(key, "/")
 	if len(parts) != 3 || parts[0] != "incidents" {
 		return "", fmt.Errorf("unrecognised storage key %q", key)

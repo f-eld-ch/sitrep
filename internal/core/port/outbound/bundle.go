@@ -1,6 +1,7 @@
 package outbound
 
 import (
+	"errors"
 	"io"
 	"time"
 
@@ -113,3 +114,13 @@ type BundleCodec interface {
 	NewWriter(w io.Writer, compress bool) (BundleWriter, error)
 	NewReader(r io.Reader, limits BundleLimits) BundleReader
 }
+
+// Errors a BundleReader returns, so that the core can tell them apart without importing the codec.
+var (
+	// ErrBundleInvalid means the bundle is malformed, was cut off, or does not match its own hashes.
+	ErrBundleInvalid = errors.New("bundle: invalid")
+	// ErrBundleUnsupported means the bundle uses a format or feature this version does not know.
+	ErrBundleUnsupported = errors.New("bundle: unsupported")
+	// ErrBundleTooLarge means the bundle exceeds a configured limit.
+	ErrBundleTooLarge = errors.New("bundle: too large")
+)

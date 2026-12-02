@@ -66,6 +66,17 @@ type CasualtyDeltasInput struct {
 	Eingeschlossene int `json:"eingeschlossene"`
 }
 
+type ConfirmIncidentImportInput struct {
+	Mode ImportMode `json:"mode"`
+	// Only for COPY.
+	ShiftKind *ImportShiftKind `json:"shiftKind,omitempty"`
+	ShiftTo   *time.Time       `json:"shiftTo,omitempty"`
+	// Keep clock times across daylight saving: the shift is a whole number of days.
+	WholeDays *bool `json:"wholeDays,omitempty"`
+	// Link the imported incident under this one.
+	ParentID *string `json:"parentId,omitempty"`
+}
+
 type CreateIncidentInput struct {
 	Name string `json:"name"`
 	// Access mode for the incident; omitted defaults to OPEN_OPERATIONAL.
@@ -252,6 +263,47 @@ type IncidentAccessGrant struct {
 	PrincipalID   string              `json:"principalId"`
 	PrincipalName string              `json:"principalName"`
 	Role          IncidentRole        `json:"role"`
+}
+
+// An incident import: an upload, then a preview, then a background job.
+type IncidentImport struct {
+	ID              string                 `json:"id"`
+	State           ImportState            `json:"state"`
+	UploadedBytes   int                    `json:"uploadedBytes"`
+	Preview         *IncidentImportPreview `json:"preview,omitempty"`
+	ProcessedEvents int                    `json:"processedEvents"`
+	TotalEvents     int                    `json:"totalEvents"`
+	// Set once the import is done.
+	IncidentID   *string  `json:"incidentId,omitempty"`
+	Warnings     []string `json:"warnings"`
+	ErrorCode    *string  `json:"errorCode,omitempty"`
+	ErrorMessage *string  `json:"errorMessage,omitempty"`
+}
+
+// What reading an uploaded incident bundle found out.
+type IncidentImportPreview struct {
+	SourceInstance      string    `json:"sourceInstance"`
+	SitrepVersion       string    `json:"sitrepVersion"`
+	SourceIncidentID    string    `json:"sourceIncidentId"`
+	IncidentName        string    `json:"incidentName"`
+	ExportedAt          time.Time `json:"exportedAt"`
+	FirstEventAt        time.Time `json:"firstEventAt"`
+	LastEventAt         time.Time `json:"lastEventAt"`
+	Events              int       `json:"events"`
+	Messages            int       `json:"messages"`
+	Layers              int       `json:"layers"`
+	Features            int       `json:"features"`
+	Resources           int       `json:"resources"`
+	Schadenplaetze      int       `json:"schadenplaetze"`
+	Attachments         int       `json:"attachments"`
+	AttachmentBytes     int       `json:"attachmentBytes"`
+	IncludesAttachments bool      `json:"includesAttachments"`
+	// Event types this server does not know; the import is refused while there are any.
+	Unsupported []string `json:"unsupported"`
+	// The incident already exists on this server.
+	Exists bool `json:"exists"`
+	// Bundles are not signed yet, so their origin cannot be verified.
+	Signed bool `json:"signed"`
 }
 
 // The review of an incident's messages, for the discussion after the operation. Computed from the
@@ -868,6 +920,190 @@ func (e *GlobalRole) UnmarshalJSON(b []byte) error {
 }
 
 func (e GlobalRole) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How an imported incident is placed on this server.
+type ImportMode string
+
+const (
+	// Keep every ID. Refused when the incident already exists here.
+	ImportModeVerbatim ImportMode = "VERBATIM"
+	// Give the incident and everything in it new IDs.
+	ImportModeCopy ImportMode = "COPY"
+)
+
+var AllImportMode = []ImportMode{
+	ImportModeVerbatim,
+	ImportModeCopy,
+}
+
+func (e ImportMode) IsValid() bool {
+	switch e {
+	case ImportModeVerbatim, ImportModeCopy:
+		return true
+	}
+	return false
+}
+
+func (e ImportMode) String() string {
+	return string(e)
+}
+
+func (e *ImportMode) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportMode(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportMode", str)
+	}
+	return nil
+}
+
+func (e ImportMode) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportMode) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How the times of an imported copy move.
+type ImportShiftKind string
+
+const (
+	ImportShiftKindNone ImportShiftKind = "NONE"
+	// Move the newest entry to now.
+	ImportShiftKindToNow ImportShiftKind = "TO_NOW"
+	// Move the newest entry to a chosen time.
+	ImportShiftKindToTime ImportShiftKind = "TO_TIME"
+)
+
+var AllImportShiftKind = []ImportShiftKind{
+	ImportShiftKindNone,
+	ImportShiftKindToNow,
+	ImportShiftKindToTime,
+}
+
+func (e ImportShiftKind) IsValid() bool {
+	switch e {
+	case ImportShiftKindNone, ImportShiftKindToNow, ImportShiftKindToTime:
+		return true
+	}
+	return false
+}
+
+func (e ImportShiftKind) String() string {
+	return string(e)
+}
+
+func (e *ImportShiftKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportShiftKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportShiftKind", str)
+	}
+	return nil
+}
+
+func (e ImportShiftKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportShiftKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportShiftKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where an import is in its life.
+type ImportState string
+
+const (
+	ImportStateUploading   ImportState = "UPLOADING"
+	ImportStateUploaded    ImportState = "UPLOADED"
+	ImportStateReady       ImportState = "READY"
+	ImportStateImporting   ImportState = "IMPORTING"
+	ImportStateDone        ImportState = "DONE"
+	ImportStateFailed      ImportState = "FAILED"
+	ImportStateInterrupted ImportState = "INTERRUPTED"
+)
+
+var AllImportState = []ImportState{
+	ImportStateUploading,
+	ImportStateUploaded,
+	ImportStateReady,
+	ImportStateImporting,
+	ImportStateDone,
+	ImportStateFailed,
+	ImportStateInterrupted,
+}
+
+func (e ImportState) IsValid() bool {
+	switch e {
+	case ImportStateUploading, ImportStateUploaded, ImportStateReady, ImportStateImporting, ImportStateDone, ImportStateFailed, ImportStateInterrupted:
+		return true
+	}
+	return false
+}
+
+func (e ImportState) String() string {
+	return string(e)
+}
+
+func (e *ImportState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportState", str)
+	}
+	return nil
+}
+
+func (e ImportState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
