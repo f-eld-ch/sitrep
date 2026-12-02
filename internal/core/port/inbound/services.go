@@ -417,6 +417,29 @@ type TimelineService interface {
 	SchadenplaetzeAsOf(ctx context.Context, incidentID shared.IncidentID, asOf time.Time) ([]SchadenplatzState, error)
 }
 
+// TourCompletion is the newest version of a tour of the UI that a user has completed.
+type TourCompletion struct {
+	TourID      string
+	Version     int
+	CompletedAt time.Time
+}
+
+// TourService is the driving port for the tours of the UI a user has completed.
+type TourService interface {
+	// ListTourCompletions returns the tours the actor has completed, ordered by tour ID.
+	ListTourCompletions(ctx context.Context, actor identity.Actor) ([]TourCompletion, error)
+
+	// RecordTourCompletion records that the actor completed a version of a tour and returns the
+	// completion as stored. Completing an older version than the one recorded changes nothing and
+	// returns the recorded one.
+	RecordTourCompletion(
+		ctx context.Context,
+		tourID string,
+		version int,
+		actor identity.Actor,
+	) (TourCompletion, error)
+}
+
 // SchadenplatzState carries the command result for Schadenplatz write operations.
 type SchadenplatzState struct {
 	ID         shared.SchadenplatzID

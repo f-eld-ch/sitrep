@@ -186,6 +186,11 @@ func (f *Factory) LayerService(repo outbound.LayerRepository, incidents outbound
 	return NewLayerService(f.tx, repo, incidents, f.accessChecker, f.clock, f.ids, f.notifier)
 }
 
+// TourService creates a ready-to-use TourService.
+func (f *Factory) TourService(repo outbound.TourCompletionRepository) *TourService {
+	return NewTourService(repo, f.clock)
+}
+
 // TimelineService creates a ready-to-use TimelineService.
 func (f *Factory) TimelineService(events outbound.EventStore, queries outbound.Queries) *TimelineService {
 	return NewTimelineService(events, queries)
