@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,6 +29,7 @@ import (
 
 // importStack is a complete in-memory server that can export and import.
 type importStack struct {
+	dir      string
 	store    *inmem.EventStore
 	blobs    *memBlobStore
 	counter  *inmem.MessageCounter
@@ -81,7 +84,8 @@ func newImportStack(t *testing.T, failOn int, global outbound.GlobalAccessChecke
 	incRepo := eventstore.NewIncidentRepository(store)
 	flaky := &flakyStore{EventTransferStore: store, failOn: failOn}
 
-	stg, err := staging.New(t.TempDir())
+	dir := t.TempDir()
+	stg, err := staging.New(dir)
 	require.NoError(t, err)
 
 	imp := factory.ImportService(t.Context(), service.ImportDeps{
@@ -92,7 +96,7 @@ func newImportStack(t *testing.T, failOn int, global outbound.GlobalAccessChecke
 	})
 
 	return &importStack{
-		store: store, blobs: blobs, counter: counter, factory: factory, exp: exp, imp: imp,
+		dir: dir, store: store, blobs: blobs, counter: counter, factory: factory, exp: exp, imp: imp,
 		accesses: eventstore.NewIncidentAccessRepository(store), incRepo: incRepo,
 		msgRepo: eventstore.NewMessageRepository(store),
 	}
@@ -633,4 +637,110 @@ func TestImportService_AnUnsignedBundleHasNoSignature(t *testing.T) {
 
 	assert.False(t, st.Preview.Signed)
 	assert.Equal(t, "NONE", st.Preview.Signature)
+}
+
+// previewThenConfirm previews a signed bundle and starts the import, returning the final status.
+func (s *signedStack) previewThenConfirm(t *testing.T, data []byte, between func(id uuid.UUID)) inbound.ImportStatus {
+	t.Helper()
+
+	id := s.dst.upload(t, data)
+
+	_, err := s.dst.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+
+	if between != nil {
+		between(id)
+	}
+
+	_, err = s.dst.imp.ConfirmImport(ctx(), id, inbound.ImportOptions{Mode: inbound.ImportCopy}, testActor)
+	require.NoError(t, err)
+	s.dst.imp.Wait()
+
+	st, err := s.dst.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+
+	return st
+}
+
+// nothingWritten asserts that the import left no trace in the event store.
+func nothingWritten(t *testing.T, s *importStack) {
+	t.Helper()
+
+	events, _, err := s.store.Read(ctx(), nil, 1000)
+	require.NoError(t, err)
+
+	for _, e := range events {
+		assert.NotEqual(t, "IncidentAccess", e.StreamType, "the job wrote before it had verified the file")
+	}
+}
+
+func TestImportService_ChecksTheSignatureAgainBeforeWriting(t *testing.T) {
+	published := func(s *signedStack) *fakeDirectory {
+		return &fakeDirectory{keys: map[string]string{"srv-1|" + s.info.KeyID: s.info.X}}
+	}
+
+	t.Run("a signature that still verifies is imported", func(t *testing.T) {
+		s := newSignedStack(t)
+		s.dst.imp.WithSignatureCheck(nil, published(s))
+
+		st := s.previewThenConfirm(t, s.export(t), nil)
+
+		assert.Equal(t, "DONE", st.State, st.ErrorMessage)
+	})
+
+	t.Run("a key that can no longer be found fails the import before it writes", func(t *testing.T) {
+		s := newSignedStack(t)
+		dir := published(s)
+		s.dst.imp.WithSignatureCheck(nil, dir)
+
+		st := s.previewThenConfirm(t, s.export(t), func(uuid.UUID) { dir.err = outbound.ErrKeyUnreachable })
+
+		assert.Equal(t, "FAILED", st.State)
+		assert.Equal(t, "IMPORT_INVALID", st.ErrorCode)
+		assert.Contains(t, st.ErrorMessage, "verified at the preview")
+		nothingWritten(t, s.dst)
+	})
+
+	t.Run("a signature that no longer matches fails the import", func(t *testing.T) {
+		s := newSignedStack(t)
+		dir := published(s)
+		s.dst.imp.WithSignatureCheck(nil, dir)
+
+		other := newKeyStack().service(t, "")
+		otherInfo, err := other.EnsureKey(ctx())
+		require.NoError(t, err)
+
+		st := s.previewThenConfirm(t, s.export(t), func(uuid.UUID) {
+			dir.keys = map[string]string{"srv-1|" + s.info.KeyID: otherInfo.X}
+		})
+
+		assert.Equal(t, "FAILED", st.State)
+		assert.Equal(t, "IMPORT_INVALID", st.ErrorCode)
+		nothingWritten(t, s.dst)
+	})
+
+	t.Run("a file that was swapped after the preview fails the import", func(t *testing.T) {
+		s := newSignedStack(t)
+		s.dst.imp.WithSignatureCheck(nil, published(s))
+
+		previewed := s.export(t)
+		swapped := s.export(t) // another incident, signed by the same server
+
+		st := s.previewThenConfirm(t, previewed, func(id uuid.UUID) {
+			require.NoError(t, os.WriteFile(filepath.Join(s.dst.dir, id.String()+".bundle"), swapped, 0o600))
+		})
+
+		assert.Equal(t, "FAILED", st.State)
+		assert.Equal(t, "IMPORT_INVALID", st.ErrorCode)
+		assert.Contains(t, st.ErrorMessage, "not the one that was previewed")
+		nothingWritten(t, s.dst)
+	})
+
+	t.Run("a signature that could not be checked at the preview is still accepted", func(t *testing.T) {
+		s := newSignedStack(t) // no directory: unverifiable, and shown as such
+
+		st := s.previewThenConfirm(t, s.export(t), nil)
+
+		assert.Equal(t, "DONE", st.State, st.ErrorMessage)
+	})
 }

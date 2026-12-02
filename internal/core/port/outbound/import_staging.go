@@ -66,6 +66,9 @@ type ImportPreviewData struct {
 	SignerKeyID string
 	// SignatureReason says why a signature could not be verified.
 	SignatureReason string
+	// SignatureDigest is the hex SHA-256 of what was signed, set for a signed bundle. The import checks
+	// that the staged file is still the one that was previewed.
+	SignatureDigest string
 }
 
 // ImportManifest is the state of one import, kept next to the staged file so that a restart

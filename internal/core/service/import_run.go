@@ -3,6 +3,8 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -116,6 +118,11 @@ func importErrorCode(err error) string {
 }
 
 func (s *ImportService) execute(ctx context.Context, m *outbound.ImportManifest, actor identity.Actor) error {
+	// Before anything is written: the signature is checked again, not taken from the preview.
+	if err := s.verifyStaged(ctx, *m); err != nil {
+		return err
+	}
+
 	f, err := s.staging.Open(ctx, m.ID)
 	if err != nil {
 		return err
@@ -648,4 +655,74 @@ func (s *ImportService) awaitProjection(ctx context.Context, m *outbound.ImportM
 		case <-tick.C:
 		}
 	}
+}
+
+// signatureCollector reads a bundle only to check its signature.
+type signatureCollector struct {
+	ctx    context.Context //nolint:containedctx // the reader's callbacks carry no context
+	s      *ImportService
+	header outbound.BundleHeader
+	check  SignatureCheck
+	digest string
+}
+
+func (c *signatureCollector) Header(h outbound.BundleHeader) error { c.header = h; return nil }
+func (c *signatureCollector) Events([]eventsourcing.Event) error   { return nil }
+func (c *signatureCollector) Blob(outbound.BundleBlob, io.Reader) error {
+	return nil
+}
+
+func (c *signatureCollector) Trailer(t outbound.BundleTrailer) error {
+	c.check = c.s.checkSignature(c.ctx, c.header, t)
+
+	if t.Signature != nil {
+		sum := sha256.Sum256(t.Signature.Message)
+		c.digest = hex.EncodeToString(sum[:])
+	}
+
+	return nil
+}
+
+// verifyStaged checks the signature of the staged file again, before the job writes anything. The
+// preview is not enough: the key of the signer may have changed since, the file on disk is not
+// protected by the signature while it waits, and a person decided on what the preview showed.
+//
+// It fails if the signature no longer matches, if a signature that was verified at the preview
+// cannot be verified now, or if the file is not the one that was previewed. A signature that
+// could not be verified at the preview and still cannot be was shown as such and is accepted.
+func (s *ImportService) verifyStaged(ctx context.Context, m outbound.ImportManifest) error {
+	if m.Preview == nil {
+		return fmt.Errorf("%w: no preview", shared.ErrConflict)
+	}
+
+	f, err := s.staging.Open(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = f.Close() }()
+
+	c := &signatureCollector{ctx: ctx, s: s}
+	if err := s.codec.NewReader(f, s.bundleLimits()).Read(c); err != nil {
+		return mapBundleError(err)
+	}
+
+	was := m.Preview.Signature
+	if was == "" {
+		was = string(SignatureNone)
+	}
+
+	switch {
+	case c.check.Status == SignatureInvalid:
+		return fmt.Errorf("%w: %s", shared.ErrImportInvalid, c.check.Reason)
+	case m.Preview.SignatureDigest != c.digest:
+		return fmt.Errorf("%w: the file is not the one that was previewed", shared.ErrImportInvalid)
+	case was == string(SignatureVerified) && c.check.Status != SignatureVerified:
+		return fmt.Errorf("%w: the signature was verified at the preview but cannot be verified now (%s)",
+			shared.ErrImportInvalid, c.check.Reason)
+	case was == string(SignatureNone) && c.check.Status != SignatureNone:
+		return fmt.Errorf("%w: the file was unsigned at the preview", shared.ErrImportInvalid)
+	}
+
+	return nil
 }

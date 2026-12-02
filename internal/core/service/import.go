@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -693,6 +695,11 @@ func (c *previewCollector) Trailer(t outbound.BundleTrailer) error {
 	c.data.Signer = check.Signer
 	c.data.SignerKeyID = check.KeyID
 	c.data.SignatureReason = check.Reason
+
+	if t.Signature != nil {
+		sum := sha256.Sum256(t.Signature.Message)
+		c.data.SignatureDigest = hex.EncodeToString(sum[:])
+	}
 
 	// A signature that does not match is not a bundle to look at: it was altered or forged.
 	if check.Status == SignatureInvalid {

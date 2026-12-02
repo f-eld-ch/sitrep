@@ -171,6 +171,12 @@ domain of its `public-url`):
   plain http, for private networks and development.
 - The key ID must be the thumbprint of the published key, so a server cannot publish one key under another key's ID.
 
+The preview is not the last word: when the import job starts, it reads the staged file again and checks the signature again
+before it writes anything. It fails (`IMPORT_INVALID`) if the signature no longer matches, if a signature that was verified at the
+preview cannot be verified now, or if the file is not the one that was previewed (the digest of what was signed is kept with the
+preview). A signature that could not be verified at the preview and still cannot be is accepted, because the person saw that.
+The cost is a second read of the file before the import.
+
 The outcome is `NONE`, `VERIFIED`, `UNVERIFIABLE` (the key could not be fetched: the bundle may be fine, its origin is not
 established) or `INVALID`. `INVALID` refuses the import before a preview exists. `VERIFIED` proves that the file was
 written by whoever controls that domain and was not changed; whether to trust that domain is still a decision for a
