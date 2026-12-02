@@ -1,0 +1,6 @@
+# Files that are generated: GitHub collapses them in pull request diffs and leaves them out of the
+# language statistics. They are still diffed and reviewed in a normal checkout.
+
+# yarn update-map-styles in ui/ (see docs/development/Map Styles.md)
+ui/src/assets/map/styles/*.vt.json linguist-generated=true
+ui/public/map/sprites/* linguist-generated=true

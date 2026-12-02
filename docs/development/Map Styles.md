@@ -18,7 +18,9 @@ upstream version is a matter of running one command.
 | Checks of the script | `ui/scripts/update-map-styles/transform.test.ts` |
 
 Never edit the generated files or the sprites: the next update overwrites them. Change
-`overrides.json` and run the script.
+`overrides.json` and run the script. They are marked `linguist-generated` in `.gitattributes`, so
+GitHub collapses them in pull request diffs: review `overrides.json` and the script output summary
+instead.
 
 ## Updating to a new upstream version
 
