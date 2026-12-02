@@ -107,6 +107,14 @@ spec:
               value: {{ .Values.autoCloseIncidents | quote }}
             - name: SITREP_AUTO_ARCHIVE_INCIDENTS
               value: {{ .Values.autoArchiveIncidents | quote }}
+            {{- $publicUrl := .Values.publicUrl }}
+            {{- if and (not $publicUrl) .Values.ingress.enabled .Values.ingress.hosts }}
+            {{- $publicUrl = printf "%s://%s" (ternary "https" "http" (not (empty .Values.ingress.tls))) (index .Values.ingress.hosts 0).host }}
+            {{- end }}
+            {{- with $publicUrl }}
+            - name: SITREP_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: SITREP_IMPORT_MAX_SIZE
               value: {{ .Values.incidentImport.maxSize | quote }}
             - name: SITREP_STORAGE_ATTACHMENTS_ENABLED

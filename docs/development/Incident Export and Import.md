@@ -122,7 +122,9 @@ Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance
   upload reach the same pod.
 - The example ingress allows 30 MB request bodies. The UI sends 8 MiB chunks, so the limit only matters for the
   chunk size.
-- The instance ID written into bundles is the host name for now.
+- Bundles name the server that wrote them by the domain of `public-url` (environment `SITREP_PUBLIC_URL`, Helm
+  `publicUrl`, which defaults to the first ingress host). Without it the host name is used, which the importing server
+  cannot make sense of. The same address will identify the server in connections between servers.
 
 ## Tests
 

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -118,6 +120,9 @@ func buildStack(ctx context.Context, opts ...stackOption) (*stack, error) {
 	}
 
 	cfg.impCfg.staging = staged
+	if cfg.impCfg.instance == "" {
+		cfg.impCfg.instance = instanceName("")
+	}
 
 	if cfg.dsn == "" {
 		slog.WarnContext(ctx, "no database_url set, using in-memory stores (data will not persist)")
@@ -331,7 +336,7 @@ func buildPostgresStack(
 		ResourceSvc:     factory.ResourceService(resources, repos, schadenplaetze),
 		TimelineSvc:     factory.TimelineService(store, queries),
 		TransferSvc: factory.TransferService(
-			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
+			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
 		),
 		ImportSvc:             importSvc,
 		Queries:               queries,
@@ -459,7 +464,7 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig, impCfg import
 		ResourceSvc:     factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
 		TimelineSvc:     factory.TimelineService(store, queries),
 		TransferSvc: factory.TransferService(
-			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
+			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
 		),
 		ImportSvc:             importSvc,
 		Queries:               queries,
@@ -614,7 +619,7 @@ func buildSQLiteStack(
 		ResourceSvc:     factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
 		TimelineSvc:     factory.TimelineService(store, queries),
 		TransferSvc: factory.TransferService(
-			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
+			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
 		),
 		ImportSvc:             importSvc,
 		Queries:               queries,
@@ -637,15 +642,29 @@ func buildSQLiteStack(
 	}, nil
 }
 
-// instanceID names this server in the bundles it exports. It is the host name: stable for a
-// deployment, and enough for a person to tell where a bundle came from.
-func instanceID() string {
-	host, err := os.Hostname()
-	if err != nil || host == "" {
-		return "unknown"
+// instanceName is how this server is named in the files it exports: the domain of its public
+// address. Without a configured address it falls back to the host name, which is stable for a
+// deployment but means little to the server that imports the file.
+func instanceName(publicURL string) string {
+	if host := hostOfURL(publicURL); host != "" {
+		return host
 	}
 
-	return host
+	if host, err := os.Hostname(); err == nil && host != "" {
+		return host
+	}
+
+	return "unknown"
+}
+
+// hostOfURL returns the host (with a port, if one is given) of an http or https URL, or "".
+func hostOfURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+
+	return u.Host
 }
 
 // importConfig carries the import settings derived from viper flags.
@@ -655,6 +674,8 @@ type importConfig struct {
 	dir string
 	// staging is opened from dir by buildStack, before any other resource exists.
 	staging outbound.ImportStaging
+	// instance names this server in the files it exports.
+	instance string
 	// maxSize is the largest bundle that is accepted.
 	maxSize int64
 }
@@ -678,7 +699,7 @@ func newImportService(
 		Linker:        linker,
 		MaxUploadSize: cfg.maxSize,
 		MaxBlobSize:   message.MaxAttachmentSize,
-		InstanceID:    instanceID(),
+		InstanceID:    cfg.instance,
 		Version:       Version,
 	})
 }

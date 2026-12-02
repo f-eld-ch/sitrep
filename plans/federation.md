@@ -35,8 +35,9 @@ Facts from the finished export/import work that change or confirm the assumption
 - The access read model lags a moment behind a write. Anything done right after creating access (linking a
   parent, checking the importer's rights) cannot rely on the checker. Import got `LinkImportedIncident`, an
   unchecked variant, for that. The accept flow of the inbox has the same problem and can use the same approach.
-- The instance ID in bundles is the host name. Federation needs a stored, stable instance ID. It belongs to
-  `FederationIdentity` (step 2) and the bundle writer should read it from there.
+- The server now knows its public address: the option `public-url` (Helm `publicUrl`) names it in bundles by its
+  domain. Federation reuses it as the base URL in invites and token claims (`iss`, `aud`), so no new setting is
+  needed for that. A stable instance identity (keys) is still to come with `FederationIdentity` (step 2).
 - Detecting an incident that exists only as an archived read-model row is not solved: export answers "not
   found" for it and verbatim import cannot see it. Ingest rule 3 (refuse archived incidents) needs the same
   check, so build one small port (`archived_incidents` lookup) and use it for import, export and ingest.

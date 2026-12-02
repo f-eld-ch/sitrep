@@ -264,6 +264,10 @@ func validateConfig(v *viper.Viper) error {
 	}
 
 	// Validate attachment config only when attachments are enabled.
+	if raw := v.GetString("public-url"); raw != "" && hostOfURL(raw) == "" {
+		return fmt.Errorf("invalid public-url %q: use an http or https address such as https://sitrep.example.ch", raw)
+	}
+
 	rawImportSize := v.GetString("import.max-size")
 	if !validSizePattern.MatchString(rawImportSize) || v.GetSizeInBytes("import.max-size") == 0 {
 		return fmt.Errorf(

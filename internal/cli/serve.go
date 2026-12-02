@@ -44,6 +44,12 @@ var serveConfigOptions = []configOption{
 	stringOption("oidc-client-id", "", "OIDC client ID", "OIDC_CLIENT_ID", "OAUTH2_PROXY_CLIENT_ID"),
 	stringOption("oidc-issuer", "", "OIDC issuer URL", "OIDC_ISSUER", "OAUTH2_PROXY_OIDC_ISSUER_URL"),
 	stringOption("oidc-client-secret", "", "OIDC client secret", "OIDC_CLIENT_SECRET", "OAUTH2_PROXY_CLIENT_SECRET"),
+	stringOption(
+		"public-url",
+		"",
+		"Public address of this server, e.g. https://sitrep.example.ch. Names the server in exported incident files",
+		"SITREP_PUBLIC_URL",
+	),
 	stringOption("oidc-redirect-url", "", "OIDC redirect URL", "OIDC_REDIRECT_URL", "OAUTH2_PROXY_REDIRECT_URL"),
 	stringOption("cookie-key", "", "Cookie signing key", "COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY"),
 	boolOption(
@@ -229,7 +235,8 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
 		withImportConfig(importConfig{
-			dir: v.GetString("import.staging-dir"),
+			dir:      v.GetString("import.staging-dir"),
+			instance: instanceName(v.GetString("public-url")),
 			//nolint:gosec // viper returns uint64 safely bounded by config validation
 			maxSize: int64(v.GetSizeInBytes("import.max-size")),
 		}),

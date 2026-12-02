@@ -38,6 +38,9 @@ expect_absent  "hpa off by default"                    'kind: HorizontalPodAutos
 expect_render  "hpa renders when enabled"              'kind: HorizontalPodAutoscaler' "${HPA[@]}"
 expect_absent  "deployment omits replicas with hpa"    '^  replicas:' "${HPA[@]}"
 expect_render  "deployment sets replicas without hpa"  '^  replicas: 1' "${PG[@]}"
+expect_render  "public url from an explicit value"       'SITREP_PUBLIC_URL' "${PG[@]}" --set publicUrl=https://sitrep.example.ch
+expect_render  "public url from the ingress host"        'value: "https://sitrep.local"' "${PG[@]}" --set ingress.enabled=true --set 'ingress.tls[0].secretName=x'
+expect_absent  "no public url without a value or ingress" 'SITREP_PUBLIC_URL' "${PG[@]}"
 expect_render  "pdb with hpa"                          'kind: PodDisruptionBudget' "${HPA[@]}"
 expect_absent  "no pdb for a single replica"           'kind: PodDisruptionBudget' "${PG[@]}"
 expect_render  "spread across nodes when scaled out"   'topologySpreadConstraints' "${HPA[@]}"

@@ -81,6 +81,11 @@ attachments:
   backend: ""
   maxSize: 25mb
 
+# Public address of the server, e.g. https://sitrep.example.ch. It names the server in exported incident
+# files (and, later, in connections between servers). Empty = derived from the first ingress host when
+# the ingress is enabled.
+publicUrl: ""
+
 # Incident import: uploaded bundles are kept here until they are imported. With more than one
 # replica the directory must be shared, or requests of one upload must reach the same pod.
 incidentImport:

@@ -27,7 +27,8 @@ Status: **in progress** (branch `feat/incident-export-import`). Built first; fed
 - How verbatim import detects an incident that exists only as an archived read-model row (needs a small
   query or port; verify during step 7).
 - Exporting an archived incident: an archived incident has no events, so export currently answers "not found" instead of the planned `INCIDENT_ARCHIVED`. Distinguishing the two needs the archive check from step 7.
-- The instance ID in bundles is the host name for now. A stored, stable instance ID is needed before federation.
+- The instance name in bundles is the domain of the configured `public-url` (host name if unset). Federation still needs a
+  stored, stable instance identity (keys), which belongs to `FederationIdentity`.
 
 ## Current task: build incident export and import
 
