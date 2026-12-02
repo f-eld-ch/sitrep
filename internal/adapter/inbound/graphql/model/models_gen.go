@@ -230,6 +230,8 @@ type Incident struct {
 	CanManage bool `json:"canManage"`
 	// Whether the current user can delete this incident (owner only).
 	CanDelete bool `json:"canDelete"`
+	// Whether the current user can export this incident as a bundle (owners and managers).
+	CanExport bool `json:"canExport"`
 	// Whether the current user can manage access grants for this incident.
 	CanManageAccess bool `json:"canManageAccess"`
 	// Access mode of this incident.

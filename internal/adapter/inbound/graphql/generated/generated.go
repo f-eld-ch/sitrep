@@ -137,6 +137,7 @@ type ComplexityRoot struct {
 	Incident struct {
 		AccessMode         func(childComplexity int) int
 		CanDelete          func(childComplexity int) int
+		CanExport          func(childComplexity int) int
 		CanManage          func(childComplexity int) int
 		CanManageAccess    func(childComplexity int) int
 		CanWrite           func(childComplexity int) int
@@ -463,6 +464,7 @@ type IncidentResolver interface {
 	CanWrite(ctx context.Context, obj *model.Incident) (bool, error)
 	CanManage(ctx context.Context, obj *model.Incident) (bool, error)
 	CanDelete(ctx context.Context, obj *model.Incident) (bool, error)
+	CanExport(ctx context.Context, obj *model.Incident) (bool, error)
 	CanManageAccess(ctx context.Context, obj *model.Incident) (bool, error)
 	AccessMode(ctx context.Context, obj *model.Incident) (model.IncidentAccessMode, error)
 	Schadenplaetze(ctx context.Context, obj *model.Incident, asOf *time.Time) ([]*model.Schadenplatz, error)
@@ -912,6 +914,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Incident.CanDelete(childComplexity), true
+	case "Incident.canExport":
+		if e.ComplexityRoot.Incident.CanExport == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Incident.CanExport(childComplexity), true
 	case "Incident.canManage":
 		if e.ComplexityRoot.Incident.CanManage == nil {
 			break
@@ -3327,6 +3335,8 @@ type Incident {
   canManage: Boolean!
   """Whether the current user can delete this incident (owner only)."""
   canDelete: Boolean!
+  """Whether the current user can export this incident as a bundle (owners and managers)."""
+  canExport: Boolean!
   """Whether the current user can manage access grants for this incident."""
   canManageAccess: Boolean!
   """Access mode of this incident."""
@@ -3964,6 +3974,8 @@ func (ec *executionContext) childFields_Incident(ctx context.Context, field grap
 		return ec.fieldContext_Incident_canManage(ctx, field)
 	case "canDelete":
 		return ec.fieldContext_Incident_canDelete(ctx, field)
+	case "canExport":
+		return ec.fieldContext_Incident_canExport(ctx, field)
 	case "canManageAccess":
 		return ec.fieldContext_Incident_canManageAccess(ctx, field)
 	case "accessMode":
@@ -7736,6 +7748,29 @@ func (ec *executionContext) _Incident_canDelete(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_Incident_canDelete(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Incident", field, true, true, "Boolean")
+}
+
+func (ec *executionContext) _Incident_canExport(ctx context.Context, field graphql.CollectedField, obj *model.Incident) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Incident_canExport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Incident().CanExport(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Incident_canExport(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Incident", field, true, true, "Boolean")
 }
 
@@ -17332,6 +17367,12 @@ func (ec *executionContext) _Incident(ctx context.Context, sel ast.SelectionSet,
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Incident_canDelete(ctx, field, obj)
+				})
+		case "canExport":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Incident_canExport(ctx, field, obj)
 				})
 		case "canManageAccess":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,

@@ -55,40 +55,6 @@ func (r *incidentResolver) HasCasualtyRecords(ctx context.Context, obj *model.In
 	return r.Queries.HasCasualtyRecords(ctx, incID)
 }
 
-// Review is the resolver for the review field.
-func (r *incidentResolver) Review(ctx context.Context, obj *model.Incident) (*model.IncidentReview, error) {
-	incID, err := parseUUID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	report, err := r.Incidents.IncidentReview(ctx, shared.IncidentID(incID))
-	if err != nil {
-		return nil, err
-	}
-
-	return reviewToModel(shared.IncidentID(incID), report), nil
-}
-
-// Comparison is the resolver for the comparison field.
-func (r *incidentReviewResolver) Comparison(
-	ctx context.Context,
-	obj *model.IncidentReview,
-) (*model.ReviewComparison, error) {
-	incID, err := parseUUID(obj.IncidentID)
-	if err != nil {
-		return nil, err
-	}
-
-	// The headline of the review that was just worked out, not a second pass over the messages.
-	comparison, err := r.Incidents.CompareIncident(ctx, shared.IncidentID(incID), summaryFromReviewModel(obj))
-	if err != nil {
-		return nil, err
-	}
-
-	return comparisonToModel(comparison), nil
-}
-
 // Messages is the field resolver for Incident.messages.
 // It is called whenever a client requests the messages field on an Incident.
 func (r *incidentResolver) Messages(ctx context.Context, obj *model.Incident) ([]*model.Message, error) {
@@ -116,6 +82,21 @@ func (r *incidentResolver) Messages(ctx context.Context, obj *model.Incident) ([
 	}
 
 	return out, nil
+}
+
+// Review is the resolver for the review field.
+func (r *incidentResolver) Review(ctx context.Context, obj *model.Incident) (*model.IncidentReview, error) {
+	incID, err := parseUUID(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	report, err := r.Incidents.IncidentReview(ctx, shared.IncidentID(incID))
+	if err != nil {
+		return nil, err
+	}
+
+	return reviewToModel(shared.IncidentID(incID), report), nil
 }
 
 // CanWrite is the resolver for the canWrite field.
@@ -175,6 +156,25 @@ func (r *incidentResolver) CanDelete(ctx context.Context, obj *model.Incident) (
 	return r.IncidentAccessChecker.Can(ctx, actor.Sub, shared.IncidentID(incID), access.IncidentDelete)
 }
 
+// CanExport is the resolver for the canExport field.
+func (r *incidentResolver) CanExport(ctx context.Context, obj *model.Incident) (bool, error) {
+	if r.IncidentAccessChecker == nil {
+		return true, nil
+	}
+
+	actor, err := identity.ActorFrom(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	incID, err := parseUUID(obj.ID)
+	if err != nil {
+		return false, err
+	}
+
+	return r.IncidentAccessChecker.Can(ctx, actor.Sub, shared.IncidentID(incID), access.IncidentExport)
+}
+
 // CanManageAccess is the resolver for the canManageAccess field.
 func (r *incidentResolver) CanManageAccess(ctx context.Context, obj *model.Incident) (bool, error) {
 	if r.IncidentAccessChecker == nil {
@@ -217,11 +217,7 @@ func (r *incidentResolver) AccessMode(ctx context.Context, obj *model.Incident) 
 }
 
 // Schadenplaetze is the resolver for the schadenplaetze field.
-func (r *incidentResolver) Schadenplaetze(
-	ctx context.Context,
-	obj *model.Incident,
-	asOf *time.Time,
-) ([]*model.Schadenplatz, error) {
+func (r *incidentResolver) Schadenplaetze(ctx context.Context, obj *model.Incident, asOf *time.Time) ([]*model.Schadenplatz, error) {
 	incID, err := parseUUID(obj.ID)
 	if err != nil {
 		return nil, err
@@ -255,11 +251,7 @@ func (r *incidentResolver) Schadenplaetze(
 }
 
 // Resources is the resolver for the resources field.
-func (r *incidentResolver) Resources(
-	ctx context.Context,
-	obj *model.Incident,
-	asOf *time.Time,
-) ([]*model.Resource, error) {
+func (r *incidentResolver) Resources(ctx context.Context, obj *model.Incident, asOf *time.Time) ([]*model.Resource, error) {
 	incID, err := parseUUID(obj.ID)
 	if err != nil {
 		return nil, err
@@ -292,6 +284,22 @@ func (r *incidentResolver) Resources(
 	return out, nil
 }
 
+// Comparison is the resolver for the comparison field.
+func (r *incidentReviewResolver) Comparison(ctx context.Context, obj *model.IncidentReview) (*model.ReviewComparison, error) {
+	incID, err := parseUUID(obj.IncidentID)
+	if err != nil {
+		return nil, err
+	}
+
+	// The headline of the review that was just worked out, not a second pass over the messages.
+	comparison, err := r.Incidents.CompareIncident(ctx, shared.IncidentID(incID), summaryFromReviewModel(obj))
+	if err != nil {
+		return nil, err
+	}
+
+	return comparisonToModel(comparison), nil
+}
+
 // Attachments is the resolver for the attachments field.
 func (r *messageResolver) Attachments(ctx context.Context, obj *model.Message) ([]*model.Attachment, error) {
 	msgID, err := parseUUID(obj.ID)
@@ -313,10 +321,7 @@ func (r *messageResolver) Attachments(ctx context.Context, obj *model.Message) (
 }
 
 // SchadenplatzCasualties is the resolver for the schadenplatzCasualties field.
-func (r *messageResolver) SchadenplatzCasualties(
-	ctx context.Context,
-	obj *model.Message,
-) ([]*model.SchadenplatzCasualtyEntry, error) {
+func (r *messageResolver) SchadenplatzCasualties(ctx context.Context, obj *model.Message) ([]*model.SchadenplatzCasualtyEntry, error) {
 	id, err := parseUUID(obj.ID)
 	if err != nil {
 		return nil, err
@@ -343,10 +348,7 @@ func (r *messageResolver) SchadenplatzCasualties(
 }
 
 // CreateIncident is the resolver for the createIncident field.
-func (r *mutationResolver) CreateIncident(
-	ctx context.Context,
-	input model.CreateIncidentInput,
-) (*model.CreateIncidentPayload, error) {
+func (r *mutationResolver) CreateIncident(ctx context.Context, input model.CreateIncidentInput) (*model.CreateIncidentPayload, error) {
 	actor, actorErr := identity.ActorFrom(ctx)
 	if actorErr != nil {
 		return nil, actorErr
@@ -402,11 +404,7 @@ func (r *mutationResolver) CreateIncident(
 }
 
 // ChangeIncidentAccessMode is the resolver for the changeIncidentAccessMode field.
-func (r *mutationResolver) ChangeIncidentAccessMode(
-	ctx context.Context,
-	incidentID string,
-	mode model.IncidentAccessMode,
-) (model.IncidentAccessMode, error) {
+func (r *mutationResolver) ChangeIncidentAccessMode(ctx context.Context, incidentID string, mode model.IncidentAccessMode) (model.IncidentAccessMode, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return "", err
@@ -435,10 +433,7 @@ func (r *mutationResolver) ChangeIncidentAccessMode(
 }
 
 // SetDefaultAccessMode is the resolver for the setDefaultAccessMode field.
-func (r *mutationResolver) SetDefaultAccessMode(
-	ctx context.Context,
-	mode model.IncidentAccessMode,
-) (*model.DefaultAccess, error) {
+func (r *mutationResolver) SetDefaultAccessMode(ctx context.Context, mode model.IncidentAccessMode) (*model.DefaultAccess, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -457,12 +452,7 @@ func (r *mutationResolver) SetDefaultAccessMode(
 }
 
 // GrantDefaultRole is the resolver for the grantDefaultRole field.
-func (r *mutationResolver) GrantDefaultRole(
-	ctx context.Context,
-	principalKind model.AccessPrincipalKind,
-	principalID string,
-	role model.IncidentRole,
-) (*model.DefaultAccess, error) {
+func (r *mutationResolver) GrantDefaultRole(ctx context.Context, principalKind model.AccessPrincipalKind, principalID string, role model.IncidentRole) (*model.DefaultAccess, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -483,12 +473,7 @@ func (r *mutationResolver) GrantDefaultRole(
 }
 
 // RevokeDefaultRole is the resolver for the revokeDefaultRole field.
-func (r *mutationResolver) RevokeDefaultRole(
-	ctx context.Context,
-	principalKind model.AccessPrincipalKind,
-	principalID string,
-	role model.IncidentRole,
-) (*model.DefaultAccess, error) {
+func (r *mutationResolver) RevokeDefaultRole(ctx context.Context, principalKind model.AccessPrincipalKind, principalID string, role model.IncidentRole) (*model.DefaultAccess, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -509,13 +494,7 @@ func (r *mutationResolver) RevokeDefaultRole(
 }
 
 // GrantIncidentRole is the resolver for the grantIncidentRole field.
-func (r *mutationResolver) GrantIncidentRole(
-	ctx context.Context,
-	incidentID string,
-	principalKind model.AccessPrincipalKind,
-	principalID string,
-	role model.IncidentRole,
-) (*model.IncidentAccessGrant, error) {
+func (r *mutationResolver) GrantIncidentRole(ctx context.Context, incidentID string, principalKind model.AccessPrincipalKind, principalID string, role model.IncidentRole) (*model.IncidentAccessGrant, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -550,13 +529,7 @@ func (r *mutationResolver) GrantIncidentRole(
 }
 
 // RevokeIncidentRole is the resolver for the revokeIncidentRole field.
-func (r *mutationResolver) RevokeIncidentRole(
-	ctx context.Context,
-	incidentID string,
-	principalKind model.AccessPrincipalKind,
-	principalID string,
-	role model.IncidentRole,
-) (string, error) {
+func (r *mutationResolver) RevokeIncidentRole(ctx context.Context, incidentID string, principalKind model.AccessPrincipalKind, principalID string, role model.IncidentRole) (string, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return "", err
@@ -585,11 +558,7 @@ func (r *mutationResolver) RevokeIncidentRole(
 }
 
 // CreateAccessGroup is the resolver for the createAccessGroup field.
-func (r *mutationResolver) CreateAccessGroup(
-	ctx context.Context,
-	name string,
-	description string,
-) (*model.AccessGroup, error) {
+func (r *mutationResolver) CreateAccessGroup(ctx context.Context, name string, description string) (*model.AccessGroup, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -608,11 +577,7 @@ func (r *mutationResolver) CreateAccessGroup(
 }
 
 // RenameAccessGroup is the resolver for the renameAccessGroup field.
-func (r *mutationResolver) RenameAccessGroup(
-	ctx context.Context,
-	groupID string,
-	name string,
-) (*model.AccessGroup, error) {
+func (r *mutationResolver) RenameAccessGroup(ctx context.Context, groupID string, name string) (*model.AccessGroup, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -635,11 +600,7 @@ func (r *mutationResolver) RenameAccessGroup(
 }
 
 // UpdateAccessGroupDescription is the resolver for the updateAccessGroupDescription field.
-func (r *mutationResolver) UpdateAccessGroupDescription(
-	ctx context.Context,
-	groupID string,
-	description string,
-) (*model.AccessGroup, error) {
+func (r *mutationResolver) UpdateAccessGroupDescription(ctx context.Context, groupID string, description string) (*model.AccessGroup, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -748,11 +709,7 @@ func (r *mutationResolver) GrantGlobalRole(ctx context.Context, subject string, 
 }
 
 // RevokeGlobalRole is the resolver for the revokeGlobalRole field.
-func (r *mutationResolver) RevokeGlobalRole(
-	ctx context.Context,
-	subject string,
-	role model.GlobalRole,
-) (string, error) {
+func (r *mutationResolver) RevokeGlobalRole(ctx context.Context, subject string, role model.GlobalRole) (string, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return "", err
@@ -769,11 +726,7 @@ func (r *mutationResolver) RevokeGlobalRole(
 }
 
 // UpdateIncident is the resolver for the updateIncident field.
-func (r *mutationResolver) UpdateIncident(
-	ctx context.Context,
-	id string,
-	input model.UpdateIncidentInput,
-) (*model.Incident, error) {
+func (r *mutationResolver) UpdateIncident(ctx context.Context, id string, input model.UpdateIncidentInput) (*model.Incident, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -881,11 +834,7 @@ func (r *mutationResolver) DeleteIncident(ctx context.Context, id string) (strin
 }
 
 // LinkIncidentParent is the resolver for the linkIncidentParent field.
-func (r *mutationResolver) LinkIncidentParent(
-	ctx context.Context,
-	childID string,
-	parentID string,
-) (*model.Incident, error) {
+func (r *mutationResolver) LinkIncidentParent(ctx context.Context, childID string, parentID string) (*model.Incident, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -964,11 +913,7 @@ func (r *mutationResolver) CreateMessage(ctx context.Context, input model.Create
 }
 
 // UpdateMessage is the resolver for the updateMessage field.
-func (r *mutationResolver) UpdateMessage(
-	ctx context.Context,
-	id string,
-	input model.UpdateMessageInput,
-) (*model.Message, error) {
+func (r *mutationResolver) UpdateMessage(ctx context.Context, id string, input model.UpdateMessageInput) (*model.Message, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1004,11 +949,7 @@ func (r *mutationResolver) UpdateMessage(
 }
 
 // TriageMessage is the resolver for the triageMessage field.
-func (r *mutationResolver) TriageMessage(
-	ctx context.Context,
-	id string,
-	input model.TriageMessageInput,
-) (*model.Message, error) {
+func (r *mutationResolver) TriageMessage(ctx context.Context, id string, input model.TriageMessageInput) (*model.Message, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1067,11 +1008,7 @@ func (r *mutationResolver) TriageMessage(
 }
 
 // AcknowledgeMessage is the resolver for the acknowledgeMessage field.
-func (r *mutationResolver) AcknowledgeMessage(
-	ctx context.Context,
-	id string,
-	divisionID string,
-) (*model.Message, error) {
+func (r *mutationResolver) AcknowledgeMessage(ctx context.Context, id string, divisionID string) (*model.Message, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1096,11 +1033,7 @@ func (r *mutationResolver) AcknowledgeMessage(
 }
 
 // RevokeMessageAcknowledgement is the resolver for the revokeMessageAcknowledgement field.
-func (r *mutationResolver) RevokeMessageAcknowledgement(
-	ctx context.Context,
-	id string,
-	divisionID string,
-) (*model.Message, error) {
+func (r *mutationResolver) RevokeMessageAcknowledgement(ctx context.Context, id string, divisionID string) (*model.Message, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1146,11 +1079,7 @@ func (r *mutationResolver) DeleteMessage(ctx context.Context, id string) (string
 }
 
 // RemoveAttachment is the resolver for the removeAttachment field.
-func (r *mutationResolver) RemoveAttachment(
-	ctx context.Context,
-	messageID string,
-	attachmentID string,
-) (string, error) {
+func (r *mutationResolver) RemoveAttachment(ctx context.Context, messageID string, attachmentID string) (string, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return "", err
@@ -1178,12 +1107,7 @@ func (r *mutationResolver) RemoveAttachment(
 }
 
 // CreateSchadenplatz is the resolver for the createSchadenplatz field.
-func (r *mutationResolver) CreateSchadenplatz(
-	ctx context.Context,
-	incidentID string,
-	name string,
-	occurredAt *time.Time,
-) (*model.Schadenplatz, error) {
+func (r *mutationResolver) CreateSchadenplatz(ctx context.Context, incidentID string, name string, occurredAt *time.Time) (*model.Schadenplatz, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1203,11 +1127,7 @@ func (r *mutationResolver) CreateSchadenplatz(
 }
 
 // RenameSchadenplatz is the resolver for the renameSchadenplatz field.
-func (r *mutationResolver) RenameSchadenplatz(
-	ctx context.Context,
-	id string,
-	name string,
-) (*model.Schadenplatz, error) {
+func (r *mutationResolver) RenameSchadenplatz(ctx context.Context, id string, name string) (*model.Schadenplatz, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1227,11 +1147,7 @@ func (r *mutationResolver) RenameSchadenplatz(
 }
 
 // SetSchadenplatzGeometry is the resolver for the setSchadenplatzGeometry field.
-func (r *mutationResolver) SetSchadenplatzGeometry(
-	ctx context.Context,
-	id string,
-	geoJSON *string,
-) (*model.Schadenplatz, error) {
+func (r *mutationResolver) SetSchadenplatzGeometry(ctx context.Context, id string, geoJSON *string) (*model.Schadenplatz, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1256,13 +1172,7 @@ func (r *mutationResolver) SetSchadenplatzGeometry(
 }
 
 // RecordCasualties is the resolver for the recordCasualties field.
-func (r *mutationResolver) RecordCasualties(
-	ctx context.Context,
-	id string,
-	sourceMessageID string,
-	occurredAt *time.Time,
-	input model.CasualtyDeltasInput,
-) (*model.Schadenplatz, error) {
+func (r *mutationResolver) RecordCasualties(ctx context.Context, id string, sourceMessageID string, occurredAt *time.Time, input model.CasualtyDeltasInput) (*model.Schadenplatz, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1468,12 +1378,7 @@ func (r *mutationResolver) StandDownResource(ctx context.Context, id string, at 
 }
 
 // RelieveResource is the resolver for the relieveResource field.
-func (r *mutationResolver) RelieveResource(
-	ctx context.Context,
-	id string,
-	successorID *string,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) RelieveResource(ctx context.Context, id string, successorID *string, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1504,12 +1409,7 @@ func (r *mutationResolver) RelieveResource(
 }
 
 // ReassignResource is the resolver for the reassignResource field.
-func (r *mutationResolver) ReassignResource(
-	ctx context.Context,
-	id string,
-	schadenplatzID string,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) ReassignResource(ctx context.Context, id string, schadenplatzID string, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1534,12 +1434,7 @@ func (r *mutationResolver) ReassignResource(
 }
 
 // UpdateDeploymentLocation is the resolver for the updateDeploymentLocation field.
-func (r *mutationResolver) UpdateDeploymentLocation(
-	ctx context.Context,
-	id string,
-	location *model.DeploymentLocationInput,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) UpdateDeploymentLocation(ctx context.Context, id string, location *model.DeploymentLocationInput, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1568,12 +1463,7 @@ func (r *mutationResolver) UpdateDeploymentLocation(
 }
 
 // ChangeHauptaufgabe is the resolver for the changeHauptaufgabe field.
-func (r *mutationResolver) ChangeHauptaufgabe(
-	ctx context.Context,
-	id string,
-	hauptaufgabe string,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) ChangeHauptaufgabe(ctx context.Context, id string, hauptaufgabe string, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1593,12 +1483,7 @@ func (r *mutationResolver) ChangeHauptaufgabe(
 }
 
 // UpdateContact is the resolver for the updateContact field.
-func (r *mutationResolver) UpdateContact(
-	ctx context.Context,
-	id string,
-	contact model.ResourceContactInput,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) UpdateContact(ctx context.Context, id string, contact model.ResourceContactInput, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1621,12 +1506,7 @@ func (r *mutationResolver) UpdateContact(
 }
 
 // UpdatePersonnelCount is the resolver for the updatePersonnelCount field.
-func (r *mutationResolver) UpdatePersonnelCount(
-	ctx context.Context,
-	id string,
-	count int,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) UpdatePersonnelCount(ctx context.Context, id string, count int, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1646,12 +1526,7 @@ func (r *mutationResolver) UpdatePersonnelCount(
 }
 
 // RenameResource is the resolver for the renameResource field.
-func (r *mutationResolver) RenameResource(
-	ctx context.Context,
-	id string,
-	name string,
-	at *time.Time,
-) (*model.Resource, error) {
+func (r *mutationResolver) RenameResource(ctx context.Context, id string, name string, at *time.Time) (*model.Resource, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1671,12 +1546,7 @@ func (r *mutationResolver) RenameResource(
 }
 
 // HandOver is the resolver for the handOver field.
-func (r *mutationResolver) HandOver(
-	ctx context.Context,
-	id string,
-	successorID string,
-	at *time.Time,
-) (*model.HandOverResult, error) {
+func (r *mutationResolver) HandOver(ctx context.Context, id string, successorID string, at *time.Time) (*model.HandOverResult, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1737,15 +1607,7 @@ func (r *mutationResolver) CreateLayer(ctx context.Context, incidentID string, n
 }
 
 // AddFeature is the resolver for the addFeature field.
-func (r *mutationResolver) AddFeature(
-	ctx context.Context,
-	incidentID string,
-	layerID string,
-	clientKey string,
-	geometry scalar.JSONMap,
-	properties scalar.JSONMap,
-	change *model.FeatureChangeInput,
-) (*model.Feature, error) {
+func (r *mutationResolver) AddFeature(ctx context.Context, incidentID string, layerID string, clientKey string, geometry scalar.JSONMap, properties scalar.JSONMap, change *model.FeatureChangeInput) (*model.Feature, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1776,13 +1638,7 @@ func (r *mutationResolver) AddFeature(
 }
 
 // ModifyFeature is the resolver for the modifyFeature field.
-func (r *mutationResolver) ModifyFeature(
-	ctx context.Context,
-	id string,
-	geometry scalar.JSONMap,
-	properties scalar.JSONMap,
-	change *model.FeatureChangeInput,
-) (*model.Feature, error) {
+func (r *mutationResolver) ModifyFeature(ctx context.Context, id string, geometry scalar.JSONMap, properties scalar.JSONMap, change *model.FeatureChangeInput) (*model.Feature, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1811,11 +1667,7 @@ func (r *mutationResolver) ModifyFeature(
 }
 
 // DeleteFeature is the resolver for the deleteFeature field.
-func (r *mutationResolver) DeleteFeature(
-	ctx context.Context,
-	id string,
-	change *model.FeatureChangeInput,
-) (string, error) {
+func (r *mutationResolver) DeleteFeature(ctx context.Context, id string, change *model.FeatureChangeInput) (string, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return "", err
@@ -1841,11 +1693,7 @@ func (r *mutationResolver) DeleteFeature(
 }
 
 // RestoreFeature is the resolver for the restoreFeature field.
-func (r *mutationResolver) RestoreFeature(
-	ctx context.Context,
-	id string,
-	change *model.FeatureChangeInput,
-) (*model.Feature, error) {
+func (r *mutationResolver) RestoreFeature(ctx context.Context, id string, change *model.FeatureChangeInput) (*model.Feature, error) {
 	actor, err := identity.ActorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -1912,11 +1760,7 @@ func (r *queryResolver) Message(ctx context.Context, id string) (*model.Message,
 }
 
 // LayersForIncident is the resolver for the layersForIncident field.
-func (r *queryResolver) LayersForIncident(
-	ctx context.Context,
-	incidentID string,
-	asOf *time.Time,
-) ([]*model.Layer, error) {
+func (r *queryResolver) LayersForIncident(ctx context.Context, incidentID string, asOf *time.Time) ([]*model.Layer, error) {
 	incID, err := parseUUID(incidentID)
 	if err != nil {
 		return nil, err

@@ -140,7 +140,7 @@ func TestAccessHandler_PolicyRowsCarryTheirObject(t *testing.T) {
 	})
 }
 
-func TestAccessHandler_OpenIncidentsOnlyGateDeletion(t *testing.T) {
+func TestAccessHandler_OpenIncidentsOnlyGateDeletionAndExport(t *testing.T) {
 	h := projection.NewAccessHandler()
 	inc := uuid.New()
 	owner := "o"
@@ -148,10 +148,17 @@ func TestAccessHandler_OpenIncidentsOnlyGateDeletion(t *testing.T) {
 	applyAll(t, h,
 		initAccess(inc, "open_operational", &owner),
 		roleEvent(inc, "RoleGranted", "user", "ed", "editor"),
+		roleEvent(inc, "RoleGranted", "user", "mg", "manager"),
 	)
 
 	domain := "incident:" + inc.String()
-	assert.Equal(t, []string{"incident.delete"}, actionsOf(h, "user:o", domain), "only the owner may delete")
+	assert.ElementsMatch(
+		t,
+		[]string{"incident.delete", "incident.export"},
+		actionsOf(h, "user:o", domain),
+		"only the owner may delete",
+	)
+	assert.Equal(t, []string{"incident.export"}, actionsOf(h, "user:mg", domain), "a manager may export")
 	assert.Empty(t, actionsOf(h, "user:ed", domain), "an editor needs no policy on an open incident")
 
 	applyAll(t, h, evt("IncidentAccess", inc, "AccessModeChanged", obj{"mode": "restricted"}, tm(2)))

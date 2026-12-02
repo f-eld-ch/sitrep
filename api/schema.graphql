@@ -540,6 +540,8 @@ type Incident {
   canManage: Boolean!
   """Whether the current user can delete this incident (owner only)."""
   canDelete: Boolean!
+  """Whether the current user can export this incident as a bundle (owners and managers)."""
+  canExport: Boolean!
   """Whether the current user can manage access grants for this incident."""
   canManageAccess: Boolean!
   """Access mode of this incident."""
