@@ -379,3 +379,15 @@ describe("Import signature badge", () => {
     expect(badge.querySelector("svg")).not.toBeNull();
   });
 });
+
+describe("Import notice colours", () => {
+  it("colours the icon of each notice like its own box, not like a warning", async () => {
+    await uploadAndCheck({ ...base, preview: { ...base.preview!, exists: true } });
+
+    const badge = await screen.findByTestId("notice-exists");
+    const circle = badge.querySelector("span[aria-hidden]")!;
+    expect(badge.className).toContain("bg-info/10");
+    expect(circle.className).toContain("bg-info/20");
+    expect(circle.className).not.toContain("warning");
+  });
+});

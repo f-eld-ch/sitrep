@@ -176,9 +176,7 @@ function NoticeBadge(props: {
       <span
         className={clsx(
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg",
-          tone === "success"
-            ? "bg-success/20 text-success"
-            : "bg-warning/30 text-ink dark:text-warning",
+          BADGE_TONES[tone].icon,
         )}
         aria-hidden="true"
       >
