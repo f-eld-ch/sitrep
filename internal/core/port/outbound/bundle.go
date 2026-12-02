@@ -23,8 +23,12 @@ type BundleHeader struct {
 	EventTypes          []string
 	ExportedAt          time.Time
 	IncludesAttachments bool
-	// Signed and Encrypted are reserved: bundles are neither signed nor encrypted yet.
-	Signed    bool
+	// SigningKeyID names the key the bundle is signed with; empty for an unsigned bundle. A writer
+	// sets it itself when it is given a signer.
+	SigningKeyID string
+	// Signed is true when the header names a signing key (set by the reader).
+	Signed bool
+	// Encrypted is reserved: bundles are not encrypted yet.
 	Encrypted bool
 }
 
@@ -46,16 +50,39 @@ type BundleStreamHead struct {
 	Chain      eventsourcing.Hash
 }
 
+// BundleSigner signs a bundle as it is written.
+type BundleSigner interface {
+	// KeyID names the key that signs.
+	KeyID() string
+	// Sign signs message with that key.
+	Sign(message []byte) ([]byte, error)
+}
+
+// BundleSignature is the signature a bundle carries, with the exact bytes that were signed, so the
+// consumer can verify it against the signer's public key.
+type BundleSignature struct {
+	KeyID     string
+	Algorithm string
+	Value     []byte
+	// Message is what was signed: the digest of every frame before the trailer, with a domain prefix.
+	Message []byte
+}
+
 // BundleTrailer ends a bundle. Reading a bundle fails if it is missing or does not match
 // what was actually read, which is how a cut-off or altered bundle is noticed.
 type BundleTrailer struct {
 	EventCount int64
 	BlobCount  int64
 	Heads      []BundleStreamHead
+	// Signature is set when the header named a signing key. The reader only checks that it is there and
+	// names that key; verifying it needs the signer's public key.
+	Signature *BundleSignature
 }
 
 // BundleWriter writes a bundle: header first, then events and blobs, then Close.
 type BundleWriter interface {
+	// Sign makes the writer sign the bundle. It must be called before WriteHeader.
+	Sign(signer BundleSigner)
 	WriteHeader(h BundleHeader) error
 	// WriteEvents appends events in commit order. Each stream's events must start at version 1
 	// and follow one another without a gap, because a bundle always holds whole streams.

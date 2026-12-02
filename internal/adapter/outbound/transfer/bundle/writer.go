@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"slices"
 	"strings"
@@ -31,7 +32,7 @@ func (Codec) NewWriter(w io.Writer, compress bool) (outbound.BundleWriter, error
 		return nil, fmt.Errorf("bundle: write preamble: %w", err)
 	}
 
-	bw := &writer{frames: w, heads: make(map[streamKey]*streamHead)}
+	bw := &writer{frames: w, heads: make(map[streamKey]*streamHead), transcript: sha256.New()}
 
 	if compress {
 		enc, err := zstd.NewWriter(w)
@@ -57,7 +58,14 @@ type writer struct {
 	events int64
 	blobs  int64
 	heads  map[streamKey]*streamHead
+
+	// transcript hashes every frame before the trailer, for the signature.
+	transcript hash.Hash
+	signer     outbound.BundleSigner
 }
+
+// Sign implements outbound.BundleWriter.
+func (w *writer) Sign(signer outbound.BundleSigner) { w.signer = signer }
 
 func (w *writer) WriteHeader(h outbound.BundleHeader) error {
 	if w.err != nil {
@@ -69,6 +77,10 @@ func (w *writer) WriteHeader(h outbound.BundleHeader) error {
 	}
 
 	w.headerWritten = true
+
+	if w.signer != nil {
+		h.SigningKeyID = w.signer.KeyID()
+	}
 
 	return w.writeFrame(&transferv1.BundleFrame{Frame: &transferv1.BundleFrame_Header{Header: headerToProto(h)}})
 }
@@ -282,6 +294,15 @@ func (w *writer) Close() error {
 		})
 	}
 
+	if w.signer != nil {
+		sig, err := w.signer.Sign(signedMessage(w.transcript.Sum(nil)))
+		if err != nil {
+			return w.fail(fmt.Errorf("bundle: sign: %w", err))
+		}
+
+		trailer.Signature = &transferv1.Signature{KeyId: w.signer.KeyID(), Algorithm: signatureAlgorithm, Value: sig}
+	}
+
 	if err := w.writeFrame(
 		&transferv1.BundleFrame{Frame: &transferv1.BundleFrame_Trailer{Trailer: trailer}},
 	); err != nil {
@@ -306,6 +327,11 @@ func (w *writer) writeFrame(frame *transferv1.BundleFrame) error {
 	var prefix [binary.MaxVarintLen64]byte
 
 	n := binary.PutUvarint(prefix[:], uint64(len(raw)))
+
+	if _, isTrailer := frame.GetFrame().(*transferv1.BundleFrame_Trailer); !isTrailer {
+		w.transcript.Write(prefix[:n])
+		w.transcript.Write(raw)
+	}
 
 	if _, err := w.frames.Write(prefix[:n]); err != nil {
 		return w.fail(fmt.Errorf("bundle: write frame: %w", err))

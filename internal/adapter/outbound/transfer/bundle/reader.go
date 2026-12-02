@@ -50,6 +50,10 @@ type reader struct {
 	heads  map[streamKey]*streamHead
 	events int64
 	blobs  int64
+
+	// transcript hashes every frame before the trailer, as it was read.
+	transcript   hash.Hash
+	signingKeyID string
 }
 
 func invalid(format string, args ...any) error {
@@ -80,6 +84,7 @@ func (r *reader) Read(h outbound.BundleHandler) error {
 
 	r.frames = bufio.NewReader(&limitedReader{r: payload, remaining: r.limits.MaxBytes})
 	r.heads = make(map[streamKey]*streamHead)
+	r.transcript = sha256.New()
 
 	frame, err := r.nextFrame()
 	if err != nil {
@@ -94,6 +99,8 @@ func (r *reader) Read(h outbound.BundleHandler) error {
 	if err := r.checkHeader(header); err != nil {
 		return err
 	}
+
+	r.signingKeyID = header.GetSigningKeyId()
 
 	if err := h.Header(r.headerFromProto(header)); err != nil {
 		return err
@@ -150,7 +157,8 @@ func (r *reader) headerFromProto(header *transferv1.BundleHeader) outbound.Bundl
 		EventTypes:          header.GetEventTypes(),
 		ExportedAt:          timeFromProto(header.GetExportedAt()),
 		IncludesAttachments: header.GetIncludesAttachments(),
-		Signed:              len(header.GetSignature()) > 0,
+		SigningKeyID:        header.GetSigningKeyId(),
+		Signed:              header.GetSigningKeyId() != "",
 		Encrypted:           header.GetEncryption() != "",
 	}
 }
@@ -188,6 +196,15 @@ func (r *reader) nextFrame() (*transferv1.BundleFrame, error) {
 	frame := &transferv1.BundleFrame{}
 	if err := proto.Unmarshal(raw, frame); err != nil {
 		return nil, invalid("malformed frame: %v", err)
+	}
+
+	// Everything before the trailer is signed, exactly as it was written.
+	if _, isTrailer := frame.GetFrame().(*transferv1.BundleFrame_Trailer); !isTrailer {
+		var prefix [binary.MaxVarintLen64]byte
+
+		n := binary.PutUvarint(prefix[:], size)
+		r.transcript.Write(prefix[:n])
+		r.transcript.Write(raw)
 	}
 
 	return frame, nil
@@ -326,6 +343,23 @@ func (r *reader) handleTrailer(trailer *transferv1.BundleTrailer, h outbound.Bun
 	}
 
 	out := outbound.BundleTrailer{EventCount: r.events, BlobCount: r.blobs}
+
+	sig := trailer.GetSignature()
+	switch {
+	case r.signingKeyID == "" && sig != nil:
+		return invalid("the bundle carries a signature but its header names no signing key")
+	case r.signingKeyID != "" && sig == nil:
+		return invalid("the header names a signing key but the signature is missing (was it removed?)")
+	case sig != nil && sig.GetKeyId() != r.signingKeyID:
+		return invalid("the signature is made with key %q, the header names %q", sig.GetKeyId(), r.signingKeyID)
+	case sig != nil && sig.GetAlgorithm() != signatureAlgorithm:
+		return fmt.Errorf("%w: signature algorithm %q", ErrUnsupported, sig.GetAlgorithm())
+	case sig != nil:
+		out.Signature = &outbound.BundleSignature{
+			KeyID: sig.GetKeyId(), Algorithm: sig.GetAlgorithm(), Value: sig.GetValue(),
+			Message: signedMessage(r.transcript.Sum(nil)),
+		}
+	}
 
 	for _, head := range trailer.GetHeads() {
 		id, err := uuid.Parse(head.GetStreamId())

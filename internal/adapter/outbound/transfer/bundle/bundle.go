@@ -65,6 +65,7 @@ func headerToProto(h outbound.BundleHeader) *transferv1.BundleHeader {
 		EventTypes:          h.EventTypes,
 		ExportedAt:          timestamppb.New(h.ExportedAt.UTC()),
 		IncludesAttachments: h.IncludesAttachments,
+		SigningKeyId:        h.SigningKeyID,
 	}
 }
 
@@ -74,4 +75,13 @@ func timeFromProto(ts *timestamppb.Timestamp) time.Time {
 	}
 
 	return ts.AsTime().UTC()
+}
+
+// signatureAlgorithm is the algorithm named in a bundle's signature.
+const signatureAlgorithm = "Ed25519"
+
+// signedMessage is what a bundle's signature is made over: a domain prefix, so that the signature
+// cannot be mistaken for one made for another purpose, and the digest of the transcript.
+func signedMessage(digest []byte) []byte {
+	return append([]byte("sitrep-bundle-v1\x00"), digest...)
 }
