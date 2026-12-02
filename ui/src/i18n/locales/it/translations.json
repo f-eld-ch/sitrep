@@ -725,9 +725,11 @@
     "chooseAnother": "Scegli un altro file",
     "signatureVerified": "Firmato da {{signer}}. La firma è valida: il file proviene da quel server e non è stato modificato.",
     "signatureUnverifiable": "Firmato da {{signer}}, ma la chiave di quel server non ha potuto essere verificata. L'origine non è confermata.",
-    "signatureKey": "Chiave",
+    "signatureKey": "ID della chiave",
     "signatureTitleVerified": "Firma verificata",
     "signatureTitleUnverifiable": "Firma non verificata",
-    "signatureTitleNone": "Non firmato"
+    "signatureTitleNone": "Non firmato",
+    "existsTitle": "Già su questo server",
+    "unsupportedTitle": "Serve una versione più recente"
   }
 }

@@ -167,7 +167,10 @@ describe("Import", () => {
     const [copy, verbatim] = screen.getAllByRole("radio");
     expect(verbatim).toBeDisabled();
     expect(copy).toBeChecked();
-    expect(screen.getByText("incidentTransfer.exists")).toBeInTheDocument();
+    const notice = screen.getByTestId("notice-exists");
+    expect(notice).toHaveTextContent("incidentTransfer.existsTitle");
+    expect(notice).toHaveTextContent("incidentTransfer.exists");
+    expect(notice.querySelector("svg")).not.toBeNull();
   });
 
   it("refuses to import a file that needs a newer server", async () => {

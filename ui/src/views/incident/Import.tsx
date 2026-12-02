@@ -6,6 +6,7 @@ import {
   faCheck,
   faCircleCheck,
   faCircleExclamation,
+  faCircleInfo,
   faCircleQuestion,
   faCloudArrowUp,
   faFileImport,
@@ -150,9 +151,16 @@ function ImportProgress({ status }: { status: IncidentImport }) {
   );
 }
 
-/** A result with an icon badge, a title and the details. */
-function SignatureBadge(props: {
-  tone: "success" | "warning";
+const BADGE_TONES = {
+  success: { box: "bg-success/10", icon: "bg-success/20 text-success" },
+  warning: { box: "bg-warning/15", icon: "bg-warning/30 text-ink dark:text-warning" },
+  info: { box: "bg-info/10", icon: "bg-info/20 text-info" },
+  danger: { box: "bg-danger/10", icon: "bg-danger/20 text-danger" },
+} as const;
+
+/** A notice with an icon badge, a title and the details. */
+function NoticeBadge(props: {
+  tone: keyof typeof BADGE_TONES;
   icon: IconDefinition;
   title: string;
   testId: string;
@@ -162,10 +170,7 @@ function SignatureBadge(props: {
 
   return (
     <div
-      className={clsx(
-        "mt-4 flex items-start gap-3 rounded-lg p-3 text-sm",
-        tone === "success" ? "bg-success/10" : "bg-warning/15",
-      )}
+      className={clsx("mt-4 flex items-start gap-3 rounded-lg p-3 text-sm", BADGE_TONES[tone].box)}
       data-testid={testId}
     >
       <span
@@ -193,7 +198,7 @@ function SignatureNotice({ preview }: { preview: ImportPreview }) {
 
   if (preview.signature === "VERIFIED") {
     return (
-      <SignatureBadge
+      <NoticeBadge
         tone="success"
         icon={faShieldHalved}
         title={t("incidentTransfer.signatureTitleVerified")}
@@ -203,13 +208,13 @@ function SignatureNotice({ preview }: { preview: ImportPreview }) {
         <p className="mt-1 font-mono text-xs break-all text-fg-muted">
           {t("incidentTransfer.signatureKey")}: {preview.signerKeyId}
         </p>
-      </SignatureBadge>
+      </NoticeBadge>
     );
   }
 
   if (preview.signature === "UNVERIFIABLE") {
     return (
-      <SignatureBadge
+      <NoticeBadge
         tone="warning"
         icon={faCircleQuestion}
         title={t("incidentTransfer.signatureTitleUnverifiable")}
@@ -219,19 +224,19 @@ function SignatureNotice({ preview }: { preview: ImportPreview }) {
         {preview.signatureReason && (
           <p className="mt-1 text-xs wrap-break-word text-fg-muted">{preview.signatureReason}</p>
         )}
-      </SignatureBadge>
+      </NoticeBadge>
     );
   }
 
   return (
-    <SignatureBadge
+    <NoticeBadge
       tone="warning"
       icon={faTriangleExclamation}
       title={t("incidentTransfer.signatureTitleNone")}
       testId="signature-none"
     >
       <p>{t("incidentTransfer.unsigned")}</p>
-    </SignatureBadge>
+    </NoticeBadge>
   );
 }
 
@@ -640,14 +645,28 @@ function Import() {
           <PreviewSummary preview={status.preview} />
           <SignatureNotice preview={status.preview} />
           {status.preview.unsupported.length > 0 && (
-            <Notification variant="danger" light className="mt-4">
-              {t("incidentTransfer.unsupported", { types: status.preview.unsupported.join(", ") })}
-            </Notification>
+            <NoticeBadge
+              tone="danger"
+              icon={faCircleExclamation}
+              title={t("incidentTransfer.unsupportedTitle")}
+              testId="notice-unsupported"
+            >
+              <p>
+                {t("incidentTransfer.unsupported", {
+                  types: status.preview.unsupported.join(", "),
+                })}
+              </p>
+            </NoticeBadge>
           )}
           {status.preview.exists && (
-            <Notification variant="info" light className="mt-4">
-              {t("incidentTransfer.exists")}
-            </Notification>
+            <NoticeBadge
+              tone="info"
+              icon={faCircleInfo}
+              title={t("incidentTransfer.existsTitle")}
+              testId="notice-exists"
+            >
+              <p>{t("incidentTransfer.exists")}</p>
+            </NoticeBadge>
           )}
           <div className="mt-6 border-t border-border pt-5">
             <ImportOptions
