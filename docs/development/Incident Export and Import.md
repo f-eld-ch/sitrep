@@ -1,0 +1,126 @@
+# Incident Export and Import
+
+An incident can be exported as a `.sitrep` bundle and imported on this or another server. This page
+describes how it works and where the code is. Administrator and user documentation lives on
+<https://sitrep.ch/docs/>.
+
+The feature is behind the Flipt flag `incident-export-import` in the UI. The backend has no flag.
+
+## What a bundle is
+
+A bundle holds the events of all streams of one incident and, optionally, its attachments. It is
+produced by `GET /api/v2/incidents/:id/export?attachments=true` and read by the import.
+
+```
+"SITREPB" + 1 flag byte (bit 0: the rest is zstd-compressed)
+then length-delimited BundleFrame messages: header, event batches, blob chunks, trailer
+```
+
+- The format is the protobuf package `sitrep.transfer.v1` ([api/proto](../../api/proto)). Generated code is in
+  `internal/gen` and is committed; regenerate it with `go generate ./internal/gen/...`.
+- The codec is [internal/adapter/outbound/transfer/bundle](../../internal/adapter/outbound/transfer/bundle).
+  A reader treats the input as untrusted: it checks every event hash and the hash chain of each stream,
+  that streams start at version 1 without gaps, that blobs match their checksum, that the trailer agrees with
+  what was read, and it enforces size limits. A cut-off or altered bundle fails.
+- Bundles are neither signed nor encrypted yet. The header reserves fields for both.
+
+### Canonical event hash
+
+PostgreSQL `jsonb` rewrites JSON (key order, whitespace, number forms) and SQLite keeps it as written, so an
+event cannot be compared byte by byte between servers. `eventsourcing.CanonicalHash` hashes RFC 8785 (JCS)
+canonical JSON of `{stream type, stream ID, version, event type, data, metadata}`. Timestamps are not
+hashed (SQLite keeps nanoseconds, PostgreSQL microseconds). The metadata key `origin` is excluded, so
+provenance added on import does not change the hash. The conformance suite checks that random JSON hashes alike
+on all backends.
+
+### Event catalog and the stored contract
+
+`internal/core/domain/eventcatalog` lists every aggregate and event type. Two tests guard the persisted
+event shapes, because exported bundles and stored events must keep decoding:
+
+- `testdata/event-schema.json` is a snapshot of every event field. A removed, renamed or retyped field fails
+  the test. Run `go test ./internal/core/domain/eventcatalog -update` after a deliberate, additive change and
+  review the diff.
+- `testdata/golden-events.json` holds one sample per event type, which must decode, apply and re-encode.
+- No event field may hold a 64-bit value above 2^53 (JCS treats numbers as doubles). A field that is
+  allowed to be large must be listed in the test with the reason.
+
+A new aggregate must be added to the catalog. Only content streams travel (`Incident`, `Message`, `Layer`,
+`Feature`, `Schadenplatz`, `Resource`); access streams and the audit stream stay on the server.
+
+## Export
+
+`TransferService.ExportIncident` checks the `incident.export` action (owners and managers; on an open
+incident it is gated like delete), scans the events once for event types and attachments, records an
+`Exported` event on the `IncidentTransfer` audit stream, and streams the bundle. The audit event is written
+before the first byte leaves because data that left cannot be taken back.
+
+The REST handler sends the headers with the first byte, so an error before that has a proper status. A failure
+after streaming started aborts the connection, so the client sees a broken download.
+
+## Import
+
+Import is for system administrators (`system_admin.manage`) and runs in four steps:
+
+1. **Upload.** `beginIncidentImport` returns an ID. The file goes to
+   `PUT /api/v2/incidents/import/:id?offset=N` in chunks (header `X-Sitrep-Upload: 1`). A chunk that does not
+   continue the file gets 409 with the current size, which is how an upload resumes. The file is staged on
+   disk (`import.staging-dir`, limit `import.max-size`) next to a JSON manifest.
+2. **Preview.** `previewIncidentImport` reads the whole file once and reports counts, time span, whether the
+   incident already exists, and event types this server does not know (the import is refused for those).
+3. **Confirm.** `confirmIncidentImport` starts a background job and returns at once; the UI polls
+   `incidentImportStatus`.
+4. **Result.** The incident turns visible.
+
+### Modes and time shift
+
+- `VERBATIM` keeps every ID. It is refused where the incident exists. A verbatim import is a fork: both
+  servers continue the same streams.
+- `COPY` gives everything new IDs (`transform.Rekeyer`: `uuid.NewSHA1(newIncident, oldID)`, the message map
+  division is re-derived, storage keys are rebuilt). The mapping is a pure function, so a retry gives the same
+  IDs. Decoding is strict, so a bundle from a newer version fails instead of silently losing fields.
+- A copy may shift all times (`transform.Retimer`): the newest entry moves to now or to a chosen time, optionally
+  by whole days in the server time zone so clock times survive daylight saving. Envelope times and times in
+  payloads both move; free text and GeoJSON properties do not.
+
+### Hidden import
+
+The job first creates a restricted access stream with no owner and no grants (`InitializeHidden`), so the
+incident is in no list. It then appends events in batches (`AppendReplicated`, each batch its own
+transaction) and finishes in one transaction: it seeds the message counter, makes the importer the owner,
+applies the default access template, removes a parent link that points to another server and writes the audit
+event. A failure leaves an invisible partial incident; confirming again resumes it by comparing the canonical
+hashes of what was already written and skipping those events. A divergent event fails with `IMPORT_EXISTS`.
+
+A parent chosen in the dialog is linked after that transaction through `IncidentService.LinkImportedIncident`,
+which does not check the importer against the child because the access read model has not caught up yet.
+
+### Attachments
+
+Blobs follow the events in the bundle. Each blob is verified against its checksum by the reader, sniffed for
+its content type and accepted only if the type is allowed for uploads (`shared.IsAllowedAttachmentType`) and the
+size is within the limit. A blob that fails these checks is skipped with a warning; the import continues.
+
+### Provenance
+
+Imported events carry `metadata.origin = {kind: "import", bundle, sourceInstance, mode, shiftSeconds, at}`.
+
+## Operating notes
+
+- Staged uploads and manifests are removed after 24 hours. At startup, imports that were running when the
+  server stopped become `INTERRUPTED` and can be continued.
+- Uploads are kept in a local directory. With more than one replica, use a shared volume or make requests of one
+  upload reach the same pod.
+- The example ingress allows 30 MB request bodies. The UI sends 8 MiB chunks, so the limit only matters for the
+  chunk size.
+- The instance ID written into bundles is the host name for now.
+
+## Tests
+
+- Bundle codec: `internal/adapter/outbound/transfer/bundle` (round trips, tampering, limits, a fuzz target).
+- Transforms: `internal/core/domain/eventcatalog/transform` (every registered event type is covered).
+- Store behaviour on all backends: `internal/adapter/outbound/conformance` (`EventTransfer`).
+- Services: `internal/core/service/transfer_test.go`, `import_test.go` (verbatim, copy, shift, interrupted
+  import, tampered bundle, disallowed attachment).
+- Whole stacks: `internal/cli/transfer_stack_test.go` (SQLite to SQLite) and, with `-tags integration`,
+  PostgreSQL to SQLite and SQLite to PostgreSQL.

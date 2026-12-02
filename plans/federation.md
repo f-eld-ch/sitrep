@@ -1,11 +1,66 @@
 # Federation of SitRep servers over gRPC
 
-Status: **designed, not started**. It builds on [incident-export-import.md](incident-export-import.md),
-which is implemented first and provides the event-copy plumbing (canonical hash, `ReadIncident`,
+Status: **designed, not started**. The export/import work it builds on ([incident-export-import.md](incident-export-import.md)) is
+implemented (branch `feat/incident-export-import`); see "What the implementation showed" below. It provides the event-copy plumbing (canonical hash, `ReadIncident`,
 `AppendReplicated`, `MessageCounter.Seed`, the `sitrep.transfer.v1` messages, the hidden-incident import,
 `incident.export`, `IncidentTransfer`). PR #2020 (telemetry ingest design) shares the transport, the
 `Authenticator` interface and the key infrastructure; it is referenced by number because its document is not
 merged.
+
+## What the implementation showed (updated after export/import was built)
+
+Facts from the finished export/import work that change or confirm the assumptions below.
+
+**Confirmed**
+
+- JCS canonical hashing works across PostgreSQL and SQLite: a randomized `jsonb` round trip hashes alike on
+  all backends (conformance suite), and the PG to SQLite and SQLite to PG round trips pass under
+  `-tags integration`. `jsontext.Value.Canonicalize` from the standard library was enough.
+- No protobuf message per event was needed. The Go event structs stay the source of truth, and the schema
+  snapshot and golden events (`eventcatalog` tests) guard the stored contract. Adding events to
+  `IncidentTransfer` (`Published`, `Paused`, ...) means running `go test ./internal/core/domain/eventcatalog
+  -update` and reviewing the diff.
+- A hidden, owner-less restricted `IncidentAccess` stream keeps an incident out of every list. The import
+  uses it, and the federation inbox can use it unchanged.
+- Batched `AppendReplicated`, one transaction per batch, and resuming by comparing canonical hashes of what is
+  already stored (skip identical, refuse divergent) works and is the pattern ingest on B should reuse. It lives
+  in `internal/core/service/import_run.go` (`loadExisting`, the loop in `Events`) and should be moved into a
+  shared helper when ingest is written.
+
+**Different from the plan**
+
+- `ReadIncident` returns every stream of the incident, including `IncidentAccess` and `IncidentTransfer`. The
+  caller must filter with `eventcatalog.Transferable`. The publisher has to do the same, and the central
+  mirror guard must treat `IncidentTransfer` as B-local like `IncidentAccess` and `FederatedIncident`.
+- The access read model lags a moment behind a write. Anything done right after creating access (linking a
+  parent, checking the importer's rights) cannot rely on the checker. Import got `LinkImportedIncident`, an
+  unchecked variant, for that. The accept flow of the inbox has the same problem and can use the same approach.
+- The instance ID in bundles is the host name. Federation needs a stored, stable instance ID. It belongs to
+  `FederationIdentity` (step 2) and the bundle writer should read it from there.
+- Detecting an incident that exists only as an archived read-model row is not solved: export answers "not
+  found" for it and verbatim import cannot see it. Ingest rule 3 (refuse archived incidents) needs the same
+  check, so build one small port (`archived_incidents` lookup) and use it for import, export and ingest.
+- Bundle reading is callback based (`BundleHandler`): events arrive in verified batches, hash chain checked
+  per stream, blobs as readers that fail on a checksum mismatch. `PushEvents` ingest can implement the same
+  handler interface for a batch, so validation code is shared.
+- The import job needs a staging directory and polling because a file can be large. Federation uses unary
+  batches and needs neither; the staging design does not carry over, and the multi-replica note (shared
+  volume or sticky requests) does not apply to it.
+- Imported events carry `metadata.origin = {kind: "import", ...}`. Federation uses `kind: "federation"` in
+  the same key.
+- `IncidentService.LinkImportedIncident` and `InitializeHidden` exist; the mirror's parent link will be an
+  event on the `FederatedIncident` stream instead, as planned.
+
+**Not done in export/import, relevant here**
+
+- No signing: bundles are unsigned, the preview says so. Step 7 below.
+- Actor directory in bundles, so names of authors from another server are not shown.
+- No OpenTelemetry metrics for exports and imports, only spans and logs. Federation should add counters for
+  batches, events and errors per peer.
+- Whole-day time shift uses the server's local time zone; there is no `import.time-zone` option.
+
+**Revised sizes** (small, medium, large): transport S, keys M, peering L, receiving L (shared validation and
+resume code exists), publishing M, blob calls S (blob validation and framing exist), signed bundles S.
 
 ## Refinements from the export/import plan (these override the text below)
 
