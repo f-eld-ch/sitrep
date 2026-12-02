@@ -1,0 +1,233 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readyResult } from "api/testing/results";
+import type { IncidentImport } from "types";
+import Import from "./Import";
+
+const flag = vi.hoisted(() => ({ on: true }));
+vi.mock("@openfeature/react-sdk", () => ({ useBooleanFlagValue: () => flag.on }));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (k: string, o?: Record<string, unknown>) => (o ? `${k}${JSON.stringify(o)}` : k),
+  }),
+}));
+vi.mock("dayjs", () => ({ __esModule: true, default: () => ({ format: () => "formatted" }) }));
+vi.mock("components", () => ({ Spinner: () => <div data-testid="spinner" /> }));
+vi.mock("react-router", () => ({
+  Navigate: ({ to }: { to: string }) => <p>navigate {to}</p>,
+  Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+const begin = vi.fn();
+const upload = vi.fn();
+const preview = vi.fn();
+const confirm = vi.fn();
+const discard = vi.fn();
+const idle = { loading: false, error: undefined };
+const status = vi.hoisted(() => ({ value: null as IncidentImport | null }));
+
+vi.mock("api", () => ({
+  isApiError: () => false,
+  useBeginImport: () => [begin, idle],
+  useUploadImport: () => [upload, { ...idle, uploaded: 0 }],
+  usePreviewImport: () => [preview, idle],
+  useConfirmImport: () => [confirm, idle],
+  useDiscardImport: () => [discard, idle],
+  useImportStatus: () => ({
+    status: "ready",
+    data: { import: status.value },
+    error: undefined,
+    isRefreshing: false,
+    refresh: () => {},
+  }),
+  useIncidents: () =>
+    readyResult({
+      incidents: [
+        { id: "p1", name: "Parent", parentId: null, canWrite: true, closedAt: null },
+        { id: "c1", name: "Child", parentId: "p1", canWrite: true, closedAt: null },
+      ],
+    }),
+}));
+
+const base: IncidentImport = {
+  id: "imp-1",
+  state: "READY",
+  uploadedBytes: 100,
+  preview: {
+    sourceInstance: "kanton",
+    sitrepVersion: "26.12.0",
+    sourceIncidentId: "inc-1",
+    incidentName: "Hochwasser",
+    exportedAt: new Date("2026-12-01"),
+    firstEventAt: new Date("2026-11-30"),
+    lastEventAt: new Date("2026-11-30"),
+    events: 40,
+    messages: 12,
+    layers: 2,
+    features: 9,
+    resources: 3,
+    schadenplaetze: 1,
+    attachments: 0,
+    attachmentBytes: 0,
+    includesAttachments: false,
+    unsupported: [],
+    exists: false,
+    signed: false,
+  },
+  processedEvents: 0,
+  totalEvents: 40,
+  incidentId: null,
+  warnings: [],
+  errorCode: null,
+  errorMessage: null,
+};
+
+async function uploadAndCheck(result: IncidentImport) {
+  begin.mockResolvedValue({ ...base, state: "UPLOADING", preview: null });
+  upload.mockResolvedValue(undefined);
+  preview.mockResolvedValue(result);
+
+  render(<Import />);
+  const file = new File(["x"], "hochwasser.sitrep");
+  fireEvent.change(screen.getByTestId("import-file"), { target: { files: [file] } });
+  await act(async () => fireEvent.click(screen.getByTestId("start-upload")));
+}
+
+beforeEach(() => {
+  flag.on = true;
+  status.value = null;
+  [begin, upload, preview, confirm, discard].forEach((m) => m.mockReset());
+});
+
+describe("Import", () => {
+  it("goes back to the list while the feature flag is off", () => {
+    flag.on = false;
+    render(<Import />);
+
+    expect(screen.getByText("navigate ../list")).toBeInTheDocument();
+  });
+
+  it("needs a file before it uploads", () => {
+    render(<Import />);
+
+    expect(screen.getByTestId("start-upload")).toBeDisabled();
+  });
+
+  it("uploads the file, then shows what it contains and warns that it is unsigned", async () => {
+    await uploadAndCheck(base);
+
+    expect(begin).toHaveBeenCalled();
+    expect(upload).toHaveBeenCalledWith(expect.objectContaining({ id: "imp-1" }));
+    expect(preview).toHaveBeenCalledWith({ id: "imp-1" });
+    expect(await screen.findByText("Hochwasser")).toBeInTheDocument();
+    expect(screen.getByText("incidentTransfer.unsigned")).toBeInTheDocument();
+  });
+
+  it("imports as a copy by default and passes the chosen parent", async () => {
+    confirm.mockResolvedValue({ ...base, state: "IMPORTING" });
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    const selects = screen.getAllByRole("combobox");
+    fireEvent.change(selects[selects.length - 1], { target: { value: "p1" } });
+    await act(async () => fireEvent.click(screen.getByTestId("confirm-import")));
+
+    expect(confirm).toHaveBeenCalledWith({
+      id: "imp-1",
+      mode: "COPY",
+      shiftKind: "NONE",
+      shiftTo: undefined,
+      wholeDays: false,
+      parentId: "p1",
+    });
+  });
+
+  it("offers only child-free open incidents as parent", async () => {
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    expect(screen.getByRole("option", { name: "Parent" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Child" })).toBeNull();
+  });
+
+  it("forces a copy when the incident already exists here", async () => {
+    await uploadAndCheck({ ...base, preview: { ...base.preview!, exists: true } });
+
+    await screen.findByText("Hochwasser");
+    const [copy, verbatim] = screen.getAllByRole("radio");
+    expect(verbatim).toBeDisabled();
+    expect(copy).toBeChecked();
+    expect(screen.getByText("incidentTransfer.exists")).toBeInTheDocument();
+  });
+
+  it("refuses to import a file that needs a newer server", async () => {
+    await uploadAndCheck({ ...base, preview: { ...base.preview!, unsupported: ["Message/New"] } });
+
+    await screen.findByText("Hochwasser");
+    expect(screen.getByTestId("confirm-import")).toBeDisabled();
+  });
+
+  it("needs a time when the times are moved to a chosen one", async () => {
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    fireEvent.change(screen.getByLabelText("incidentTransfer.shift"), {
+      target: { value: "TO_TIME" },
+    });
+
+    expect(screen.getByTestId("confirm-import")).toBeDisabled();
+  });
+
+  it("shows the progress of a running import", async () => {
+    status.value = { ...base, state: "IMPORTING", processedEvents: 10 };
+    await uploadAndCheck(status.value);
+
+    await waitFor(() =>
+      expect(screen.getByText(/incidentTransfer.importing/)).toHaveTextContent('"done":10'),
+    );
+  });
+
+  it("links to the imported incident when done", async () => {
+    await uploadAndCheck({
+      ...base,
+      state: "DONE",
+      incidentId: "new-1",
+      warnings: ["one file skipped"],
+    });
+
+    expect(await screen.findByTestId("open-imported")).toHaveAttribute(
+      "href",
+      "/incident/new-1/dashboard",
+    );
+    expect(screen.getByText("one file skipped")).toBeInTheDocument();
+  });
+
+  it("continues a failed import with the mode that was chosen", async () => {
+    confirm.mockResolvedValueOnce({ ...base, state: "FAILED", errorCode: "INTERNAL_ERROR" });
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    await act(async () => fireEvent.click(screen.getByTestId("confirm-import")));
+    confirm.mockResolvedValueOnce({ ...base, state: "DONE", incidentId: "new-1" });
+    await act(async () => fireEvent.click(await screen.findByTestId("retry-import")));
+
+    expect(confirm).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "imp-1", mode: "COPY" }),
+    );
+  });
+
+  it("discards the file when the person cancels", async () => {
+    discard.mockResolvedValue(undefined);
+    await uploadAndCheck(base);
+
+    await screen.findByText("Hochwasser");
+    await act(async () => fireEvent.click(screen.getByText("incidentTransfer.cancel")));
+
+    expect(discard).toHaveBeenCalledWith({ id: "imp-1" });
+    expect(screen.getByTestId("import-file")).toBeInTheDocument();
+  });
+});

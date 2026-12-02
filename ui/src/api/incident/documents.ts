@@ -65,6 +65,7 @@ export const GET_INCIDENT_DETAILS: TypedDocumentNode<
       isClosed
       canManage
       canDelete
+      canExport
       canManageAccess
       location {
         name

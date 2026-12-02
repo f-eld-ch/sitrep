@@ -102,7 +102,8 @@ export function useCreateIncident(): CommandHook<CreateIncidentArgs, { incidentI
       cache.writeQuery({
         query: GET_INCIDENT_DETAILS,
         variables: { incidentId: incident.id },
-        data: { incident },
+        // The creator owns the incident, so may export it.
+        data: { incident: { ...incident, canExport: true } },
       });
       // A brand-new incident has no messages — seed with an empty list so the
       // journal page renders without waiting for the projector to index the incident.

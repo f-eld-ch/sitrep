@@ -20,6 +20,11 @@ export type ApiErrorCode =
   | "BEFORE_FEATURE_REMOVED"
   | "MESSAGE_TIME_LOCKED"
   | "SCHADENPLATZ_MERGED"
+  | "IMPORT_INVALID"
+  | "IMPORT_UNSUPPORTED"
+  | "IMPORT_EXISTS"
+  | "IMPORT_TOO_LARGE"
+  | "NOT_SUPPORTED"
   | "UNKNOWN";
 
 const DEFAULT_MESSAGES: Record<ApiErrorCode, string> = {
@@ -44,6 +49,11 @@ const DEFAULT_MESSAGES: Record<ApiErrorCode, string> = {
   BEFORE_FEATURE_REMOVED: "The object cannot be restored before it was removed.",
   MESSAGE_TIME_LOCKED: "The time of a triaged message cannot be changed.",
   SCHADENPLATZ_MERGED: "This location was merged into another one and can no longer be changed.",
+  IMPORT_INVALID: "The incident file is damaged or incomplete.",
+  IMPORT_UNSUPPORTED: "The incident file needs a newer version of this server.",
+  IMPORT_EXISTS: "This incident already exists on this server. Import it as a copy.",
+  IMPORT_TOO_LARGE: "The incident file exceeds the maximum upload size.",
+  NOT_SUPPORTED: "This is not enabled on this server.",
   UNKNOWN: "An unexpected error occurred.",
 };
 
@@ -83,6 +93,10 @@ const knownCodes = new Set<ApiErrorCode>([
   "BEFORE_FEATURE_REMOVED",
   "MESSAGE_TIME_LOCKED",
   "SCHADENPLATZ_MERGED",
+  "IMPORT_INVALID",
+  "IMPORT_UNSUPPORTED",
+  "IMPORT_EXISTS",
+  "NOT_SUPPORTED",
 ]);
 
 function isKnownCode(code: unknown): code is ApiErrorCode {

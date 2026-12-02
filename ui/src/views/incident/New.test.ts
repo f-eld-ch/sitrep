@@ -20,6 +20,7 @@ const baseIncident: Incident = {
   canWrite: true,
   canManage: true,
   canDelete: true,
+  canExport: true,
   canManageAccess: true,
   accessMode: "OPEN_OPERATIONAL" as const,
   location: { id: "", name: "", coordinates: "" },
