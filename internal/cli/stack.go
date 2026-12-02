@@ -24,6 +24,7 @@ import (
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/bundle"
 	pguser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/postgres"
 	squser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/sqlite"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
@@ -50,6 +51,7 @@ type stack struct {
 	SchadenplatzSvc       inbound.SchadenplatzService
 	ResourceSvc           inbound.ResourceService
 	TimelineSvc           inbound.TimelineService
+	TransferSvc           inbound.TransferService
 	Queries               outbound.Queries
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
@@ -291,15 +293,18 @@ func buildPostgresStack(
 	}()
 
 	return &stack{
-		Ping:                  pool.Ping,
-		IncidentSvc:           incidentSvcPg,
-		MessageSvc:            factory.MessageService(messages, repos),
-		LayerSvc:              factory.LayerService(layers, repos),
-		FeatureSvc:            factory.FeatureService(features, repos, layers, messages),
-		AccessSvc:             factory.AccessService(),
-		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetze, repos),
-		ResourceSvc:           factory.ResourceService(resources, repos, schadenplaetze),
-		TimelineSvc:           factory.TimelineService(store, queries),
+		Ping:            pool.Ping,
+		IncidentSvc:     incidentSvcPg,
+		MessageSvc:      factory.MessageService(messages, repos),
+		LayerSvc:        factory.LayerService(layers, repos),
+		FeatureSvc:      factory.FeatureService(features, repos, layers, messages),
+		AccessSvc:       factory.AccessService(),
+		SchadenplatzSvc: factory.SchadenplatzService(schadenplaetze, repos),
+		ResourceSvc:     factory.ResourceService(resources, repos, schadenplaetze),
+		TimelineSvc:     factory.TimelineService(store, queries),
+		TransferSvc: factory.TransferService(
+			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
+		),
 		Queries:               queries,
 		AccessQueries:         pgAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -410,14 +415,17 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 	incidentSvcInmem.WithMessageSource(queries, messages)
 
 	return &stack{
-		IncidentSvc:           incidentSvcInmem,
-		MessageSvc:            factory.MessageService(messages, repos),
-		LayerSvc:              factory.LayerService(layers, repos),
-		FeatureSvc:            factory.FeatureService(features, repos, layers, messages),
-		AccessSvc:             factory.AccessService(),
-		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeInmem, repos),
-		ResourceSvc:           factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
-		TimelineSvc:           factory.TimelineService(store, queries),
+		IncidentSvc:     incidentSvcInmem,
+		MessageSvc:      factory.MessageService(messages, repos),
+		LayerSvc:        factory.LayerService(layers, repos),
+		FeatureSvc:      factory.FeatureService(features, repos, layers, messages),
+		AccessSvc:       factory.AccessService(),
+		SchadenplatzSvc: factory.SchadenplatzService(schadenplaetzeInmem, repos),
+		ResourceSvc:     factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
+		TimelineSvc:     factory.TimelineService(store, queries),
+		TransferSvc: factory.TransferService(
+			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
+		),
 		Queries:               queries,
 		AccessQueries:         inmemAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -554,14 +562,17 @@ func buildSQLiteStack(
 	}()
 
 	return &stack{
-		IncidentSvc:           incidentSvcSq,
-		MessageSvc:            factory.MessageService(messages, repos),
-		LayerSvc:              factory.LayerService(layers, repos),
-		FeatureSvc:            factory.FeatureService(features, repos, layers, messages),
-		AccessSvc:             factory.AccessService(),
-		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeSq, repos),
-		ResourceSvc:           factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
-		TimelineSvc:           factory.TimelineService(store, queries),
+		IncidentSvc:     incidentSvcSq,
+		MessageSvc:      factory.MessageService(messages, repos),
+		LayerSvc:        factory.LayerService(layers, repos),
+		FeatureSvc:      factory.FeatureService(features, repos, layers, messages),
+		AccessSvc:       factory.AccessService(),
+		SchadenplatzSvc: factory.SchadenplatzService(schadenplaetzeSq, repos),
+		ResourceSvc:     factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
+		TimelineSvc:     factory.TimelineService(store, queries),
+		TransferSvc: factory.TransferService(
+			store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), instanceID(), Version,
+		),
 		Queries:               queries,
 		AccessQueries:         sqAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -580,4 +591,15 @@ func buildSQLiteStack(
 			_ = read.Close()
 		},
 	}, nil
+}
+
+// instanceID names this server in the bundles it exports. It is the host name: stable for a
+// deployment, and enough for a person to tell where a bundle came from.
+func instanceID() string {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return "unknown"
+	}
+
+	return host
 }

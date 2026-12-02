@@ -200,3 +200,21 @@ func (f *Factory) FeatureService(
 ) *FeatureService {
 	return NewFeatureService(f.tx, repo, incidents, layers, messages, f.accessChecker, f.clock, f.notifier)
 }
+
+// TransferService creates a ready-to-use TransferService. instanceID and version are written
+// into the bundles it exports.
+func (f *Factory) TransferService(
+	events outbound.EventTransferStore,
+	codec outbound.BundleCodec,
+	incidents outbound.IncidentRepository,
+	transfers outbound.IncidentTransferRepository,
+	instanceID, version string,
+) *TransferService {
+	svc := NewTransferService(f.tx, events, codec, incidents, transfers, f.accessChecker, f.clock, f.notifier).
+		WithInstance(instanceID, version)
+	if f.blobs != nil {
+		svc.WithBlobStore(f.blobs)
+	}
+
+	return svc
+}

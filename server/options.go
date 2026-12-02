@@ -54,6 +54,7 @@ type Stack struct {
 	Schadenplaetze        inbound.SchadenplatzService
 	Resources             inbound.ResourceService
 	Timeline              inbound.TimelineService
+	Transfer              inbound.TransferService
 	Tiles                 inbound.TileService
 	IncidentAccessChecker outbound.IncidentAccessChecker
 	GlobalAccessChecker   outbound.GlobalAccessChecker
@@ -203,6 +204,10 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 
 	apiv2.POST("/messages/:id/attachments", uploadAttachment(stack.Messages, stack.MaxAttachmentSize))
 	apiv2.GET("/attachments/:id", downloadAttachment(stack.Messages))
+
+	if stack.Transfer != nil {
+		apiv2.GET("/incidents/:id/export", exportIncident(stack.Transfer))
+	}
 
 	if stack.Tiles != nil {
 		registerTiles(apiv2, stack.Tiles)

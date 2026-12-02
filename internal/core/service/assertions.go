@@ -42,6 +42,7 @@ func requireIncidentAccess(
 // Compile-time assertions: concrete services satisfy their inbound port interfaces.
 var (
 	_ inbound.IncidentService     = (*IncidentService)(nil)
+	_ inbound.TransferService     = (*TransferService)(nil)
 	_ inbound.MessageService      = (*MessageService)(nil)
 	_ inbound.LayerService        = (*LayerService)(nil)
 	_ inbound.FeatureService      = (*FeatureService)(nil)

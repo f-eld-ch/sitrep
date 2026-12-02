@@ -731,3 +731,32 @@ type TilesetLocal struct {
 	// falling back, which is why it is worth reporting at startup.
 	Err error
 }
+
+// ExportOptions selects what an export contains.
+type ExportOptions struct {
+	// WithAttachments includes the files attached to messages.
+	WithAttachments bool
+}
+
+// ExportResult reports what an export wrote.
+type ExportResult struct {
+	Events int64
+	Blobs  int
+	// MissingBlobs counts attachments the events mention but whose file could not be found.
+	// They are not in the bundle.
+	MissingBlobs int
+}
+
+// TransferService is the driving port for exporting and importing incidents.
+type TransferService interface {
+	// ExportIncident writes the incident as a bundle to w. Access, existence and options are
+	// checked before the first byte is written, so a caller that streams to an HTTP response
+	// can still answer with an error status until then.
+	ExportIncident(
+		ctx context.Context,
+		id shared.IncidentID,
+		opts ExportOptions,
+		w io.Writer,
+		actor identity.Actor,
+	) (ExportResult, error)
+}
