@@ -270,6 +270,7 @@ type ComplexityRoot struct {
 		ReactivateResource           func(childComplexity int, id string, at *time.Time) int
 		ReassignResource             func(childComplexity int, id string, schadenplatzID string, at *time.Time) int
 		RecordCasualties             func(childComplexity int, id string, sourceMessageID string, occurredAt *time.Time, input model.CasualtyDeltasInput) int
+		RecordTourCompletion         func(childComplexity int, tourID string, version int) int
 		RelieveResource              func(childComplexity int, id string, successorID *string, at *time.Time) int
 		RemoveAttachment             func(childComplexity int, messageID string, attachmentID string) int
 		RemoveGroupMember            func(childComplexity int, groupID string, subject string) int
@@ -312,6 +313,7 @@ type ComplexityRoot struct {
 		MyGlobalRoles      func(childComplexity int) int
 		Resource           func(childComplexity int, id string) int
 		Schadenplatz       func(childComplexity int, id string) int
+		TourCompletions    func(childComplexity int) int
 		Users              func(childComplexity int) int
 	}
 
@@ -443,6 +445,12 @@ type ComplexityRoot struct {
 		Vermisste       func(childComplexity int) int
 	}
 
+	TourCompletion struct {
+		CompletedAt func(childComplexity int) int
+		TourID      func(childComplexity int) int
+		Version     func(childComplexity int) int
+	}
+
 	User struct {
 		Email func(childComplexity int) int
 		Name  func(childComplexity int) int
@@ -527,6 +535,7 @@ type MutationResolver interface {
 	ModifyFeature(ctx context.Context, id string, geometry scalar.JSONMap, properties scalar.JSONMap, change *model.FeatureChangeInput) (*model.Feature, error)
 	DeleteFeature(ctx context.Context, id string, change *model.FeatureChangeInput) (string, error)
 	RestoreFeature(ctx context.Context, id string, change *model.FeatureChangeInput) (*model.Feature, error)
+	RecordTourCompletion(ctx context.Context, tourID string, version int) (*model.TourCompletion, error)
 }
 type QueryResolver interface {
 	Incidents(ctx context.Context) ([]*model.Incident, error)
@@ -546,6 +555,7 @@ type QueryResolver interface {
 	Schadenplatz(ctx context.Context, id string) (*model.Schadenplatz, error)
 	Resource(ctx context.Context, id string) (*model.Resource, error)
 	DefaultAccess(ctx context.Context) (*model.DefaultAccess, error)
+	TourCompletions(ctx context.Context) ([]*model.TourCompletion, error)
 }
 type SchadenplatzResolver interface {
 	Resources(ctx context.Context, obj *model.Schadenplatz) ([]*model.Resource, error)
@@ -1707,6 +1717,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RecordCasualties(childComplexity, args["id"].(string), args["sourceMessageId"].(string), args["occurredAt"].(*time.Time), args["input"].(model.CasualtyDeltasInput)), true
+	case "Mutation.recordTourCompletion":
+		if e.ComplexityRoot.Mutation.RecordTourCompletion == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_recordTourCompletion_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RecordTourCompletion(childComplexity, args["tourId"].(string), args["version"].(int)), true
 	case "Mutation.relieveResource":
 		if e.ComplexityRoot.Mutation.RelieveResource == nil {
 			break
@@ -2113,6 +2134,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Schadenplatz(childComplexity, args["id"].(string)), true
+	case "Query.tourCompletions":
+		if e.ComplexityRoot.Query.TourCompletions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.TourCompletions(childComplexity), true
 	case "Query.users":
 		if e.ComplexityRoot.Query.Users == nil {
 			break
@@ -2666,6 +2693,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SchadenplatzCasualtyEntry.Vermisste(childComplexity), true
+
+	case "TourCompletion.completedAt":
+		if e.ComplexityRoot.TourCompletion.CompletedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TourCompletion.CompletedAt(childComplexity), true
+	case "TourCompletion.tourId":
+		if e.ComplexityRoot.TourCompletion.TourID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TourCompletion.TourID(childComplexity), true
+	case "TourCompletion.version":
+		if e.ComplexityRoot.TourCompletion.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TourCompletion.Version(childComplexity), true
 
 	case "User.email":
 		if e.ComplexityRoot.User.Email == nil {
@@ -3388,6 +3434,13 @@ type Layer {
   features: [Feature!]!
 }
 
+"""The newest version of a tour of the UI that the logged-in user has completed."""
+type TourCompletion {
+  tourId: ID!
+  version: Int!
+  completedAt: DateTime!
+}
+
 # ─── Queries ──────────────────────────────────────────────────────────────────
 
 type Query {
@@ -3438,6 +3491,9 @@ type Query {
 
   """Current default-access template applied to newly created incidents."""
   defaultAccess: DefaultAccess!
+
+  """The tours of the UI the logged-in user has completed, ordered by tour ID."""
+  tourCompletions: [TourCompletion!]!
 }
 
 # ─── Mutation inputs ──────────────────────────────────────────────────────────
@@ -3735,6 +3791,13 @@ type Mutation {
   feature gone in between.
   """
   restoreFeature(id: ID!, change: FeatureChangeInput): Feature!
+
+  """
+  Record that the logged-in user completed a version of a tour of the UI, and return the
+  completion as stored: recording an older version than the one stored keeps and returns the
+  newer one. The version must be at least 1.
+  """
+  recordTourCompletion(tourId: ID!, version: Int!): TourCompletion!
 }
 `, BuiltIn: false},
 }
@@ -4396,6 +4459,18 @@ func (ec *executionContext) childFields_SchadenplatzCasualtyEntry(ctx context.Co
 		return ec.fieldContext_SchadenplatzCasualtyEntry_eingeschlossene(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SchadenplatzCasualtyEntry", field.Name)
+}
+
+func (ec *executionContext) childFields_TourCompletion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "tourId":
+		return ec.fieldContext_TourCompletion_tourId(ctx, field)
+	case "version":
+		return ec.fieldContext_TourCompletion_version(ctx, field)
+	case "completedAt":
+		return ec.fieldContext_TourCompletion_completedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TourCompletion", field.Name)
 }
 
 func (ec *executionContext) childFields_User(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -5231,6 +5306,28 @@ func (ec *executionContext) field_Mutation_recordCasualties_args(ctx context.Con
 		return nil, err
 	}
 	args["input"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_recordTourCompletion_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "tourId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["tourId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "version",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["version"] = arg1
 	return args, nil
 }
 
@@ -11618,6 +11715,50 @@ func (ec *executionContext) fieldContext_Mutation_restoreFeature(ctx context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_recordTourCompletion(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_recordTourCompletion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RecordTourCompletion(ctx, fc.Args["tourId"].(string), fc.Args["version"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.TourCompletion) graphql.Marshaler {
+			return ec.marshalNTourCompletion2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTourCompletion(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_recordTourCompletion(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TourCompletion(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_recordTourCompletion_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_incidents(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12289,6 +12430,38 @@ func (ec *executionContext) fieldContext_Query_defaultAccess(_ context.Context, 
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DefaultAccess(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_tourCompletions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_tourCompletions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().TourCompletions(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.TourCompletion) graphql.Marshaler {
+			return ec.marshalNTourCompletion2ᚕᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTourCompletionᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_tourCompletions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TourCompletion(ctx, field)
 		},
 	}
 	return fc, nil
@@ -14532,6 +14705,75 @@ func (ec *executionContext) _SchadenplatzCasualtyEntry_eingeschlossene(ctx conte
 }
 func (ec *executionContext) fieldContext_SchadenplatzCasualtyEntry_eingeschlossene(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SchadenplatzCasualtyEntry", field, false, false, "Int")
+}
+
+func (ec *executionContext) _TourCompletion_tourId(ctx context.Context, field graphql.CollectedField, obj *model.TourCompletion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TourCompletion_tourId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TourID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TourCompletion_tourId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TourCompletion", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TourCompletion_version(ctx context.Context, field graphql.CollectedField, obj *model.TourCompletion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TourCompletion_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TourCompletion_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TourCompletion", field, false, false, "Int")
+}
+
+func (ec *executionContext) _TourCompletion_completedAt(ctx context.Context, field graphql.CollectedField, obj *model.TourCompletion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TourCompletion_completedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CompletedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TourCompletion_completedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TourCompletion", field, false, false, "DateTime")
 }
 
 func (ec *executionContext) _User_sub(ctx context.Context, field graphql.CollectedField, obj *model.User) (ret graphql.Marshaler) {
@@ -18272,6 +18514,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "recordTourCompletion":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_recordTourCompletion(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -18409,6 +18658,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_defaultAccess(ctx, field)
+				})
+		case "tourCompletions":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_tourCompletions(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -19231,6 +19486,49 @@ func (ec *executionContext) _SchadenplatzCasualtyEntry(ctx context.Context, sel 
 			}
 		case "eingeschlossene":
 			out.Values[i] = ec._SchadenplatzCasualtyEntry_eingeschlossene(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var tourCompletionImplementors = []string{"TourCompletion"}
+
+func (ec *executionContext) _TourCompletion(ctx context.Context, sel ast.SelectionSet, obj *model.TourCompletion) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, tourCompletionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TourCompletion")
+		case "tourId":
+			out.Values[i] = ec._TourCompletion_tourId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._TourCompletion_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "completedAt":
+			out.Values[i] = ec._TourCompletion_completedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -20543,6 +20841,30 @@ func (ec *executionContext) marshalNString2string(ctx context.Context, sel ast.S
 		graphql.AddInvalidNullFromMarshaler(ctx, "String!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNTourCompletion2ᚕᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTourCompletionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TourCompletion) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTourCompletion2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTourCompletion(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTourCompletion2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTourCompletion(ctx context.Context, sel ast.SelectionSet, v *model.TourCompletion) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TourCompletion!")
+		return graphql.Null
+	}
+	return ec._TourCompletion(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNTriageMessageInput2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTriageMessageInput(ctx context.Context, v any) (model.TriageMessageInput, error) {

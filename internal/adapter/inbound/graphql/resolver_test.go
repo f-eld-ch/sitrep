@@ -16,6 +16,7 @@ import (
 	inmemstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem"
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem/projection"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
+	inmemtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/inmem"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/feature"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
@@ -85,6 +86,7 @@ func newTestStack(t *testing.T) *testStack {
 		Schadenplaetze: schadenplatzSvc,
 		Queries:        queries,
 		Timeline:       factory.TimelineService(store, queries),
+		Tours:          factory.TourService(inmemtour.NewRepository()),
 	}
 
 	return &testStack{resolver: r, proj: proj}
