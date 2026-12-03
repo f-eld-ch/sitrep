@@ -13,6 +13,7 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/transfer"
 )
 
 // IncidentRepository loads and saves the Incident aggregate.
@@ -61,6 +62,10 @@ type GlobalAccessRepository interface {
 // The counter row is locked for the duration of the calling transaction.
 type MessageCounter interface {
 	Next(ctx context.Context, incidentID shared.IncidentID) (int, error)
+
+	// Seed raises the counter so that the next number is last+1. It never lowers it. Used
+	// after copying an incident whose messages already carry numbers up to last.
+	Seed(ctx context.Context, incidentID shared.IncidentID, last int) error
 }
 
 // SchadenplatzRepository loads and saves the Schadenplatz aggregate.
@@ -93,4 +98,11 @@ type UserRepository interface {
 type FirstUserRepository interface {
 	UserRepository
 	UpsertAndReportFirst(ctx context.Context, sub, email, name string) (bool, error)
+}
+
+// IncidentTransferRepository loads and saves the IncidentTransfer audit aggregate.
+type IncidentTransferRepository interface {
+	// Load returns shared.ErrNotFound while the incident has never been exported or imported.
+	Load(ctx context.Context, incidentID shared.IncidentID) (*transfer.IncidentTransfer, error)
+	Save(ctx context.Context, a *transfer.IncidentTransfer) (Cursor, error)
 }

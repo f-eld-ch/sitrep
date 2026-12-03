@@ -17,6 +17,10 @@ export interface IncidentDetailsData {
 export function useIncidents(): QueryResult<IncidentsData> {
   const { loading, error, data, refetch } = useQuery(GET_INCIDENTS, {
     pollInterval: 10000,
+    // Opening the list always asks the server, whatever the cache holds: an incident can appear
+    // from elsewhere (an import, another user) while the list is not on screen. The cached list is
+    // shown meanwhile.
+    fetchPolicy: "cache-and-network",
   });
 
   const refresh = () => void refetch();

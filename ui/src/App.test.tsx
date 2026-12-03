@@ -64,6 +64,7 @@ vi.mock("views/incident", () => ({
   Dashboard: () => <p>incident dashboard</p>,
   List: () => <p>incident list</p>,
   New: () => <p>incident new</p>,
+  Import: () => <p>incident import</p>,
   AccessPage: () => <p>incident access</p>,
 }));
 vi.mock("views/journal", () => ({
@@ -101,6 +102,7 @@ describe("App", () => {
     ["/", "incident list"],
     ["/incident/list", "incident list"],
     ["/incident/new", "incident new"],
+    ["/incident/import", "incident import"],
     ["/incident/i1", "incident dashboard"],
     ["/incident/i1/dashboard", "incident dashboard"],
     ["/incident/i1/edit", "incident editor"],

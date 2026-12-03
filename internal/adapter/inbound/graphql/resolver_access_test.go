@@ -255,15 +255,40 @@ func TestIncident_AccessFieldResolvers(t *testing.T) {
 		"canWrite":        r.CanWrite,
 		"canManage":       r.CanManage,
 		"canDelete":       r.CanDelete,
+		"canExport":       r.CanExport,
 		"canManageAccess": r.CanManageAccess,
 	}
 
 	// subject -> field -> expected
 	want := map[string]map[string]bool{
-		"owner":    {"canWrite": true, "canManage": true, "canDelete": true, "canManageAccess": true},
-		"editor":   {"canWrite": true, "canManage": false, "canDelete": false, "canManageAccess": false},
-		"viewer":   {"canWrite": false, "canManage": false, "canDelete": false, "canManageAccess": false},
-		"stranger": {"canWrite": false, "canManage": false, "canDelete": false, "canManageAccess": false},
+		"owner": {
+			"canWrite":        true,
+			"canManage":       true,
+			"canDelete":       true,
+			"canExport":       true,
+			"canManageAccess": true,
+		},
+		"editor": {
+			"canWrite":        true,
+			"canManage":       false,
+			"canDelete":       false,
+			"canExport":       false,
+			"canManageAccess": false,
+		},
+		"viewer": {
+			"canWrite":        false,
+			"canManage":       false,
+			"canDelete":       false,
+			"canExport":       false,
+			"canManageAccess": false,
+		},
+		"stranger": {
+			"canWrite":        false,
+			"canManage":       false,
+			"canDelete":       false,
+			"canExport":       false,
+			"canManageAccess": false,
+		},
 	}
 
 	for sub, expectations := range want {
@@ -289,7 +314,7 @@ func TestIncident_AccessFieldResolvers_NotWired(t *testing.T) {
 	inc := &model.Incident{ID: uuid.NewString()}
 
 	for name, call := range map[string]func(context.Context, *model.Incident) (bool, error){
-		"canWrite": r.CanWrite, "canManage": r.CanManage, "canDelete": r.CanDelete, "canManageAccess": r.CanManageAccess,
+		"canWrite": r.CanWrite, "canManage": r.CanManage, "canDelete": r.CanDelete, "canExport": r.CanExport, "canManageAccess": r.CanManageAccess,
 	} {
 		got, err := call(context.Background(), inc)
 		require.NoError(t, err, name)

@@ -208,29 +208,38 @@ func TestAccessHandlerGroupGrantWithInvalidGroupIDIsSkipped(t *testing.T) {
 	})
 }
 
-func TestAccessHandlerOpenIncidentOnlyGatesDelete(t *testing.T) {
+func TestAccessHandlerOpenIncidentOnlyGatesDeleteAndExport(t *testing.T) {
 	incidentID := uuid.New()
 	owner := "owner"
 
 	incident := access.NewIncidentAccess(shared.IncidentID(incidentID))
 	require.NoError(t, incident.Initialize(&owner, access.OpenOperational, owner, accessAt))
 	require.NoError(t, incident.GrantRole(userP("editor"), access.Editor, owner, accessAt))
+	require.NoError(t, incident.GrantRole(userP("manager"), access.Manager, owner, accessAt))
 
 	h := projection.NewAccessHandler()
 	applyAccessEvents(t, h, incident.Root().PendingEvents())
 
-	var ownerActions, editorActions []string
+	var ownerActions, managerActions, editorActions []string
 
 	for _, p := range h.Policies() {
 		switch p.Subject {
 		case "user:owner":
 			ownerActions = append(ownerActions, p.Action)
+		case "user:manager":
+			managerActions = append(managerActions, p.Action)
 		case "user:editor":
 			editorActions = append(editorActions, p.Action)
 		}
 	}
 
-	assert.Equal(t, []string{"incident.delete"}, ownerActions)
+	assert.ElementsMatch(
+		t,
+		[]string{"incident.delete", "incident.export"},
+		ownerActions,
+		"owners may delete and export",
+	)
+	assert.Equal(t, []string{"incident.export"}, managerActions, "managers may export")
 	assert.Empty(t, editorActions)
 }
 

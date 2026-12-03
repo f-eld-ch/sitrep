@@ -152,6 +152,8 @@ export interface Incident {
   canWrite: boolean;
   canManage: boolean;
   canDelete: boolean;
+  /** Owners and managers may export the incident as a bundle. */
+  canExport: boolean;
   canManageAccess: boolean;
   accessMode: "OPEN_OPERATIONAL" | "RESTRICTED";
   location: Location;

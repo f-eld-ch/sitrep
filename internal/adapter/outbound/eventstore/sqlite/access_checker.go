@@ -70,7 +70,9 @@ func (c *IncidentAccessChecker) Can(
 			return true, nil
 		}
 
-		if action != access.IncidentDelete {
+		// Once an owner is set: delete (owners) and export (owners and managers) are policy-gated;
+		// everything else is open.
+		if action != access.IncidentDelete && action != access.IncidentExport {
 			return true, nil
 		}
 	}

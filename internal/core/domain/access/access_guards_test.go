@@ -419,3 +419,18 @@ func TestAccessGroupGuards(t *testing.T) {
 		require.Error(t, replayed.Transition(eventsourcing.Event{Data: struct{}{}}))
 	})
 }
+
+func TestIncidentAccessInitializeHidden(t *testing.T) {
+	a := NewIncidentAccess(shared.IncidentID(uuid.New()))
+
+	require.NoError(t, a.InitializeHidden("importer", guardTime))
+	assert.Equal(t, Restricted, a.Mode())
+	assert.False(t, a.HasAnyOwner(), "a hidden incident has no owner until the import finishes")
+	assert.Empty(t, a.Grants(), "and no grants, so nobody can see it")
+	require.Len(t, a.Root().PendingEvents(), 1)
+	assert.Equal(t, "importer", a.Root().PendingEvents()[0].Metadata["actor"])
+
+	// The owner can still be added afterwards, which is what finishing an import does.
+	require.NoError(t, a.GrantRole(user("importer"), Owner, "importer", guardTime))
+	assert.True(t, a.HasAnyOwner())
+}

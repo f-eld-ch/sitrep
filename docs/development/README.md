@@ -10,6 +10,7 @@ before a commit and explains the database migrations. Contribution rules are in
 | [Backend Architecture](Backend%20Architecture.md) | work on the Go backend: hexagonal layout, event sourcing, projectors, the PostgreSQL, SQLite and in-memory adapters |
 | [RBAC](RBAC.md) | touch roles, permissions, groups or the access checker |
 | [Incident Retention](Incident%20Retention.md) | work on automatic closing and archiving of incidents |
+| [Incident Export and Import](Incident%20Export%20and%20Import.md) | work on incident bundles, the import job or event copying |
 | [Map Styles](Map%20Styles.md) | update the swisstopo map styles, change what we change on them, or work on the map's sprites and fonts |
 | [Feature Flags](FeatureFlag.md) | hide a UI feature behind a flag or remove a flag |
 | [Releasing](Releasing.md) | cut a release of the application or the Helm chart (maintainers) |

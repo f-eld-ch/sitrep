@@ -71,5 +71,8 @@ cert.pem
 backup.*.sql
 dataloaders.md
 sitrep
+# The protobuf package and its generated code live in directories named sitrep.
+!/api/proto/sitrep/
+!/internal/gen/sitrep/
 plan-*.prompt.md
 dev.sqlite3*

@@ -53,6 +53,7 @@ function incident(overrides: Partial<Incident> = {}): Incident {
     canWrite: true,
     canManage: true,
     canDelete: true,
+    canExport: true,
     canManageAccess: true,
     accessMode: "OPEN_OPERATIONAL",
     location: { id: "l1", name: "Bern", coordinates: "" },

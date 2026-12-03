@@ -216,6 +216,11 @@ guard interface, but `internal/core/` must not import Postgres locking primitive
 
 ---
 
+## Incident export and import
+
+An incident can be copied between servers as a bundle of its events. The design, the bundle format and the
+resumable hidden import are described in [Incident Export and Import](Incident%20Export%20and%20Import.md).
+
 ## Authorization and per-incident access
 
 See **[RBAC.md](RBAC.md)** for the full design. Summary:

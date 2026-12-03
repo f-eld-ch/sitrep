@@ -52,11 +52,16 @@ secrets:
   #   database-url         (postgres)
   #   oidc-client-secret   (when oidc.clientId is set)
   #   cookie-key           (required for more than one replica)
+  #   signing-key-encryption-key   (optional; encrypts the signing key of the server in the database)
   existingSecret: ""
   # Only used when existingSecret is empty. Rendered into a chart-managed Secret.
   oidcClientSecret: ""
   # Session cookie signing key. Must be identical on all replicas.
   cookieKey: ""
+  # Encrypts the private signing key of the server in the database (32 bytes, base64; generate with
+  # `openssl rand -base64 32`). Keep it stable: the server refuses to start if it cannot decrypt its key.
+  # Without it the key is stored in the clear.
+  signingKeyEncryptionKey: ""
   # Pods read the Secret only at start. After rotating secrets.existingSecret, change this value
   # (any string) to roll them; it is a pod annotation, so the change is visible in Git/ArgoCD.
   # A rollout-on-change controller can be used instead via podAnnotations.
@@ -80,6 +85,38 @@ attachments:
   # "" = database (postgres/sqlite). "filesystem" needs persistence and a single replica.
   backend: ""
   maxSize: 25mb
+
+# Public address of the server, e.g. https://sitrep.example.ch. It names the server in exported incident
+# files (and, later, in connections between servers). Empty = derived from the first ingress host when
+# the ingress is enabled.
+publicUrl: ""
+
+# Incident import: an uploaded incident file waits in a staging directory until it is imported.
+incidentImport:
+  maxSize: 1gb
+  staging:
+    # Where the staging volume is mounted (when persistence below is enabled).
+    mountPath: /var/lib/sitrep-import
+    # Where the staging directory lives:
+    #   - persistence.enabled=true below: a volume of its own. With more than one replica this is required,
+    #     and it must be ReadWriteMany, because the chunks of one upload (and the later steps) can reach any
+    #     pod. The storage must have close-to-open consistency (NFS, CephFS and the cloud file services do).
+    #   - otherwise, with the main `persistence` enabled and one replica: the directory `import` on that volume.
+    #   - otherwise: the pod's temporary storage. An upload and the means to continue an interrupted import
+    #     are lost when the pod is replaced, and with more than one replica the parts of an upload can reach
+    #     different pods, so importing does not work. The chart does not refuse this (it would break the
+    #     upgrade of installations that do not import), but NOTES.txt warns.
+    persistence:
+      enabled: false
+      # Use a claim that exists already.
+      existingClaim: ""
+      storageClass: ""
+      # ReadWriteMany is what several replicas need. ReadWriteOnce works for one replica only (the
+      # rollout then uses `Recreate`).
+      accessMode: ReadWriteMany
+      # At least incidentImport.maxSize, plus room for the imports that run at the same time.
+      size: 5Gi
+      annotations: {}
 
 telemetry:
   disabled: false

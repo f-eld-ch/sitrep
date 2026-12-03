@@ -38,6 +38,11 @@ expect_absent  "hpa off by default"                    'kind: HorizontalPodAutos
 expect_render  "hpa renders when enabled"              'kind: HorizontalPodAutoscaler' "${HPA[@]}"
 expect_absent  "deployment omits replicas with hpa"    '^  replicas:' "${HPA[@]}"
 expect_render  "deployment sets replicas without hpa"  '^  replicas: 1' "${PG[@]}"
+expect_render  "public url from an explicit value"       'SITREP_PUBLIC_URL' "${PG[@]}" --set publicUrl=https://sitrep.example.ch
+expect_render  "public url from the ingress host"        'value: "https://sitrep.local"' "${PG[@]}" --set ingress.enabled=true --set 'ingress.tls[0].secretName=x'
+expect_absent  "no public url without a value or ingress" 'SITREP_PUBLIC_URL' "${PG[@]}"
+expect_render  "signing key encryption key reaches the pod"   'SITREP_SIGNING_KEY_ENCRYPTION_KEY' "${PG[@]}" --set secrets.signingKeyEncryptionKey=abc
+expect_absent  "no encryption key env without a secret"      'SITREP_SIGNING_KEY_ENCRYPTION_KEY' "${PG[@]}"
 expect_render  "pdb with hpa"                          'kind: PodDisruptionBudget' "${HPA[@]}"
 expect_absent  "no pdb for a single replica"           'kind: PodDisruptionBudget' "${PG[@]}"
 expect_render  "spread across nodes when scaled out"   'topologySpreadConstraints' "${HPA[@]}"
@@ -116,5 +121,25 @@ expect_fail    "tiles: mount must not overlap data"    'must not be the same as,
 expect_fail    "tiles: mount must not contain data"    'must not be the same as, or inside' "${PG[@]}" "${TILES[@]}" --set mapTiles.mountPath=/var/lib
 expect_fail    "tiles: same mount as data rejected"    'must not be the same as, or inside' "${PG[@]}" "${TILES[@]}" --set mapTiles.mountPath=/var/lib/sitrep
 expect_render  "tiles: coexists with sqlite data"      'name: t-sitrep-tiles' "${SQ[@]}" "${TILES[@]}"
+
+# --- incident import staging -----------------------------------------------
+IMPORT=(--set incidentImport.staging.persistence.enabled=true)
+expect_absent  "import: default staging is the pod temp dir" 'SITREP_IMPORT_STAGING_DIR|-import' "${PG[@]}"
+expect_render  "import: sqlite data volume holds the staging" 'value: "/var/lib/sitrep/import"' "${SQ[@]}"
+expect_render  "import: own volume sets the directory"       'value: "/var/lib/sitrep-import"' "${PG[@]}" "${IMPORT[@]}"
+expect_render  "import: own volume is mounted"               'mountPath: /var/lib/sitrep-import' "${PG[@]}" "${IMPORT[@]}"
+expect_render  "import: own volume gets a PVC"               'name: t-sitrep-import' "${PG[@]}" "${IMPORT[@]}"
+expect_render  "import: the PVC is ReadWriteMany by default" '- ReadWriteMany' "${PG[@]}" "${IMPORT[@]}"
+expect_render  "import: storage class is used"               'storageClassName: "nfs"' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.storageClass=nfs
+expect_render  "import: size is set"                         'storage: 5Gi' "${PG[@]}" "${IMPORT[@]}"
+expect_render  "import: an existing claim is used"           'claimName: shared-import' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.existingClaim=shared-import
+expect_absent  "import: an existing claim creates no PVC"    'name: t-sitrep-import$' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.existingClaim=shared-import
+expect_render  "import: ReadWriteMany keeps rolling updates" 'type: RollingUpdate' "${PG[@]}" "${IMPORT[@]}"
+expect_render  "import: ReadWriteOnce rollout is Recreate"   'type: Recreate' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=ReadWriteOnce
+expect_render  "import: scaled out without a volume still renders" 'kind: HorizontalPodAutoscaler' "${HPA[@]}"
+expect_fail    "import: several replicas need ReadWriteMany" 'must be ReadWriteMany' "${HPA[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=ReadWriteOnce
+expect_render  "import: several replicas run with a shared volume" 'claimName: t-sitrep-import' "${HPA[@]}" "${IMPORT[@]}"
+expect_fail    "import: unknown access mode rejected"        'accessMode must be' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=Foo
+expect_fail    "import: mount must not overlap data"         'must not be the same as, or inside' "${SQ[@]}" "${IMPORT[@]}" --set incidentImport.staging.mountPath=/var/lib/sitrep/import
 
 exit $fail

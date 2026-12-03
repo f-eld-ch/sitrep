@@ -53,6 +53,33 @@ type EventStore interface {
 	Read(ctx context.Context, after Cursor, limit int) ([]eventsourcing.Event, Cursor, error)
 }
 
+// EventTransferStore reads and writes the events of one incident as a unit, so that an
+// incident can be exported, imported or replicated to another server. The stores that
+// implement EventStore implement it too.
+type EventTransferStore interface {
+	// ReadIncident returns the next batch of events of every stream that belongs to the
+	// incident (found through the aggregate index), starting after the cursor, in the order
+	// the events were committed. Events come back with their payload still as raw JSON. As
+	// with Read, an event is only visible once every earlier transaction has committed, so
+	// a batch never skips an event that is still in flight.
+	ReadIncident(
+		ctx context.Context,
+		incidentID uuid.UUID,
+		after Cursor,
+		limit int,
+	) ([]eventsourcing.Event, Cursor, error)
+
+	// AppendReplicated writes events that were produced elsewhere, exactly as given: the
+	// stream, version, type, payload, metadata, occurred_at and recorded_at are kept (a zero
+	// RecordedAt means the store's clock). It registers every stream of the batch in the
+	// aggregate index under incidentID. The events must be in the order they were committed
+	// at the source. It fails with a conflict error if a version of a stream already exists;
+	// deciding whether an existing event is the same one (a retry) is up to the caller,
+	// which compares canonical hashes. Postgres and SQLite need an open transaction.
+	// The caller notifies the projector after commit, as for Append.
+	AppendReplicated(ctx context.Context, incidentID uuid.UUID, events []eventsourcing.Event) (Cursor, error)
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // SnapshotStore — optional aggregate snapshots (default: no-op)
 // ──────────────────────────────────────────────────────────────────────────────
@@ -123,4 +150,17 @@ type LockLivenessChecker interface {
 // Run blocks until ctx is cancelled.
 type Projector interface {
 	Run(ctx context.Context) error
+}
+
+// CursorOrder is implemented by event stores, which alone know how their cursors compare.
+type CursorOrder interface {
+	// CursorReached reports whether have is at or after want.
+	CursorReached(have, want Cursor) bool
+}
+
+// ProjectionProgress tells whether the read models have caught up with a write.
+type ProjectionProgress interface {
+	// Applied reports whether every read-model handler has processed all events up to and
+	// including cursor (as returned by a write). A handler that is rebuilding has not.
+	Applied(ctx context.Context, cursor Cursor) (bool, error)
 }

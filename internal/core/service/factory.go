@@ -1,6 +1,10 @@
 package service
 
-import "github.com/f-eld-ch/sitrep/internal/core/port/outbound"
+import (
+	"context"
+
+	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
+)
 
 // Factory holds the cross-cutting infrastructure shared by every service and
 // creates fully-wired service instances. Use functional options to inject the
@@ -199,4 +203,65 @@ func (f *Factory) FeatureService(
 	messages outbound.MessageRepository,
 ) *FeatureService {
 	return NewFeatureService(f.tx, repo, incidents, layers, messages, f.accessChecker, f.clock, f.notifier)
+}
+
+// TransferService creates a ready-to-use TransferService. instanceID and version are written
+// into the bundles it exports.
+func (f *Factory) TransferService(
+	events outbound.EventTransferStore,
+	codec outbound.BundleCodec,
+	incidents outbound.IncidentRepository,
+	transfers outbound.IncidentTransferRepository,
+	instanceID, version string,
+) *TransferService {
+	svc := NewTransferService(f.tx, events, codec, incidents, transfers, f.accessChecker, f.clock, f.notifier).
+		WithInstance(instanceID, version)
+	if f.blobs != nil {
+		svc.WithBlobStore(f.blobs)
+	}
+
+	return svc
+}
+
+// ImportDeps are the dependencies of an ImportService that are not shared by every service.
+type ImportDeps struct {
+	Events    outbound.EventTransferStore
+	Codec     outbound.BundleCodec
+	Staging   outbound.ImportStaging
+	Incidents outbound.IncidentRepository
+	Transfers outbound.IncidentTransferRepository
+	Linker    ParentLinker
+	// MaxUploadSize caps a staged upload, MaxBlobSize one attachment (0: no cap).
+	MaxUploadSize int64
+	MaxBlobSize   int64
+	InstanceID    string
+	Version       string
+}
+
+// ImportService creates a ready-to-use ImportService whose background jobs run until ctx ends.
+func (f *Factory) ImportService(ctx context.Context, d ImportDeps) *ImportService {
+	svc := NewImportService(ctx, f.tx, d.Events, d.Codec, d.Staging, d.Incidents, f.accessRepo, d.Transfers,
+		f.counter, f.globalChecker, f.clock, f.ids, f.notifier).
+		WithLimits(d.MaxUploadSize).
+		WithInstance(d.InstanceID, d.Version).
+		WithParentLinker(d.Linker)
+
+	if f.accessQueries != nil {
+		svc.WithAccessQueries(f.accessQueries)
+	}
+
+	if f.blobs != nil {
+		svc.WithBlobStore(f.blobs, d.MaxBlobSize)
+	}
+
+	return svc
+}
+
+// InstanceKeyService creates a ready-to-use InstanceKeyService.
+func (f *Factory) InstanceKeyService(
+	keyRepo outbound.InstanceKeyRepository,
+	identity outbound.InstanceIdentityRepository,
+	sealer outbound.KeySealer,
+) *InstanceKeyService {
+	return NewInstanceKeyService(f.tx, keyRepo, identity, sealer, f.clock)
 }

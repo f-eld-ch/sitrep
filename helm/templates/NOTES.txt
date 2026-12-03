@@ -33,3 +33,9 @@ Note: serving tiles fills the page cache, which counts towards memory utilizatio
 for autoscaling when map tiles are enabled.
 {{- end }}
 {{- end }}
+{{- if and (include "sitrep.multiReplica" .) (ne (include "sitrep.importStagingKind" .) "pvc") }}
+
+WARNING: more than one replica can run and incidentImport.staging.persistence is not enabled. The parts of an
+uploaded incident file can reach different pods, so importing an incident will not work. Enable it with a
+ReadWriteMany volume (incidentImport.staging.persistence.enabled=true and a storageClass, or an existingClaim).
+{{- end }}

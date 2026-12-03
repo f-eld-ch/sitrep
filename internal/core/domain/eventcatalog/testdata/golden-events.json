@@ -1,0 +1,415 @@
+{
+  "AccessGroup/GroupArchived": {},
+  "AccessGroup/GroupCreated": {
+    "description": "s",
+    "name": "s"
+  },
+  "AccessGroup/GroupDescriptionChanged": {
+    "description": "s"
+  },
+  "AccessGroup/GroupMemberAdded": {
+    "subject": "s"
+  },
+  "AccessGroup/GroupMemberRemoved": {
+    "subject": "s"
+  },
+  "AccessGroup/GroupRenamed": {
+    "name": "s"
+  },
+  "Feature/Backdated": {
+    "effectiveAt": "2026-04-05T14:53:07Z"
+  },
+  "Feature/Imported": {
+    "geometry": {
+      "k": "v"
+    },
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "layerId": "fa7eae35-fc0b-52a3-9548-7c04d78575f3",
+    "properties": {
+      "k": "v"
+    }
+  },
+  "Feature/Moved": {
+    "effectiveAt": "2026-04-05T14:53:07Z",
+    "geometry": {
+      "k": "v"
+    },
+    "messageId": "ac1a6228-b885-5267-a100-11f691c9c76e"
+  },
+  "Feature/Placed": {
+    "effectiveAt": "2026-04-05T14:53:07Z",
+    "geometry": {
+      "k": "v"
+    },
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "layerId": "fa7eae35-fc0b-52a3-9548-7c04d78575f3",
+    "messageId": "ac1a6228-b885-5267-a100-11f691c9c76e",
+    "properties": {
+      "k": "v"
+    }
+  },
+  "Feature/Removed": {
+    "effectiveAt": "2026-04-05T14:53:07Z",
+    "messageId": "ac1a6228-b885-5267-a100-11f691c9c76e",
+    "reason": "s"
+  },
+  "Feature/Restored": {
+    "effectiveAt": "2026-04-05T14:53:07Z",
+    "geometry": {
+      "k": "v"
+    },
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "layerId": "fa7eae35-fc0b-52a3-9548-7c04d78575f3",
+    "messageId": "ac1a6228-b885-5267-a100-11f691c9c76e",
+    "properties": {
+      "k": "v"
+    }
+  },
+  "Feature/Restyled": {
+    "effectiveAt": "2026-04-05T14:53:07Z",
+    "messageId": "ac1a6228-b885-5267-a100-11f691c9c76e",
+    "properties": {
+      "k": "v"
+    }
+  },
+  "GlobalAccess/GlobalAccessInitialized": {},
+  "GlobalAccess/GlobalRoleGranted": {
+    "role": "s",
+    "subject": "s"
+  },
+  "GlobalAccess/GlobalRoleRevoked": {
+    "role": "s",
+    "subject": "s"
+  },
+  "Incident/Closed": {
+    "closedAt": "2026-04-03T07:42:07Z",
+    "reason": "s"
+  },
+  "Incident/DefaultSchadenplatzLinked": {
+    "schadenplatzId": "70260b04-3839-5366-8a97-11b45487831b"
+  },
+  "Incident/Deleted": {
+    "reason": "s"
+  },
+  "Incident/DivisionAdded": {
+    "division": {
+      "description": "s",
+      "id": "6702ec34-c3e2-5b43-8dac-9af6bde0888b",
+      "kind": "s",
+      "name": "s"
+    }
+  },
+  "Incident/DivisionKindAssigned": {
+    "id": "f0dca806-6634-588a-bfc0-03b5d9b68824",
+    "kind": "s"
+  },
+  "Incident/DivisionRemoved": {
+    "id": "f0dca806-6634-588a-bfc0-03b5d9b68824"
+  },
+  "Incident/DivisionRenamed": {
+    "description": "s",
+    "id": "f0dca806-6634-588a-bfc0-03b5d9b68824",
+    "name": "s"
+  },
+  "Incident/Imported": {
+    "closedAt": "2026-04-03T07:42:07Z",
+    "createdAt": "2026-04-03T03:40:07Z",
+    "deletedAt": "2026-04-23T01:25:07Z",
+    "divisions": [
+      {
+        "description": "s",
+        "id": "68402f52-cb2a-5546-b2f9-cb8f014ce78c",
+        "kind": "s",
+        "name": "s"
+      }
+    ],
+    "legacyLocationId": "43f55d6d-c3e4-5598-aa57-23e08777d3a2",
+    "location": {
+      "coordinates": [
+        1.5,
+        1.5
+      ],
+      "name": "s"
+    },
+    "name": "s",
+    "updatedAt": "2026-04-11T12:43:07Z"
+  },
+  "Incident/LocationChanged": {
+    "location": {
+      "coordinates": [
+        1.5,
+        1.5
+      ],
+      "name": "s"
+    }
+  },
+  "Incident/Opened": {
+    "location": {
+      "coordinates": [
+        1.5,
+        1.5
+      ],
+      "name": "s"
+    },
+    "name": "s"
+  },
+  "Incident/ParentLinked": {
+    "parentId": "0e82da0f-d215-5a73-90d5-6c5755eda0bb"
+  },
+  "Incident/ParentUnlinked": {},
+  "Incident/Renamed": {
+    "name": "s"
+  },
+  "Incident/Reopened": {},
+  "Incident/ReviewSummarised": {
+    "summary": {
+      "drawCompleted": 83,
+      "drawMedianMs": 4,
+      "drawP90Ms": 47,
+      "drawSamples": 73,
+      "drawTotal": 34,
+      "messages": 56,
+      "triageCompleted": 33,
+      "triageMedianMs": 94,
+      "triageP90Ms": 85,
+      "triageSamples": 55,
+      "triageTotal": 24,
+      "version": 58
+    }
+  },
+  "IncidentAccess/AccessInitialized": {
+    "mode": "s",
+    "ownerSub": "s"
+  },
+  "IncidentAccess/AccessModeChanged": {
+    "mode": "s"
+  },
+  "IncidentAccess/RoleGranted": {
+    "principal": {
+      "id": "s",
+      "kind": "s"
+    },
+    "role": "s"
+  },
+  "IncidentAccess/RoleRevoked": {
+    "principal": {
+      "id": "s",
+      "kind": "s"
+    },
+    "role": "s"
+  },
+  "IncidentTransfer/Exported": {
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "withAttachments": true
+  },
+  "IncidentTransfer/ImportedFrom": {
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "mode": "s",
+    "shiftSeconds": 5,
+    "sourceIncidentId": "b0462c30-8aa6-51ca-8137-bf7aa022efba",
+    "sourceInstance": "s"
+  },
+  "InstanceIdentity/KeyCreated": {
+    "algorithm": "s",
+    "keyId": "s",
+    "publicKey": "s"
+  },
+  "InstanceIdentity/KeyRetired": {
+    "keyId": "s"
+  },
+  "Layer/Created": {
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "kind": "s",
+    "name": "s"
+  },
+  "Layer/Imported": {
+    "deletedAt": "2026-04-23T01:25:07Z",
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "name": "s"
+  },
+  "Layer/KindAssigned": {
+    "kind": "s"
+  },
+  "Layer/Removed": {
+    "reason": "s"
+  },
+  "Layer/Renamed": {
+    "name": "s"
+  },
+  "Message/AttachmentAdded": {
+    "attachmentId": "605a7f06-e481-5648-a54a-f7351ba36e7f",
+    "checksum": "s",
+    "contentType": "s",
+    "filename": "s",
+    "size": 33,
+    "storageKey": "s",
+    "uploaderSub": "s"
+  },
+  "Message/AttachmentRemoved": {
+    "attachmentId": "605a7f06-e481-5648-a54a-f7351ba36e7f",
+    "removedBy": "s"
+  },
+  "Message/Corrected": {
+    "content": "s",
+    "editorSub": "s",
+    "medium": "s",
+    "receiver": "s",
+    "receiverDetail": "s",
+    "sender": "s",
+    "senderDetail": "s",
+    "time": "2026-03-08T23:54:07Z"
+  },
+  "Message/Deleted": {
+    "reason": "s"
+  },
+  "Message/DivisionAcknowledged": {
+    "by": "s",
+    "divisionId": "1a8100d4-94db-5338-8108-34d901eda18d"
+  },
+  "Message/DivisionAcknowledgementRevoked": {
+    "by": "s",
+    "divisionId": "1a8100d4-94db-5338-8108-34d901eda18d"
+  },
+  "Message/Imported": {
+    "authorSub": "s",
+    "content": "s",
+    "divisionIds": [
+      "873f355b-7a07-5496-9b8e-1087ff803b75"
+    ],
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "lastEditorSub": "s",
+    "lastUpdatedAt": "2026-05-10T21:27:07Z",
+    "linkedResourceIds": [
+      "4dbfd61c-da99-5fc0-9eef-6d3e94df98a4"
+    ],
+    "medium": "s",
+    "number": 93,
+    "priority": "s",
+    "receiver": "s",
+    "receiverDetail": "s",
+    "recordedAt": "2026-03-30T15:26:07Z",
+    "sender": "s",
+    "senderDetail": "s",
+    "time": "2026-03-08T23:54:07Z",
+    "triage": "s"
+  },
+  "Message/Recorded": {
+    "authorSub": "s",
+    "content": "s",
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "medium": "s",
+    "number": 93,
+    "receiver": "s",
+    "receiverDetail": "s",
+    "sender": "s",
+    "senderDetail": "s",
+    "time": "2026-03-08T23:54:07Z"
+  },
+  "Message/Triaged": {
+    "divisionIds": [
+      "873f355b-7a07-5496-9b8e-1087ff803b75"
+    ],
+    "linkedResourceIds": [
+      "4dbfd61c-da99-5fc0-9eef-6d3e94df98a4"
+    ],
+    "priority": "s",
+    "triage": "s",
+    "triagedBy": "s"
+  },
+  "Resource/Alerted": {
+    "contact": {
+      "detail": "s",
+      "medium": "s"
+    },
+    "formation": "s",
+    "hauptaufgabe": "s",
+    "homeLocation": {
+      "coordinates": [
+        1.5,
+        1.5
+      ],
+      "name": "s"
+    },
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "name": "s",
+    "personnelCount": 43,
+    "schadenplatzId": "70260b04-3839-5366-8a97-11b45487831b",
+    "size": "s",
+    "sourceMessageId": "3f247502-76db-56d3-bd72-fa76888171b1"
+  },
+  "Resource/ContactUpdated": {
+    "contact": {
+      "detail": "s",
+      "medium": "s"
+    }
+  },
+  "Resource/Deployed": {
+    "at": "2026-04-22T09:02:07Z",
+    "deploymentLocation": {
+      "label": "s",
+      "lat": 1.5,
+      "lng": 1.5
+    }
+  },
+  "Resource/DeploymentLocationUpdated": {
+    "location": {
+      "label": "s",
+      "lat": 1.5,
+      "lng": 1.5
+    }
+  },
+  "Resource/HauptaufgabeChanged": {
+    "hauptaufgabe": "s"
+  },
+  "Resource/MarkedReady": {
+    "at": "2026-04-22T09:02:07Z"
+  },
+  "Resource/PersonnelCountUpdated": {
+    "count": 57,
+    "size": "s"
+  },
+  "Resource/Reactivated": {
+    "at": "2026-04-22T09:02:07Z",
+    "schadenplatzId": "70260b04-3839-5366-8a97-11b45487831b"
+  },
+  "Resource/ReassignedToSchadenplatz": {
+    "schadenplatzId": "70260b04-3839-5366-8a97-11b45487831b"
+  },
+  "Resource/Relieved": {
+    "at": "2026-04-22T09:02:07Z",
+    "successorId": "0bc8bb9c-ad21-524f-894e-47951d1cf7d7"
+  },
+  "Resource/Renamed": {
+    "name": "s"
+  },
+  "Resource/StoodDown": {
+    "at": "2026-04-22T09:02:07Z"
+  },
+  "Resource/SuccessionLinked": {
+    "predecessorId": "e2fb0258-65ef-5a41-9586-aa3322d0e362"
+  },
+  "Schadenplatz/CasualtiesRecorded": {
+    "deltas": {
+      "eingeschlossene": 50,
+      "obdachlose": 53,
+      "tote": 83,
+      "verletzte": 36,
+      "vermisste": 7
+    },
+    "sourceMessageId": "3f247502-76db-56d3-bd72-fa76888171b1"
+  },
+  "Schadenplatz/Created": {
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "isDefault": true,
+    "name": "s"
+  },
+  "Schadenplatz/GeometrySet": {
+    "geoJson": "ZGF0YQ=="
+  },
+  "Schadenplatz/MergedIntoDefault": {
+    "defaultSchadenplatzId": "c836d2aa-27e4-5ecd-a0d5-cbc74955848f"
+  },
+  "Schadenplatz/Renamed": {
+    "name": "s"
+  }
+}

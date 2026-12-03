@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,14 +24,22 @@ import (
 	sqstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite"
 	sqprojection "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite/projection"
 	sqlitex "github.com/f-eld-ch/sitrep/internal/adapter/outbound/helpers/sqlite"
+	inmemkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/inmem"
+	pgkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/postgres"
+	sqkeys "github.com/f-eld-ch/sitrep/internal/adapter/outbound/instancekey/sqlite"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/keydirectory"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/bundle"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/staging"
 	pguser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/postgres"
 	squser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/sqlite"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/message"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
 	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 	"github.com/f-eld-ch/sitrep/internal/core/service"
+	"github.com/f-eld-ch/sitrep/internal/platform/keys"
 	"github.com/f-eld-ch/sitrep/migrations"
 )
 
@@ -50,6 +61,9 @@ type stack struct {
 	SchadenplatzSvc       inbound.SchadenplatzService
 	ResourceSvc           inbound.ResourceService
 	TimelineSvc           inbound.TimelineService
+	TransferSvc           inbound.TransferService
+	ImportSvc             *service.ImportService
+	InstanceKeySvc        *service.InstanceKeyService
 	Queries               outbound.Queries
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
@@ -72,6 +86,11 @@ type stackConfig struct {
 	autoCloseDays   uint
 	autoArchiveDays uint
 	attCfg          attachmentConfig
+	impCfg          importConfig
+	// keyEncryption is the key that encrypts the private signing key at rest; empty stores it in the clear.
+	keyEncryption string
+	// keyDiscoveryAllowPrivate lets the server ask servers on private addresses, and over http, for their keys.
+	keyDiscoveryAllowPrivate bool
 }
 
 func withDSN(dsn string) stackOption { return func(c *stackConfig) { c.dsn = dsn } }
@@ -81,6 +100,18 @@ func withAutoClose(days uint) stackOption {
 
 func withAutoArchive(days uint) stackOption {
 	return func(c *stackConfig) { c.autoArchiveDays = days }
+}
+
+func withImportConfig(cfg importConfig) stackOption {
+	return func(c *stackConfig) { c.impCfg = cfg }
+}
+
+func withKeyDiscoveryAllowPrivate(allow bool) stackOption {
+	return func(c *stackConfig) { c.keyDiscoveryAllowPrivate = allow }
+}
+
+func withKeyEncryption(key string) stackOption {
+	return func(c *stackConfig) { c.keyEncryption = key }
 }
 
 func withAttachmentConfig(cfg attachmentConfig) stackOption {
@@ -96,16 +127,38 @@ func buildStack(ctx context.Context, opts ...stackOption) (*stack, error) {
 		o(cfg)
 	}
 
+	dir := cfg.impCfg.dir
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "sitrep-import")
+	}
+
+	staged, err := staging.New(dir)
+	if err != nil {
+		return nil, fmt.Errorf("import staging directory: %w", err)
+	}
+
+	cfg.impCfg.staging = staged
+	cfg.impCfg.directory = keydirectory.New(cfg.keyDiscoveryAllowPrivate)
+
+	sealer, err := keys.NewSealer(cfg.keyEncryption)
+	if err != nil {
+		return nil, fmt.Errorf("signing key encryption: %w", err)
+	}
+
+	if cfg.impCfg.instance == "" {
+		cfg.impCfg.instance = instanceName("")
+	}
+
 	if cfg.dsn == "" {
 		slog.WarnContext(ctx, "no database_url set, using in-memory stores (data will not persist)")
-		return buildInmemStack(ctx, cfg.attCfg)
+		return buildInmemStack(ctx, cfg.attCfg, cfg.impCfg, sealer)
 	}
 
 	if migrations.IsSQLiteDSN(cfg.dsn) {
-		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg)
+		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer)
 	}
 
-	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg)
+	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer)
 }
 
 // buildBlobStore constructs the BlobStore for the given config and returns a teardown function.
@@ -169,7 +222,12 @@ func buildBlobStore(ctx context.Context, pool *pgxpool.Pool, cfg attachmentConfi
 // ── Postgres ──────────────────────────────────────────────────────────────────
 
 func buildPostgresStack(
-	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig,
+	ctx context.Context,
+	dsn string,
+	autoCloseDays, autoArchiveDays uint,
+	attCfg attachmentConfig,
+	impCfg importConfig,
+	sealer outbound.KeySealer,
 ) (*stack, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -260,6 +318,11 @@ func buildPostgresStack(
 	projLock := pgstore.NewProjectorLock(pool)
 
 	incidentSvcPg := factory.IncidentService(repos, layers)
+
+	importSvc := newImportService(
+		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcPg, impCfg,
+	)
+
 	incidentSvcPg.WithSchadenplatzRepository(schadenplaetze)
 	incidentSvcPg.WithMessageSource(queries, messages)
 
@@ -278,6 +341,19 @@ func buildPostgresStack(
 
 			return result.Archived > 0, err
 		})), "postgres")
+
+	importSvc.WithProjectionProgress(proj, 0, 0)
+
+	keySvc := factory.InstanceKeyService(
+		pgkeys.NewRepository(pool),
+		eventstore.NewInstanceIdentityRepository(store),
+		sealer,
+	)
+
+	transferSvc := factory.TransferService(
+		store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
+	).WithSigning(keySvc)
+	importSvc.WithSignatureCheck(keySvc, impCfg.directory)
 
 	projCtx, cancelProj := context.WithCancel(ctx)
 
@@ -300,6 +376,9 @@ func buildPostgresStack(
 		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetze, repos),
 		ResourceSvc:           factory.ResourceService(resources, repos, schadenplaetze),
 		TimelineSvc:           factory.TimelineService(store, queries),
+		TransferSvc:           transferSvc,
+		ImportSvc:             importSvc,
+		InstanceKeySvc:        keySvc,
 		Queries:               queries,
 		AccessQueries:         pgAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -318,7 +397,9 @@ func buildPostgresStack(
 
 // ── In-memory ─────────────────────────────────────────────────────────────────
 
-func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, error) {
+func buildInmemStack(
+	ctx context.Context, attCfg attachmentConfig, impCfg importConfig, sealer outbound.KeySealer,
+) (*stack, error) {
 	store := inmem.NewEventStore()
 	tx := inmem.NewTransactor()
 	notifier := inmem.NewNotifier()
@@ -406,6 +487,23 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 	}()
 
 	incidentSvcInmem := factory.IncidentService(repos, layers)
+
+	importSvc := newImportService(
+		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcInmem, impCfg,
+	)
+	importSvc.WithProjectionProgress(proj, 0, 0)
+
+	keySvc := factory.InstanceKeyService(
+		inmemkeys.NewRepository(),
+		eventstore.NewInstanceIdentityRepository(store),
+		sealer,
+	)
+
+	transferSvc := factory.TransferService(
+		store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
+	).WithSigning(keySvc)
+	importSvc.WithSignatureCheck(keySvc, impCfg.directory)
+
 	incidentSvcInmem.WithSchadenplatzRepository(schadenplaetzeInmem)
 	incidentSvcInmem.WithMessageSource(queries, messages)
 
@@ -418,6 +516,9 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeInmem, repos),
 		ResourceSvc:           factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
 		TimelineSvc:           factory.TimelineService(store, queries),
+		TransferSvc:           transferSvc,
+		ImportSvc:             importSvc,
+		InstanceKeySvc:        keySvc,
 		Queries:               queries,
 		AccessQueries:         inmemAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -435,7 +536,12 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 // ── SQLite ────────────────────────────────────────────────────────────────────
 
 func buildSQLiteStack(
-	ctx context.Context, dsn string, autoCloseDays, autoArchiveDays uint, attCfg attachmentConfig,
+	ctx context.Context,
+	dsn string,
+	autoCloseDays, autoArchiveDays uint,
+	attCfg attachmentConfig,
+	impCfg importConfig,
+	sealer outbound.KeySealer,
 ) (*stack, error) {
 	path := sqlitePathFromDSN(dsn)
 
@@ -524,6 +630,11 @@ func buildSQLiteStack(
 	}
 
 	incidentSvcSq := factory.IncidentService(repos, layers)
+
+	importSvc := newImportService(
+		ctx, factory, store, repos, eventstore.NewIncidentTransferRepository(store), incidentSvcSq, impCfg,
+	)
+
 	incidentSvcSq.WithSchadenplatzRepository(schadenplaetzeSq)
 	incidentSvcSq.WithMessageSource(queries, messages)
 
@@ -541,6 +652,19 @@ func buildSQLiteStack(
 
 			return result.Archived > 0, err
 		})), "sqlite")
+
+	importSvc.WithProjectionProgress(proj, 0, 0)
+
+	keySvc := factory.InstanceKeyService(
+		sqkeys.NewRepository(write),
+		eventstore.NewInstanceIdentityRepository(store),
+		sealer,
+	)
+
+	transferSvc := factory.TransferService(
+		store, bundle.Codec{}, repos, eventstore.NewIncidentTransferRepository(store), impCfg.instance, Version,
+	).WithSigning(keySvc)
+	importSvc.WithSignatureCheck(keySvc, impCfg.directory)
 
 	projCtx, cancelProj := context.WithCancel(ctx)
 
@@ -562,6 +686,9 @@ func buildSQLiteStack(
 		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeSq, repos),
 		ResourceSvc:           factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
 		TimelineSvc:           factory.TimelineService(store, queries),
+		TransferSvc:           transferSvc,
+		ImportSvc:             importSvc,
+		InstanceKeySvc:        keySvc,
 		Queries:               queries,
 		AccessQueries:         sqAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -580,4 +707,68 @@ func buildSQLiteStack(
 			_ = read.Close()
 		},
 	}, nil
+}
+
+// instanceName is how this server is named in the files it exports: the domain of its public
+// address. Without a configured address it falls back to the host name, which is stable for a
+// deployment but means little to the server that imports the file.
+func instanceName(publicURL string) string {
+	if host := hostOfURL(publicURL); host != "" {
+		return host
+	}
+
+	if host, err := os.Hostname(); err == nil && host != "" {
+		return host
+	}
+
+	return "unknown"
+}
+
+// hostOfURL returns the host (with a port, if one is given) of an http or https URL, or "".
+func hostOfURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+
+	return u.Host
+}
+
+// importConfig carries the import settings derived from viper flags.
+type importConfig struct {
+	// dir holds uploaded bundles until they are imported. Empty means a directory under the
+	// operating system's temporary directory.
+	dir string
+	// staging is opened from dir by buildStack, before any other resource exists.
+	staging outbound.ImportStaging
+	// instance names this server in the files it exports.
+	instance string
+	// directory finds the public keys of other servers, to verify the bundles they signed.
+	directory outbound.KeyDirectory
+	// maxSize is the largest bundle that is accepted.
+	maxSize int64
+}
+
+// newImportService creates the import service with its staging directory.
+func newImportService(
+	ctx context.Context,
+	factory *service.Factory,
+	store outbound.EventTransferStore,
+	incidents outbound.IncidentRepository,
+	transfers outbound.IncidentTransferRepository,
+	linker service.ParentLinker,
+	cfg importConfig,
+) *service.ImportService {
+	return factory.ImportService(ctx, service.ImportDeps{
+		Events:        store,
+		Codec:         bundle.Codec{},
+		Staging:       cfg.staging,
+		Incidents:     incidents,
+		Transfers:     transfers,
+		Linker:        linker,
+		MaxUploadSize: cfg.maxSize,
+		MaxBlobSize:   message.MaxAttachmentSize,
+		InstanceID:    cfg.instance,
+		Version:       Version,
+	})
 }

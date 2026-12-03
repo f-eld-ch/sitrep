@@ -44,6 +44,8 @@ func inmemFactory(t *testing.T) *conformance.Backend {
 
 	return &conformance.Backend{
 		Store:          store,
+		Transfer:       store,
+		Counter:        inmem.NewMessageCounter(),
 		Transactor:     transactor,
 		Notifier:       notifier,
 		Queries:        queries,
