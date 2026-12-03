@@ -76,7 +76,10 @@ type ImportService struct {
 
 	mu      sync.Mutex
 	running map[uuid.UUID]struct{}
-	wg      sync.WaitGroup
+	// manifestMu serializes the writes of a manifest by the job and its heartbeat.
+	manifestMu sync.Mutex
+	heartbeat  time.Duration
+	wg         sync.WaitGroup
 }
 
 // NewImportService creates an ImportService. Jobs run until baseCtx is cancelled.
@@ -99,7 +102,7 @@ func NewImportService(
 		baseCtx: baseCtx, tx: tx, events: events, codec: codec, staging: staging, incidents: incidents,
 		accessRepo: accessRepo, transfers: transfers, counter: counter, global: global, clock: clock,
 		ids: ids, notifier: notifier,
-		projectionPoll: 100 * time.Millisecond, projectionTimeout: 5 * time.Minute,
+		projectionPoll: 100 * time.Millisecond, projectionTimeout: 5 * time.Minute, heartbeat: importHeartbeat,
 		tracer:  otel.Tracer("github.com/f-eld-ch/sitrep/service"),
 		running: map[uuid.UUID]struct{}{},
 	}
@@ -209,9 +212,35 @@ func (s *ImportService) load(ctx context.Context, id uuid.UUID, actor identity.A
 }
 
 func (s *ImportService) save(ctx context.Context, m *outbound.ImportManifest) error {
+	s.manifestMu.Lock()
+	defer s.manifestMu.Unlock()
+
 	m.UpdatedAt = s.clock.Now()
 
 	return s.staging.Save(ctx, *m)
+}
+
+// importHeartbeat is how often a running import says it is alive, and importStaleAfter how long
+// without that it counts as stopped. They matter once several pods share the staging directory: a pod
+// that starts must not take another pod's running import for one that was cut off.
+const (
+	importHeartbeat  = 10 * time.Second
+	importStaleAfter = 90 * time.Second
+)
+
+// beat refreshes the time of the last sign of life of a running import, without touching anything else
+// the job wrote to the manifest.
+func (s *ImportService) beat(ctx context.Context, id uuid.UUID) {
+	s.manifestMu.Lock()
+	defer s.manifestMu.Unlock()
+
+	m, err := s.staging.Load(ctx, id)
+	if err != nil || (m.State != outbound.ImportImporting && m.State != outbound.ImportProjecting) {
+		return
+	}
+
+	m.UpdatedAt = s.clock.Now()
+	_ = s.staging.Save(ctx, m)
 }
 
 // BeginImport implements inbound.ImportService.
@@ -544,8 +573,10 @@ func (s *ImportService) DiscardImport(ctx context.Context, id uuid.UUID, actor i
 	return s.staging.Delete(ctx, id)
 }
 
-// Recover marks imports that were running when the server stopped as interrupted, and removes
-// staged uploads older than maxAge. It is meant to run at startup and then periodically.
+// Recover marks imports that stopped without finishing as interrupted, and removes staged uploads
+// older than maxAge. An import counts as stopped when no pod of this server runs it and it has given no
+// sign of life for importStaleAfter, so an import that another pod is running is left alone. It is
+// meant to run at startup and then every minute.
 func (s *ImportService) Recover(ctx context.Context, maxAge time.Duration) error {
 	list, err := s.staging.List(ctx)
 	if err != nil {
@@ -564,7 +595,11 @@ func (s *ImportService) Recover(ctx context.Context, maxAge time.Duration) error
 		}
 
 		switch {
-		case m.State == outbound.ImportImporting, m.State == outbound.ImportProjecting:
+		case m.State == outbound.ImportImporting || m.State == outbound.ImportProjecting:
+			if now.Sub(m.UpdatedAt) <= importStaleAfter {
+				continue
+			}
+
 			m.State = outbound.ImportInterrupted
 			m.ErrorCode, m.ErrorMessage = "IMPORT_INTERRUPTED", "the server stopped while importing"
 
@@ -757,4 +792,11 @@ func mapBundleError(err error) error {
 	default:
 		return err
 	}
+}
+
+// WithHeartbeat sets how often a running import says it is alive (tests use a short one).
+func (s *ImportService) WithHeartbeat(d time.Duration) *ImportService {
+	s.heartbeat = d
+
+	return s
 }

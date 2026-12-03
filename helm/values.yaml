@@ -91,10 +91,32 @@ attachments:
 # the ingress is enabled.
 publicUrl: ""
 
-# Incident import: uploaded bundles are kept here until they are imported. With more than one
-# replica the directory must be shared, or requests of one upload must reach the same pod.
+# Incident import: an uploaded incident file waits in a staging directory until it is imported.
 incidentImport:
   maxSize: 1gb
+  staging:
+    # Where the staging volume is mounted (when persistence below is enabled).
+    mountPath: /var/lib/sitrep-import
+    # Where the staging directory lives:
+    #   - persistence.enabled=true below: a volume of its own. With more than one replica this is required,
+    #     and it must be ReadWriteMany, because the chunks of one upload (and the later steps) can reach any
+    #     pod. The storage must have close-to-open consistency (NFS, CephFS and the cloud file services do).
+    #   - otherwise, with the main `persistence` enabled and one replica: the directory `import` on that volume.
+    #   - otherwise: the pod's temporary storage. An upload and the means to continue an interrupted import
+    #     are lost when the pod is replaced, and with more than one replica the parts of an upload can reach
+    #     different pods, so importing does not work. The chart does not refuse this (it would break the
+    #     upgrade of installations that do not import), but NOTES.txt warns.
+    persistence:
+      enabled: false
+      # Use a claim that exists already.
+      existingClaim: ""
+      storageClass: ""
+      # ReadWriteMany is what several replicas need. ReadWriteOnce works for one replica only (the
+      # rollout then uses `Recreate`).
+      accessMode: ReadWriteMany
+      # At least incidentImport.maxSize, plus room for the imports that run at the same time.
+      size: 5Gi
+      annotations: {}
 
 telemetry:
   disabled: false

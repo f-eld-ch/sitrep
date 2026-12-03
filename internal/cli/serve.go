@@ -426,7 +426,7 @@ func deriveCookieKey(input string) string {
 const importStagingMaxAge = 24 * time.Hour
 
 // sweepImports marks imports that a stopped server left running as interrupted and removes old
-// uploads, once at startup and then every hour.
+// uploads, once at startup and then every minute.
 func sweepImports(ctx context.Context, svc *service.ImportService) {
 	if svc == nil {
 		return
@@ -440,7 +440,7 @@ func sweepImports(ctx context.Context, svc *service.ImportService) {
 
 	run()
 
-	ticker := time.NewTicker(time.Hour)
+	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 
 	for {

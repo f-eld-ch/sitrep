@@ -50,7 +50,27 @@ func (s *ImportService) runImport(ctx context.Context, id uuid.UUID, actor ident
 		slog.Int64("already_written", m.ProcessedEvents),
 		slog.String("actor", actor.Sub))
 
+	// While the job runs it says so regularly, for the other pods that may share the staging directory.
+	beatCtx, stopBeat := context.WithCancel(ctx)
+	defer stopBeat()
+
+	go func() {
+		ticker := time.NewTicker(s.heartbeat)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-beatCtx.Done():
+				return
+			case <-ticker.C:
+				s.beat(beatCtx, id)
+			}
+		}
+	}()
+
 	err = s.execute(ctx, &m, actor)
+
+	stopBeat()
 
 	switch {
 	case err == nil:

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,9 +28,13 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 )
 
+// importClockOverride replaces the fixed clock of newImportStack for the test that sets it.
+var importClockOverride outbound.Clock
+
 // importStack is a complete in-memory server that can export and import.
 type importStack struct {
 	dir      string
+	staging  *staging.Store
 	store    *inmem.EventStore
 	blobs    *memBlobStore
 	counter  *inmem.MessageCounter
@@ -66,9 +71,14 @@ func newImportStack(t *testing.T, failOn int, global outbound.GlobalAccessChecke
 	counter := inmem.NewMessageCounter()
 	blobs := exp.blobs
 
+	var clock outbound.Clock = fixedClock{t: testAt.Add(48 * time.Hour)}
+	if importClockOverride != nil {
+		clock = importClockOverride
+	}
+
 	opts := []service.FactoryOption{
 		service.WithTransactor(inmem.NewTransactor()),
-		service.WithClock(fixedClock{t: testAt.Add(48 * time.Hour)}),
+		service.WithClock(clock),
 		service.WithIDs(inmem.UUIDGen{}),
 		service.WithNotifier(inmem.NewNotifier()),
 		service.WithMessageCounter(counter),
@@ -96,7 +106,7 @@ func newImportStack(t *testing.T, failOn int, global outbound.GlobalAccessChecke
 	})
 
 	return &importStack{
-		dir: dir, store: store, blobs: blobs, counter: counter, factory: factory, exp: exp, imp: imp,
+		dir: dir, staging: stg, store: store, blobs: blobs, counter: counter, factory: factory, exp: exp, imp: imp,
 		accesses: eventstore.NewIncidentAccessRepository(store), incRepo: incRepo,
 		msgRepo: eventstore.NewMessageRepository(store),
 	}
@@ -772,4 +782,130 @@ func TestImportService_WholeDaysMoveByExactDaysAndNeverPastTheTarget(t *testing.
 
 	newest := latestTime(copyEvents)
 	assert.False(t, newest.After(to), "the newest entry is not after the time it was moved to")
+}
+
+// stepClock is a clock a test moves by hand.
+type stepClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *stepClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.t
+}
+
+func (c *stepClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.t = c.t.Add(d)
+}
+
+// runningManifest puts an import that is "running" on disk, as another pod would have left it.
+func runningManifest(t *testing.T, s *importStack, owner string, lastSign time.Time) uuid.UUID {
+	t.Helper()
+
+	id := uuid.New()
+	require.NoError(t, s.staging.Create(ctx(), outbound.ImportManifest{
+		ID: id, Owner: owner, State: outbound.ImportImporting, CreatedAt: lastSign, UpdatedAt: lastSign,
+	}))
+
+	// Create writes the manifest as given; put the state and the time back in case it normalizes.
+	m, err := s.staging.Load(ctx(), id)
+	require.NoError(t, err)
+
+	m.State, m.UpdatedAt = outbound.ImportImporting, lastSign
+	require.NoError(t, s.staging.Save(ctx(), m))
+
+	return id
+}
+
+func TestImportService_OnlyAnImportThatStoppedGivingSignsOfLifeIsMarkedInterrupted(t *testing.T) {
+	clock := &stepClock{t: testAt}
+	importClockOverride = clock
+
+	t.Cleanup(func() { importClockOverride = nil })
+
+	s := newImportStack(t, 0, nil)
+
+	// Two imports that no job of this pod runs: one another pod ran a moment ago, one that went quiet.
+	alive := runningManifest(t, s, "alice", clock.Now().Add(-5*time.Second))
+	gone := runningManifest(t, s, "alice", clock.Now().Add(-10*time.Minute))
+
+	require.NoError(t, s.imp.Recover(ctx(), 24*time.Hour))
+
+	stateOf := func(id uuid.UUID) outbound.ImportState {
+		m, err := s.staging.Load(ctx(), id)
+		require.NoError(t, err)
+
+		return m.State
+	}
+
+	assert.Equal(t, outbound.ImportImporting, stateOf(alive), "another pod's running import is left alone")
+	assert.Equal(
+		t,
+		outbound.ImportInterrupted,
+		stateOf(gone),
+		"one that went quiet is interrupted, and can be continued",
+	)
+
+	// Time passes without a sign of life from the first: now it counts as stopped too.
+	clock.advance(5 * time.Minute)
+	require.NoError(t, s.imp.Recover(ctx(), 24*time.Hour))
+	assert.Equal(t, outbound.ImportInterrupted, stateOf(alive))
+}
+
+func TestImportService_ARunningImportKeepsSayingItIsAlive(t *testing.T) {
+	clock := &stepClock{t: testAt}
+	importClockOverride = clock
+
+	t.Cleanup(func() { importClockOverride = nil })
+
+	s := newImportStack(t, 0, nil)
+	s.imp.WithHeartbeat(5 * time.Millisecond)
+
+	// The read models never catch up, so the job stays in its last step for as long as the test wants.
+	progress := &fakeProgress{}
+	s.imp.WithProjectionProgress(progress, time.Millisecond, time.Minute)
+
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	_, err := s.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+	_, err = s.imp.ConfirmImport(ctx(), id, inbound.ImportOptions{Mode: inbound.ImportCopy}, testActor)
+	require.NoError(t, err)
+
+	require.Eventually(t, func() bool {
+		st, err := s.imp.GetImportStatus(ctx(), id, testActor)
+
+		return err == nil && st.State == "PROJECTING"
+	}, 5*time.Second, time.Millisecond)
+
+	updated := func() time.Time {
+		m, err := s.staging.Load(ctx(), id)
+		require.NoError(t, err)
+
+		return m.UpdatedAt
+	}
+
+	// Time moves on; the job, which is only waiting, still refreshes its manifest.
+	before := updated()
+
+	clock.advance(time.Minute)
+	require.Eventually(t, func() bool { return updated().After(before) }, 5*time.Second, 5*time.Millisecond,
+		"the heartbeat refreshes the manifest while the job waits")
+
+	// So a sweep by another pod does not take it for cut off.
+	require.NoError(t, s.imp.Recover(ctx(), 24*time.Hour))
+
+	st, err := s.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+	assert.Equal(t, "PROJECTING", st.State)
+
+	progress.released.Store(true)
+	s.imp.Wait()
 }

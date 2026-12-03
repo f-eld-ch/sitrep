@@ -250,15 +250,25 @@ attachments are not enabled), plus `FORBIDDEN` and `NOT_FOUND`. Export answers 4
 | `public-url` | `SITREP_PUBLIC_URL` | `publicUrl` (first ingress host if empty) | none; the host name is used |
 | `signing-key-encryption-key` | `SITREP_SIGNING_KEY_ENCRYPTION_KEY` | `secrets.signingKeyEncryptionKey` | none; the key is stored in the clear |
 | `key-discovery-allow-private` | `SITREP_KEY_DISCOVERY_ALLOW_PRIVATE` | `extraEnv` | off |
-| `import.staging-dir` | `SITREP_IMPORT_STAGING_DIR` | none | a directory in the system temp dir |
+| `import.staging-dir` | `SITREP_IMPORT_STAGING_DIR` | `incidentImport.staging.persistence.*` (own volume, or `import` on the data volume) | a directory in the system temp dir |
 | `import.max-size` | `SITREP_IMPORT_MAX_SIZE` | `incidentImport.maxSize` | `1gb` |
 
 ## Operating notes
 
-- Staged uploads and manifests are removed after 24 hours. At startup, imports that were running when the
-  server stopped become `INTERRUPTED` and can be continued.
-- Uploads are kept in a local directory. With more than one replica, use a shared volume or make requests of one
-  upload reach the same pod.
+- **Staging directory.** An upload and its manifest live in `import.staging-dir`. Uploads that were never imported are
+  removed after 24 hours. Manifests of imports that failed or were interrupted are kept, because they are what lets an
+  import be continued or discarded.
+- **Several replicas share the directory.** The parts of one upload, and every later step, can reach any pod, so the
+  directory must be a ReadWriteMany volume with close-to-open consistency (NFS, CephFS and the cloud file services have it).
+  In Helm: `incidentImport.staging.persistence.enabled=true` with a ReadWriteMany `storageClass` (or an `existingClaim`).
+  With one replica and the main `persistence` enabled, the chart uses the directory `import` on that volume; without any
+  volume it is the pod's `/tmp`, which a replaced pod loses. With several replicas and no shared volume the chart does
+  not refuse to render (that would break the upgrade of installations that do not import), but `NOTES.txt` warns.
+- **A running import says it is alive.** The job refreshes the time in its manifest every 10 seconds, and every pod sweeps
+  the staging directory once a minute. An import that no pod runs and that has been quiet for 90 seconds is marked
+  `INTERRUPTED` and can be continued; one that another pod is running is left alone.
+- **Unfinished imports.** A failed or interrupted import leaves an invisible, partly imported incident in the event store
+  (see [Hidden import](#hidden-import)). It is resumed by confirming again. Removing it is not automated yet.
 - The example ingress allows 30 MB request bodies. The UI sends 8 MiB chunks, so the limit only matters for the
   chunk size.
 - Bundles name the server that wrote them by the domain of `public-url` (environment `SITREP_PUBLIC_URL`, Helm
