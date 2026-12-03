@@ -38,13 +38,17 @@ type IncidentTransfer struct {
 	incidentID shared.IncidentID
 	exports    int
 	imported   *ImportedFrom
+	// startedImport is the ID of the import that began writing this incident, and discarded says
+	// an administrator gave it up.
+	startedImport string
+	discarded     bool
 }
 
 // New creates an empty aggregate for the transfer stream of an incident.
 func New(incidentID shared.IncidentID) *IncidentTransfer {
 	t := &IncidentTransfer{incidentID: incidentID}
 	t.root.SetID(StreamID(incidentID))
-	eventsourcing.Register(t, Exported{}, ImportedFrom{})
+	eventsourcing.Register(t, Exported{}, ImportedFrom{}, ImportStarted{}, ImportDiscarded{})
 
 	return t
 }
@@ -54,7 +58,7 @@ func New(incidentID shared.IncidentID) *IncidentTransfer {
 func NewByStreamID(id uuid.UUID) *IncidentTransfer {
 	t := &IncidentTransfer{}
 	t.root.SetID(id)
-	eventsourcing.Register(t, Exported{}, ImportedFrom{})
+	eventsourcing.Register(t, Exported{}, ImportedFrom{}, ImportStarted{}, ImportDiscarded{})
 
 	return t
 }
@@ -75,6 +79,12 @@ func (t *IncidentTransfer) Exports() int { return t.exports }
 // originated on this server.
 func (t *IncidentTransfer) Origin() *ImportedFrom { return t.imported }
 
+// ImportStarted returns the ID of the import that began writing this incident, or "".
+func (t *IncidentTransfer) ImportStarted() string { return t.startedImport }
+
+// Discarded reports whether an administrator gave up the import.
+func (t *IncidentTransfer) Discarded() bool { return t.discarded }
+
 // Events
 
 // Exported records that a bundle of the incident was produced.
@@ -93,6 +103,25 @@ type ImportedFrom struct {
 	Mode             Mode              `json:"mode"`
 	// ShiftSeconds is how far all times were moved; zero when they were kept.
 	ShiftSeconds int `json:"shiftSeconds"`
+}
+
+// ImportStarted records that an import began writing the incident. The incident is hidden from
+// everyone until the import finishes with ImportedFrom, so a start without a finish marks what an
+// interrupted import left behind, which can be found and removed even when nothing else of the
+// import survived.
+type ImportStarted struct {
+	IncidentID       shared.IncidentID `json:"incidentId"`
+	ImportID         string            `json:"importId"`
+	SourceInstance   string            `json:"sourceInstance"`
+	SourceIncidentID shared.IncidentID `json:"sourceIncidentId"`
+	Mode             Mode              `json:"mode"`
+}
+
+// ImportDiscarded records that an administrator gave up an unfinished import, so that what it left
+// behind may be removed.
+type ImportDiscarded struct {
+	IncidentID shared.IncidentID `json:"incidentId"`
+	ImportID   string            `json:"importId"`
 }
 
 // Commands
@@ -116,6 +145,39 @@ func (t *IncidentTransfer) RecordImport(from ImportedFrom, actor string, at time
 	return nil
 }
 
+// RecordImportStarted records the start of an import. Recording the same import again (a resumed
+// run) changes nothing; another import cannot start on an incident an import already began.
+func (t *IncidentTransfer) RecordImportStarted(started ImportStarted, actor string, at time.Time) error {
+	switch {
+	case t.startedImport == started.ImportID:
+		return nil
+	case t.startedImport != "" || t.imported != nil:
+		return shared.ErrConflict
+	}
+
+	started.IncidentID = t.incidentID
+	eventsourcing.TrackChange(t, started, at, meta(actor))
+
+	return nil
+}
+
+// RecordImportDiscarded records that the unfinished import was given up. It is refused for an import
+// that is not the one that started here, and for one that finished.
+func (t *IncidentTransfer) RecordImportDiscarded(importID, actor string, at time.Time) error {
+	switch {
+	case t.imported != nil:
+		return shared.ErrConflict
+	case t.startedImport != importID:
+		return shared.ErrNotFound
+	case t.discarded:
+		return nil
+	}
+
+	eventsourcing.TrackChange(t, ImportDiscarded{IncidentID: t.incidentID, ImportID: importID}, at, meta(actor))
+
+	return nil
+}
+
 // Transition implements eventsourcing.Aggregate. Total, I/O-free.
 func (t *IncidentTransfer) Transition(e eventsourcing.Event) error {
 	switch d := e.Data.(type) {
@@ -125,6 +187,12 @@ func (t *IncidentTransfer) Transition(e eventsourcing.Event) error {
 	case ImportedFrom:
 		t.incidentID = d.IncidentID
 		t.imported = &d
+	case ImportStarted:
+		t.incidentID = d.IncidentID
+		t.startedImport = d.ImportID
+	case ImportDiscarded:
+		t.incidentID = d.IncidentID
+		t.discarded = true
 	default:
 		return fmt.Errorf("transfer.Transition: unhandled event type %T", e.Data)
 	}

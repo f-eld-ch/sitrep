@@ -202,6 +202,17 @@
     "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
     "withAttachments": true
   },
+  "IncidentTransfer/ImportDiscarded": {
+    "importId": "s",
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c"
+  },
+  "IncidentTransfer/ImportStarted": {
+    "importId": "s",
+    "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
+    "mode": "s",
+    "sourceIncidentId": "b0462c30-8aa6-51ca-8137-bf7aa022efba",
+    "sourceInstance": "s"
+  },
   "IncidentTransfer/ImportedFrom": {
     "incidentId": "ac747da1-ad81-5509-bc05-bc6cdfac0f6c",
     "mode": "s",
