@@ -731,3 +731,153 @@ type TilesetLocal struct {
 	// falling back, which is why it is worth reporting at startup.
 	Err error
 }
+
+// ExportOptions selects what an export contains.
+type ExportOptions struct {
+	// WithAttachments includes the files attached to messages.
+	WithAttachments bool
+}
+
+// ExportResult reports what an export wrote.
+type ExportResult struct {
+	Events int64
+	Blobs  int
+	// MissingBlobs counts attachments the events mention but whose file could not be found.
+	// They are not in the bundle.
+	MissingBlobs int
+}
+
+// TransferService is the driving port for exporting and importing incidents.
+type TransferService interface {
+	// ExportIncident writes the incident as a bundle to w. Access, existence and options are
+	// checked before the first byte is written, so a caller that streams to an HTTP response
+	// can still answer with an error status until then.
+	ExportIncident(
+		ctx context.Context,
+		id shared.IncidentID,
+		opts ExportOptions,
+		w io.Writer,
+		actor identity.Actor,
+	) (ExportResult, error)
+}
+
+// ImportMode says how an imported incident is placed on this server.
+type ImportMode string
+
+const (
+	// ImportVerbatim keeps every ID. Refused when the incident already exists here.
+	ImportVerbatim ImportMode = "VERBATIM"
+	// ImportCopy gives the incident and everything in it new IDs.
+	ImportCopy ImportMode = "COPY"
+)
+
+// ImportShiftKind selects how the times of an imported incident move.
+type ImportShiftKind string
+
+const (
+	ShiftNone  ImportShiftKind = "NONE"
+	ShiftToNow ImportShiftKind = "TO_NOW"
+	// ShiftToTime moves the newest entry to a given time.
+	ShiftToTime ImportShiftKind = "TO_TIME"
+)
+
+// ImportOptions are chosen when an import is confirmed.
+type ImportOptions struct {
+	Mode ImportMode
+	// Shift moves all times; it needs ImportCopy.
+	Shift ImportShiftKind
+	// ShiftTo is the time the newest entry moves to for ShiftToTime.
+	ShiftTo *time.Time
+	// WholeDays keeps the clock time across daylight saving: the shift is a whole number of days.
+	WholeDays bool
+	// ParentID links the imported incident under an existing one.
+	ParentID *shared.IncidentID
+}
+
+// ImportPreview is what reading an uploaded bundle found out.
+type ImportPreview struct {
+	SourceInstance      string
+	SitrepVersion       string
+	SourceIncidentID    uuid.UUID
+	IncidentName        string
+	ExportedAt          time.Time
+	FirstEventAt        time.Time
+	LastEventAt         time.Time
+	Events              int64
+	Messages            int
+	Layers              int
+	Features            int
+	Resources           int
+	Schadenplaetze      int
+	Attachments         int
+	AttachmentBytes     int64
+	IncludesAttachments bool
+	Unsupported         []string
+	Exists              bool
+	Signed              bool
+	// Signature is NONE, VERIFIED, UNVERIFIABLE or INVALID; see the import service.
+	Signature       string
+	Signer          string
+	SignerKeyID     string
+	SignatureReason string
+}
+
+// ImportStatus is what a client sees of an import.
+type ImportStatus struct {
+	ID            uuid.UUID
+	State         string
+	UploadedBytes int64
+	Preview       *ImportPreview
+	// ProcessedEvents and TotalEvents show the progress of a running import.
+	ProcessedEvents int64
+	TotalEvents     int64
+	IncidentID      *shared.IncidentID
+	Warnings        []string
+	ErrorCode       string
+	ErrorMessage    string
+}
+
+// ImportService is the driving port for importing incidents.
+type ImportService interface {
+	// BeginImport starts an upload and returns its ID.
+	BeginImport(ctx context.Context, actor identity.Actor) (ImportStatus, error)
+	// AppendImportChunk adds the next chunk of an upload and returns the new size. A chunk that
+	// does not continue the file fails with an error whose size field says where to resume.
+	AppendImportChunk(ctx context.Context, id uuid.UUID, offset int64, r io.Reader, actor identity.Actor) (int64, error)
+	// PreviewImport reads the whole uploaded bundle once and reports what it holds.
+	PreviewImport(ctx context.Context, id uuid.UUID, actor identity.Actor) (ImportStatus, error)
+	// ConfirmImport starts the import in the background; poll ImportStatus for progress.
+	ConfirmImport(ctx context.Context, id uuid.UUID, opts ImportOptions, actor identity.Actor) (ImportStatus, error)
+	GetImportStatus(ctx context.Context, id uuid.UUID, actor identity.Actor) (ImportStatus, error)
+	// DiscardImport removes the upload. An import that is running cannot be discarded.
+	DiscardImport(ctx context.Context, id uuid.UUID, actor identity.Actor) error
+}
+
+// PublicKey is a public signing key of this server, as published for others to verify with.
+type PublicKey struct {
+	KeyID     string
+	Algorithm string
+	// X is the raw public key, unpadded URL-safe base64 (the "x" member of an OKP JWK).
+	X string
+	// Active is true for the key that signs now; retired keys stay listed for verification.
+	Active bool
+}
+
+// InstanceKeyInfo describes the active signing key of this server.
+type InstanceKeyInfo struct {
+	PublicKey
+	CreatedAt time.Time
+	// Encrypted is false when the private key is stored in the clear because no encryption key is
+	// configured.
+	Encrypted bool
+}
+
+// InstanceKeyService is the driving port for the signing key of this server.
+type InstanceKeyService interface {
+	// PublicKeys lists the public keys, the active one first.
+	PublicKeys(ctx context.Context) ([]PublicKey, error)
+	// ActiveKey describes the key that signs.
+	ActiveKey(ctx context.Context) (InstanceKeyInfo, error)
+	// Sign signs message with the active key and returns the key's ID with the signature.
+	Sign(ctx context.Context, message []byte) (keyID string, signature []byte, err error)
+}

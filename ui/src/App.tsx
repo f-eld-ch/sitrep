@@ -17,6 +17,7 @@ import {
   Dashboard as IncidentDashboard,
   List as IncidentList,
   New as IncidentNew,
+  Import as IncidentImport,
   AccessPage as IncidentAccessPage,
 } from "views/incident";
 import { List as JournalMessageList, TriageView as JournalTriageView } from "views/journal";
@@ -76,6 +77,14 @@ const router = createBrowserRouter([
             element: (
               <Layout>
                 <IncidentNew />
+              </Layout>
+            ),
+          },
+          {
+            path: "import",
+            element: (
+              <Layout>
+                <IncidentImport />
               </Layout>
             ),
           },

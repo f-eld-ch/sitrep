@@ -298,6 +298,11 @@ export default defineConfig({
         target: "http://localhost:4180",
         changeOrigin: true,
       },
+      // Incident export (download) and the chunked upload of an import.
+      "/api/v2/incidents": {
+        target: "http://localhost:4180",
+        changeOrigin: true,
+      },
       // The backend builds absolute tile URLs from the request Host, and the map's web worker
       // must fetch them from this server (same origin, so the session cookie is sent).
       // Keep the original Host header instead of rewriting it to the backend's.
@@ -335,6 +340,11 @@ export default defineConfig({
         changeOrigin: true,
       },
       "/api/v2/attachments": {
+        target: "http://localhost:4180",
+        changeOrigin: true,
+      },
+      // Incident export (download) and the chunked upload of an import.
+      "/api/v2/incidents": {
         target: "http://localhost:4180",
         changeOrigin: true,
       },

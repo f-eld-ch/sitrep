@@ -29,6 +29,9 @@ const (
 	IncidentClose        Action = "incident.close"
 	IncidentReopen       Action = "incident.reopen"
 	IncidentManageAccess Action = "incident.manage_access"
+	// IncidentExport lets a principal take an incident's data out of the server as a bundle. Like
+	// delete it is granted only by an explicit owner or manager role, even on open incidents.
+	IncidentExport       Action = "incident.export"
 	IncidentLinkParent   Action = "incident.link_parent"
 	IncidentUnlinkParent Action = "incident.unlink_parent"
 	MessageRead          Action = "message.read"
@@ -171,6 +174,15 @@ func (a *IncidentAccess) Grants() []Grant {
 	}
 
 	return grants
+}
+
+// InitializeHidden initializes the access aggregate of an incident that is being copied in:
+// restricted, with no owner and no grants, so that no list shows it and nobody can open it
+// until the copy is complete and access is granted.
+func (a *IncidentAccess) InitializeHidden(actor string, at time.Time) error {
+	eventsourcing.TrackChange(a, AccessInitialized{Mode: Restricted, OwnerSub: nil}, at, meta(actor))
+
+	return nil
 }
 
 // InitializeTemplate initializes the access aggregate as the default-access template.

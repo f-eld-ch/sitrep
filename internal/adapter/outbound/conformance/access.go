@@ -133,6 +133,66 @@ func RunAccess(t *testing.T, f Factory) {
 		assert.True(t, can, "the owner may delete")
 	})
 
+	t.Run("IncidentAccess_ExportIsGatedLikeDelete", func(t *testing.T) {
+		b := f(t)
+		ctx := t.Context()
+		inc := uuid.New()
+		id := shared.IncidentID(inc)
+		owner := "sub|owner"
+
+		grant := func(sub string, role access.Role) access.RoleGranted {
+			return access.RoleGranted{Principal: access.Principal{Kind: access.UserPrincipal, ID: sub}, Role: role}
+		}
+
+		can := func(sub string, action access.Action) bool {
+			t.Helper()
+
+			ok, err := b.IncidentAccess.Can(ctx, sub, id, action)
+			require.NoError(t, err)
+
+			return ok
+		}
+
+		apply(t, b, "IncidentAccess", inc, 1, "AccessInitialized",
+			access.AccessInitialized{Mode: access.OpenOperational, OwnerSub: &owner})
+		apply(t, b, "IncidentAccess", inc, 2, "RoleGranted", grant("sub|manager", access.Manager))
+		apply(t, b, "IncidentAccess", inc, 3, "RoleGranted", grant("sub|editor", access.Editor))
+
+		// On an open incident everything is open except delete and export, which need a role.
+		assert.True(t, can("sub|stranger", access.IncidentRead))
+		assert.True(t, can("sub|stranger", access.IncidentWrite))
+		assert.False(t, can("sub|stranger", access.IncidentExport), "a stranger may not export")
+		assert.False(t, can("sub|editor", access.IncidentExport), "an editor may not export")
+		assert.True(t, can("sub|manager", access.IncidentExport), "a manager may export")
+		assert.True(t, can(owner, access.IncidentExport), "an owner may export")
+		assert.False(t, can("sub|manager", access.IncidentDelete), "only the owner deletes")
+		assert.True(t, can(owner, access.IncidentDelete))
+
+		// Restricting the incident keeps export with owners and managers.
+		apply(t, b, "IncidentAccess", inc, 4, "AccessModeChanged", access.AccessModeChanged{Mode: access.Restricted})
+
+		assert.True(t, can(owner, access.IncidentExport))
+		assert.True(t, can("sub|manager", access.IncidentExport))
+		assert.False(t, can("sub|editor", access.IncidentExport))
+		assert.False(t, can("sub|stranger", access.IncidentExport))
+
+		// An open incident nobody owns is claimable by everyone, export included.
+		free := uuid.New()
+		apply(
+			t,
+			b,
+			"IncidentAccess",
+			free,
+			1,
+			"AccessInitialized",
+			access.AccessInitialized{Mode: access.OpenOperational},
+		)
+
+		ok, err := b.IncidentAccess.Can(ctx, "sub|anyone", shared.IncidentID(free), access.IncidentExport)
+		require.NoError(t, err)
+		assert.True(t, ok)
+	})
+
 	t.Run("IncidentAccess_UnknownIncidentDeniesAccess", func(t *testing.T) {
 		b := f(t)
 

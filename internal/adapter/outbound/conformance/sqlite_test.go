@@ -105,6 +105,8 @@ func sqliteFactory(t *testing.T) *conformance.Backend {
 
 	return &conformance.Backend{
 		Store:          store,
+		Transfer:       store,
+		Counter:        sqstore.NewMessageCounter(),
 		Transactor:     transactor,
 		Notifier:       notifier,
 		Queries:        queries,

@@ -42,6 +42,8 @@ models:
         resolver: true
       canDelete:
         resolver: true
+      canExport:
+        resolver: true
       canManageAccess:
         resolver: true
       accessMode:

@@ -19,7 +19,7 @@ type AccessHandler struct{ db *sql.DB }
 func NewAccessHandler(db *sql.DB) *AccessHandler { return &AccessHandler{db: db} }
 
 func (h *AccessHandler) Name() string      { return "readmodel.access" }
-func (h *AccessHandler) Version() int      { return 5 }
+func (h *AccessHandler) Version() int      { return 6 }
 func (h *AccessHandler) HaltOnError() bool { return true }
 func (h *AccessHandler) Handles(st, _ string) bool {
 	return st == "IncidentAccess" || st == "AccessGroup" || st == "GlobalAccess"
@@ -258,6 +258,7 @@ func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx *sql.Tx) error {
 	// Block 1: direct user grants.
 	if err := exec(tx, ctx, `
 		WITH roles(role, obj, act) AS (VALUES
+		  ('owner','incident','incident.export'), ('manager','incident','incident.export'),
 		  ('owner','incident','incident.read'),    ('owner','incident','incident.write'),
 		  ('owner','incident','incident.delete'),  ('owner','incident','incident.close'),
 		  ('owner','incident','incident.reopen'),  ('owner','incident','incident.manage_access'),
@@ -293,13 +294,14 @@ func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx *sql.Tx) error {
 		  JOIN roles p ON p.role = a.role
 		 WHERE a.revoked_at IS NULL
 		   AND a.principal_kind = 'user'
-		   AND (m.mode = 'restricted' OR p.act = 'incident.delete')`); err != nil {
+		   AND (m.mode = 'restricted' OR p.act IN ('incident.delete', 'incident.export'))`); err != nil {
 		return err
 	}
 
 	// Block 2: group member grants.
 	if err := exec(tx, ctx, `
 		WITH roles(role, obj, act) AS (VALUES
+		  ('owner','incident','incident.export'), ('manager','incident','incident.export'),
 		  ('owner','incident','incident.read'),    ('owner','incident','incident.write'),
 		  ('owner','incident','incident.delete'),  ('owner','incident','incident.close'),
 		  ('owner','incident','incident.reopen'),  ('owner','incident','incident.manage_access'),
@@ -337,7 +339,7 @@ func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx *sql.Tx) error {
 		  JOIN roles p ON p.role = a.role
 		 WHERE a.revoked_at IS NULL
 		   AND a.principal_kind = 'group'
-		   AND (m.mode = 'restricted' OR p.act = 'incident.delete')`); err != nil {
+		   AND (m.mode = 'restricted' OR p.act IN ('incident.delete', 'incident.export'))`); err != nil {
 		return err
 	}
 

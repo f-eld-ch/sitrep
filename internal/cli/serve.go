@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -42,6 +44,22 @@ var serveConfigOptions = []configOption{
 	stringOption("oidc-client-id", "", "OIDC client ID", "OIDC_CLIENT_ID", "OAUTH2_PROXY_CLIENT_ID"),
 	stringOption("oidc-issuer", "", "OIDC issuer URL", "OIDC_ISSUER", "OAUTH2_PROXY_OIDC_ISSUER_URL"),
 	stringOption("oidc-client-secret", "", "OIDC client secret", "OIDC_CLIENT_SECRET", "OAUTH2_PROXY_CLIENT_SECRET"),
+	stringOption(
+		"signing-key-encryption-key",
+		"",
+		"Key (32 bytes, base64) that encrypts the private signing key of this server in the database. Without it the key is stored in the clear. Generate with: openssl rand -base64 32",
+	),
+	boolOption(
+		"key-discovery-allow-private",
+		false,
+		"Look up the signing keys of other servers on private addresses and over http, to verify the incident files they signed. Off: only public https servers",
+	),
+	stringOption(
+		"public-url",
+		"",
+		"Public address of this server, e.g. https://sitrep.example.ch. Names the server in exported incident files",
+		"SITREP_PUBLIC_URL",
+	),
 	stringOption("oidc-redirect-url", "", "OIDC redirect URL", "OIDC_REDIRECT_URL", "OAUTH2_PROXY_REDIRECT_URL"),
 	stringOption("cookie-key", "", "Cookie signing key", "COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY"),
 	boolOption(
@@ -99,6 +117,20 @@ var serveConfigOptions = []configOption{
 		"attachments-dir",
 		"/var/lib/sitrep/attachments",
 		"Root directory for attachment blobs (backend=filesystem only)",
+	),
+
+	// Incident import
+	stringOptionF(
+		"import.staging-dir",
+		"import-staging-dir",
+		"",
+		"Directory for uploaded incident bundles until they are imported (default: a directory in the system temp dir)",
+	),
+	stringOptionF(
+		"import.max-size",
+		"import-max-size",
+		"1gb",
+		"Maximum size of an incident bundle that can be uploaded (e.g. 500mb, 1gb)",
 	),
 
 	// Map tiles
@@ -212,6 +244,14 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		withDSN(v.GetString("database-url")),
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
+		withKeyEncryption(v.GetString("signing-key-encryption-key")),
+		withKeyDiscoveryAllowPrivate(v.GetBool("key-discovery-allow-private")),
+		withImportConfig(importConfig{
+			dir:      v.GetString("import.staging-dir"),
+			instance: instanceName(v.GetString("public-url")),
+			//nolint:gosec // viper returns uint64 safely bounded by config validation
+			maxSize: int64(v.GetSizeInBytes("import.max-size")),
+		}),
 		withAttachmentConfig(attachmentConfig{
 			enabled: v.GetBool("storage.attachments.enabled"),
 			backend: v.GetString("storage.attachments.backend"),
@@ -225,6 +265,22 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		return err
 	}
 	defer s.Teardown()
+
+	keyInfo, err := s.InstanceKeySvc.EnsureKey(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to set up the signing key", slog.String("error", err.Error()))
+
+		return err
+	}
+
+	slog.InfoContext(ctx, "signing key ready",
+		slog.String("key_id", keyInfo.KeyID), slog.String("algorithm", keyInfo.Algorithm))
+
+	if !keyInfo.Encrypted {
+		slog.WarnContext(ctx, "the signing key is stored unencrypted; set signing-key-encryption-key to encrypt it")
+	}
+
+	go sweepImports(ctx, s.ImportSvc)
 
 	tilesCfg, err := readTilesConfig(v)
 	if err != nil {
@@ -254,6 +310,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		server.WithPort(v.GetUint("port")),
 		server.WithVersion(Version, Sha),
 		server.WithAllowedOrigins(splitList(v.GetStringSlice("allowed-origins"))),
+		server.WithInstanceKeys(s.InstanceKeySvc),
 		server.WithApiV2(server.Stack{
 			Incidents:             s.IncidentSvc,
 			Messages:              s.MessageSvc,
@@ -263,6 +320,8 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			Schadenplaetze:        s.SchadenplatzSvc,
 			Resources:             s.ResourceSvc,
 			Timeline:              s.TimelineSvc,
+			Transfer:              s.TransferSvc,
+			Imports:               s.ImportSvc,
 			Tiles:                 tileSvc,
 			IncidentAccessChecker: s.IncidentAccessChecker,
 			GlobalAccessChecker:   s.GlobalAccessChecker,
@@ -361,4 +420,35 @@ func deriveCookieKey(input string) string {
 	sum := sha256.Sum256([]byte(input))
 
 	return string(sum[:])
+}
+
+// importStagingMaxAge is how long an upload that was never imported is kept.
+const importStagingMaxAge = 24 * time.Hour
+
+// sweepImports marks imports that a stopped server left running as interrupted and removes old
+// uploads, once at startup and then every minute.
+func sweepImports(ctx context.Context, svc *service.ImportService) {
+	if svc == nil {
+		return
+	}
+
+	run := func() {
+		if err := svc.Recover(ctx, importStagingMaxAge); err != nil && !errors.Is(err, context.Canceled) {
+			slog.WarnContext(ctx, "import sweep failed", slog.String("error", err.Error()))
+		}
+	}
+
+	run()
+
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run()
+		}
+	}
 }

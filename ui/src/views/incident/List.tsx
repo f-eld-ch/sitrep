@@ -21,6 +21,7 @@ import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { IncidentContext } from "utils";
+import ImportButton from "./ImportButton";
 import type { Incident } from "../../types";
 import { useCloseIncident, useDeleteIncident, useIncidents, useReopenIncident } from "api";
 
@@ -73,6 +74,7 @@ function List() {
           <FontAwesomeIcon icon={filterClosed ? faEye : faEyeLowVision} />
           <span>{filterClosed ? t("showClosed") : t("hideClosed")}</span>
         </Button>
+        <ImportButton />
       </div>
       <IncidentCards
         incidents={result.data.incidents}

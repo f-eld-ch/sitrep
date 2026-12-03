@@ -19,6 +19,10 @@ spec:
   # rolling update would wait forever. (mapTiles.persistence.type=ephemeral keeps rolling updates.)
   strategy:
     type: Recreate
+  {{- else if and (eq (include "sitrep.importStagingKind" .) "pvc") (ne .Values.incidentImport.staging.persistence.accessMode "ReadWriteMany") }}
+  # The import staging volume is ReadWriteOnce: the old and the new pod cannot both attach it.
+  strategy:
+    type: Recreate
   {{- else }}
   strategy:
     type: RollingUpdate
@@ -95,6 +99,14 @@ spec:
                   key: cookie-key
                   optional: true
             {{- end }}
+            {{- if or .Values.secrets.signingKeyEncryptionKey .Values.secrets.existingSecret }}
+            - name: SITREP_SIGNING_KEY_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sitrep.secretName" . }}
+                  key: signing-key-encryption-key
+                  optional: true
+            {{- end }}
             {{- if .Values.insecureLocalAuth }}
             - name: SITREP_INSECURE_LOCAL_AUTH
               value: "true"
@@ -107,6 +119,20 @@ spec:
               value: {{ .Values.autoCloseIncidents | quote }}
             - name: SITREP_AUTO_ARCHIVE_INCIDENTS
               value: {{ .Values.autoArchiveIncidents | quote }}
+            {{- $publicUrl := .Values.publicUrl }}
+            {{- if and (not $publicUrl) .Values.ingress.enabled .Values.ingress.hosts }}
+            {{- $publicUrl = printf "%s://%s" (ternary "https" "http" (not (empty .Values.ingress.tls))) (index .Values.ingress.hosts 0).host }}
+            {{- end }}
+            {{- with $publicUrl }}
+            - name: SITREP_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SITREP_IMPORT_MAX_SIZE
+              value: {{ .Values.incidentImport.maxSize | quote }}
+            {{- with (include "sitrep.importStagingDir" .) }}
+            - name: SITREP_IMPORT_STAGING_DIR
+              value: {{ . | quote }}
+            {{- end }}
             - name: SITREP_STORAGE_ATTACHMENTS_ENABLED
               value: {{ .Values.attachments.enabled | quote }}
             {{- with .Values.attachments.backend }}
@@ -168,6 +194,10 @@ spec:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
             {{- end }}
+            {{- if eq (include "sitrep.importStagingKind" .) "pvc" }}
+            - name: import
+              mountPath: {{ .Values.incidentImport.staging.mountPath }}
+            {{- end }}
             {{- if .Values.mapTiles.enabled }}
             - name: tiles
               mountPath: {{ .Values.mapTiles.mountPath }}
@@ -185,6 +215,11 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ default (printf "%s-data" (include "sitrep.fullname" .)) .Values.persistence.existingClaim }}
+        {{- end }}
+        {{- if eq (include "sitrep.importStagingKind" .) "pvc" }}
+        - name: import
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-import" (include "sitrep.fullname" .)) .Values.incidentImport.staging.persistence.existingClaim }}
         {{- end }}
         {{- if .Values.mapTiles.enabled }}
         - name: tiles

@@ -1,0 +1,107 @@
+// Messages that describe an incident as a stream of events and attachments.
+//
+// A `.sitrep` bundle is a sequence of BundleFrame messages, so exporting and importing an
+// incident use exactly these messages. The federation API between servers reuses them.
+//
+// Event payloads are JSON, not protobuf: the Go event structs stay the source of truth for
+// what is persisted, and PostgreSQL jsonb and SQLite text store the same JSON.
+syntax = "proto3";
+
+package sitrep.transfer.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/f-eld-ch/sitrep/internal/gen/sitrep/transfer/v1;transferv1";
+
+// Event is one persisted event of one stream.
+message Event {
+  string stream_type = 1;
+  // UUID in its text form.
+  string stream_id = 2;
+  int32 version = 3;
+  string event_type = 4;
+  // The payload as JSON. Equivalent to what the source stored, not necessarily byte-identical
+  // (PostgreSQL rewrites jsonb); the hashes below are over the canonical form.
+  bytes data_json = 5;
+  bytes metadata_json = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+  google.protobuf.Timestamp recorded_at = 8;
+  // SHA-256 of the event's canonical form (RFC 8785).
+  bytes sha256 = 9;
+  // Chain hash after this event: SHA-256 over the previous event's chain hash (zeros for
+  // the first event of a stream) and this event's sha256. The last one vouches for the stream.
+  bytes chain_sha256 = 10;
+}
+
+message EventBatch {
+  repeated Event events = 1;
+}
+
+// BlobChunk is one piece of an attachment's bytes.
+message BlobChunk {
+  // The key in the blob store: incidents/<incidentID>/<attachmentID>.
+  string storage_key = 1;
+  string content_type = 2;
+  // Total size of the blob in bytes.
+  int64 size = 3;
+  // Hex SHA-256 of the whole blob. Checked when the last chunk arrives.
+  string sha256 = 4;
+  // Offset of this chunk in the blob.
+  int64 offset = 5;
+  bytes data = 6;
+  bool last = 7;
+}
+
+message BundleHeader {
+  uint32 format_version = 1;
+  string sitrep_version = 2;
+  // Identifies the server the bundle came from.
+  string source_instance_id = 3;
+  string incident_id = 4;
+  // The event types the bundle uses, as "StreamType/EventType".
+  repeated string event_types = 5;
+  google.protobuf.Timestamp exported_at = 6;
+  bool includes_attachments = 7;
+  // Was a reserved placeholder for a signature; the signature is in the trailer now.
+  reserved 8;
+  // Reserved. Empty means the bundle is not encrypted.
+  string encryption = 9;
+  // The key the bundle is signed with; empty means the bundle is not signed. Part of the header,
+  // so it is covered by the signature, and a verifier knows which key to look for.
+  string signing_key_id = 10;
+}
+
+message StreamHead {
+  string stream_type = 1;
+  string stream_id = 2;
+  int32 version = 3;
+  bytes chain_sha256 = 4;
+}
+
+// Signature is made over the bundle as a whole: SHA-256 of every frame before the trailer, each as it
+// was written (its length prefix and its bytes), prefixed with "sitrep-bundle-v1" and a zero byte.
+// That covers the header, every event, every blob chunk and so every checksum.
+message Signature {
+  string key_id = 1;
+  // "Ed25519".
+  string algorithm = 2;
+  bytes value = 3;
+}
+
+// BundleTrailer ends a bundle. A bundle without it was cut off.
+message BundleTrailer {
+  int64 event_count = 1;
+  int64 blob_count = 2;
+  repeated StreamHead heads = 3;
+  // Set exactly when the header names a signing key.
+  Signature signature = 4;
+}
+
+message BundleFrame {
+  oneof frame {
+    BundleHeader header = 1;
+    EventBatch events = 2;
+    BlobChunk blob = 3;
+    BundleTrailer trailer = 4;
+  }
+}

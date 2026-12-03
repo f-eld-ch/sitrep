@@ -678,6 +678,16 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 		span.End()
 	}()
 
+	// The cursor is cleared first. While the tables are emptied, Applied must not accept the old
+	// cursor (an import would report done with its data missing). The new version is stored last: if
+	// the reset fails or the process stops, the old version makes the next start reset again.
+	_, err = p.pool.Exec(ctx,
+		`UPDATE eventsourcing.projection_checkpoint SET cursor = NULL WHERE name = $1`,
+		h.Name())
+	if err != nil {
+		return fmt.Errorf("clear checkpoint %s: %w", h.Name(), err)
+	}
+
 	if err := h.Reset(ctx); err != nil {
 		return fmt.Errorf("reset projection %s: %w", h.Name(), err)
 	}
@@ -690,9 +700,7 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 	}
 
 	_, err = p.pool.Exec(ctx,
-		`UPDATE eventsourcing.projection_checkpoint
-		 SET version = $1, cursor = NULL
-		 WHERE name = $2`,
+		`UPDATE eventsourcing.projection_checkpoint SET version = $1 WHERE name = $2`,
 		h.Version(), h.Name())
 
 	return err
@@ -744,3 +752,28 @@ func (p *Projector) parkDeadLetter(
 
 	return err
 }
+
+// Applied implements outbound.ProjectionProgress: every handler's checkpoint must have reached the
+// cursor. The checkpoints live in the database, so this is also right when another pod runs the
+// projector.
+func (p *Projector) Applied(ctx context.Context, cursor outbound.Cursor) (bool, error) {
+	order, ok := p.store.(outbound.CursorOrder)
+	if !ok {
+		return false, errors.New("projector: the event store cannot compare cursors")
+	}
+
+	for _, h := range p.handlers {
+		have, err := p.loadCheckpoint(ctx, h.Name())
+		if err != nil {
+			return false, err
+		}
+
+		if !order.CursorReached(have, cursor) {
+			return false, nil
+		}
+	}
+
+	return true, nil
+}
+
+var _ outbound.ProjectionProgress = (*Projector)(nil)

@@ -21,6 +21,11 @@ func (s *Server) RegisterRoutes() {
 	s.router.GET("/ping", s.health)
 	s.router.GET("/ready", s.ready)
 
+	// The public signing keys of this server, for verifying what it signed.
+	if s.instanceKeys != nil {
+		s.router.GET("/.well-known/jwks.json", s.jwks)
+	}
+
 	// Build identity. Unauthenticated like the health endpoints: it exposes nothing the
 	// served asset filenames do not already reveal.
 	s.router.GET("/version", s.buildInfo)
@@ -62,7 +67,7 @@ func (s *Server) RegisterMiddlewares() {
 	if len(s.allowedOrigins) > 0 {
 		s.router.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 			AllowOrigins:  s.allowedOrigins,
-			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodOptions},
+			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodOptions},
 			AllowHeaders:  []string{"Content-Type", "Authorization", "X-Sitrep-Upload"},
 			ExposeHeaders: []string{"Content-Length"},
 		}))

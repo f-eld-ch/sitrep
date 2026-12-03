@@ -27,6 +27,7 @@ vi.mock("api", () => ({
   useCloseIncident: vi.fn(() => [noop, noopState]),
   useReopenIncident: vi.fn(() => [noop, noopState]),
   useDeleteIncident: vi.fn(() => [noop, noopState]),
+  useMyGlobalRoles: vi.fn(() => ({ status: "ready", data: { grants: [] } })),
 }));
 
 const baseIncident: Incident = {
@@ -42,6 +43,7 @@ const baseIncident: Incident = {
   canWrite: true,
   canManage: true,
   canDelete: true,
+  canExport: true,
   canManageAccess: true,
   accessMode: "OPEN_OPERATIONAL" as const,
   divisions: [],

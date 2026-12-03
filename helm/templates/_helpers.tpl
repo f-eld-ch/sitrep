@@ -119,6 +119,7 @@ IfNotPresent
 {{- fail "networkPolicy.enabled requires networkPolicy.egress rules for the database and OIDC provider; otherwise the pod cannot reach them." -}}
 {{- end -}}
 {{- include "sitrep.validateMapTiles" . -}}
+{{- include "sitrep.validateImportStaging" . -}}
 {{- end }}
 
 {{/* How the map tile volume is provided: "" (tiles off), "pvc" or "ephemeral". */}}
@@ -153,6 +154,46 @@ IfNotPresent
 {{- $data := .Values.persistence.mountPath | trimSuffix "/" -}}
 {{- if or (eq $tiles $data) (hasPrefix (printf "%s/" $data) $tiles) (hasPrefix (printf "%s/" $tiles) $data) -}}
 {{- fail "mapTiles.mountPath must not be the same as, or inside, persistence.mountPath (or the other way round): the two volumes would overlap." -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/* Where import staging lives: "pvc" (its own volume), "data" (a directory on the main volume) or "tmp". */}}
+{{- define "sitrep.importStagingKind" -}}
+{{- if .Values.incidentImport.staging.persistence.enabled -}}pvc
+{{- else if and .Values.persistence.enabled (not (include "sitrep.multiReplica" .)) -}}data
+{{- else -}}tmp
+{{- end -}}
+{{- end }}
+
+{{/* The staging directory the server is told to use; empty keeps its default (the pod's /tmp). */}}
+{{- define "sitrep.importStagingDir" -}}
+{{- $kind := include "sitrep.importStagingKind" . -}}
+{{- if eq $kind "pvc" -}}
+{{- .Values.incidentImport.staging.mountPath | trimSuffix "/" -}}
+{{- else if eq $kind "data" -}}
+{{- printf "%s/import" (.Values.persistence.mountPath | trimSuffix "/") -}}
+{{- end -}}
+{{- end }}
+
+{{/* Validation of the incidentImport.staging values. Included by sitrep.validate. */}}
+{{- define "sitrep.validateImportStaging" -}}
+{{- $kind := include "sitrep.importStagingKind" . -}}
+{{- $staging := .Values.incidentImport.staging -}}
+{{- if not (has $staging.persistence.accessMode (list "ReadWriteMany" "ReadWriteOnce")) -}}
+{{- fail "incidentImport.staging.persistence.accessMode must be 'ReadWriteMany' or 'ReadWriteOnce'" -}}
+{{- end -}}
+{{- if and (include "sitrep.multiReplica" .) (eq $kind "pvc") (ne $staging.persistence.accessMode "ReadWriteMany") -}}
+{{- fail "incidentImport.staging.persistence.accessMode must be ReadWriteMany with more than one replica: a ReadWriteOnce volume is attached to one pod." -}}
+{{- end -}}
+{{- if eq $kind "pvc" -}}
+{{- $import := $staging.mountPath | trimSuffix "/" -}}
+{{- $data := .Values.persistence.mountPath | trimSuffix "/" -}}
+{{- $tiles := .Values.mapTiles.mountPath | trimSuffix "/" -}}
+{{- range $other := list $data $tiles -}}
+{{- if or (eq $import $other) (hasPrefix (printf "%s/" $other) $import) (hasPrefix (printf "%s/" $import) $other) -}}
+{{- fail (printf "incidentImport.staging.mountPath (%s) must not be the same as, or inside, another volume's mount path (%s), or the other way round: the volumes would overlap." $import $other) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

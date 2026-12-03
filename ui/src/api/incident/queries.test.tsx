@@ -66,11 +66,14 @@ beforeEach(() => {
 });
 
 describe("useIncidents", () => {
-  it("polls every 10 seconds", () => {
+  it("polls every 10 seconds and asks the server whenever the list is opened", () => {
     mockQuery({ data: { incidents: [] } });
     renderHook(() => useIncidents());
 
-    expect(vi.mocked(useQuery).mock.calls[0]![1]).toEqual({ pollInterval: 10000 });
+    expect(vi.mocked(useQuery).mock.calls[0]![1]).toEqual({
+      pollInterval: 10000,
+      fetchPolicy: "cache-and-network",
+    });
   });
 
   it("is ready with the mapped summaries", () => {

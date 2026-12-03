@@ -28,6 +28,7 @@ type recordingHandler struct {
 	attempts int
 	applied  []string
 	resets   int
+	onReset  func()
 	applyCh  chan string
 }
 
@@ -63,6 +64,10 @@ func (h *recordingHandler) Reset(context.Context) error {
 
 	h.resets++
 	h.applied = nil
+
+	if h.onReset != nil {
+		h.onReset()
+	}
 
 	return nil
 }
@@ -228,6 +233,29 @@ func TestProjector_ResetAllReplaysEverything(t *testing.T) {
 	require.NoError(t, write.QueryRowContext(t.Context(),
 		`SELECT COUNT(*) FROM eventsourcing_projection_dead_letter`).Scan(&parked))
 	assert.Zero(t, parked, "a reset forgets the dead letters of the handler")
+}
+
+// While a handler's tables are emptied, Applied must not accept the cursor it had before: an import
+// waiting for the projection would otherwise report done with its data missing.
+func TestProjector_ResetClearsTheCheckpointBeforeTheTables(t *testing.T) {
+	read, write := openTestDB(t)
+	h := &recordingHandler{name: "test.handler", version: 1}
+	proj, _ := newProjector(t, read, write, []projection.Handler{h})
+
+	insertEvent(t, write, uuid.New(), 1, "A")
+	require.NoError(t, proj.CatchUp(t.Context()))
+
+	var cursorDuringReset []byte
+
+	h.onReset = func() {
+		_ = write.QueryRowContext(
+			t.Context(),
+			`SELECT cursor FROM eventsourcing_projection_checkpoint WHERE name = 'test.handler'`,
+		).Scan(&cursorDuringReset)
+	}
+
+	require.NoError(t, proj.ResetAll(t.Context()))
+	assert.Empty(t, cursorDuringReset, "the checkpoint is already cleared when the tables are emptied")
 }
 
 func TestProjector_ApplySingleUnknownHandler(t *testing.T) {

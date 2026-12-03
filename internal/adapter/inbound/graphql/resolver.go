@@ -19,6 +19,7 @@ type Resolver struct {
 	Schadenplaetze        inbound.SchadenplatzService
 	Resources             inbound.ResourceService
 	Timeline              inbound.TimelineService
+	Imports               inbound.ImportService
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
 	GlobalAccessChecker   outbound.GlobalAccessChecker

@@ -13,26 +13,30 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/feature"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/incident"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/instance"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/layer"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/message"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/transfer"
 	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 )
 
 // Compile-time assertions: all repositories satisfy their port interfaces.
 var (
-	_ outbound.IncidentRepository       = (*IncidentRepository)(nil)
-	_ outbound.MessageRepository        = (*MessageRepository)(nil)
-	_ outbound.LayerRepository          = (*LayerRepository)(nil)
-	_ outbound.FeatureRepository        = (*FeatureRepository)(nil)
-	_ outbound.IncidentAccessRepository = (*IncidentAccessRepository)(nil)
-	_ outbound.AccessGroupRepository    = (*AccessGroupRepository)(nil)
-	_ outbound.GlobalAccessRepository   = (*GlobalAccessRepository)(nil)
-	_ outbound.SchadenplatzRepository   = (*SchadenplatzRepository)(nil)
-	_ outbound.ResourceRepository       = (*ResourceRepository)(nil)
+	_ outbound.IncidentRepository         = (*IncidentRepository)(nil)
+	_ outbound.MessageRepository          = (*MessageRepository)(nil)
+	_ outbound.LayerRepository            = (*LayerRepository)(nil)
+	_ outbound.FeatureRepository          = (*FeatureRepository)(nil)
+	_ outbound.IncidentAccessRepository   = (*IncidentAccessRepository)(nil)
+	_ outbound.AccessGroupRepository      = (*AccessGroupRepository)(nil)
+	_ outbound.GlobalAccessRepository     = (*GlobalAccessRepository)(nil)
+	_ outbound.SchadenplatzRepository     = (*SchadenplatzRepository)(nil)
+	_ outbound.ResourceRepository         = (*ResourceRepository)(nil)
+	_ outbound.IncidentTransferRepository = (*IncidentTransferRepository)(nil)
+	_ outbound.InstanceIdentityRepository = (*InstanceIdentityRepository)(nil)
 )
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -332,4 +336,62 @@ func loadAggregate(ctx context.Context, store outbound.EventStore, a eventsourci
 	}
 
 	return nil
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// IncidentTransfer
+// ──────────────────────────────────────────────────────────────────────────────
+
+type IncidentTransferRepository struct{ store outbound.EventStore }
+
+func NewIncidentTransferRepository(store outbound.EventStore) *IncidentTransferRepository {
+	return &IncidentTransferRepository{store: store}
+}
+
+func (r *IncidentTransferRepository) Load(
+	ctx context.Context, incidentID shared.IncidentID,
+) (*transfer.IncidentTransfer, error) {
+	t := transfer.New(incidentID)
+	if err := loadAggregate(ctx, r.store, t, transfer.StreamID(incidentID)); err != nil {
+		return nil, fmt.Errorf("incident transfer repository load %s: %w", incidentID, err)
+	}
+
+	return t, nil
+}
+
+func (r *IncidentTransferRepository) Save(ctx context.Context, a *transfer.IncidentTransfer) (outbound.Cursor, error) {
+	cursor, err := r.store.Append(ctx, a)
+	if err != nil {
+		return nil, fmt.Errorf("incident transfer repository save %s: %w", a.Root().ID(), err)
+	}
+
+	return cursor, nil
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Instance identity
+// ──────────────────────────────────────────────────────────────────────────────
+
+type InstanceIdentityRepository struct{ store outbound.EventStore }
+
+func NewInstanceIdentityRepository(store outbound.EventStore) *InstanceIdentityRepository {
+	return &InstanceIdentityRepository{store: store}
+}
+
+func (r *InstanceIdentityRepository) Load(ctx context.Context) (*instance.Identity, error) {
+	a := instance.New()
+	if err := loadAggregate(ctx, r.store, a, instance.IdentityID); err != nil {
+		return nil, fmt.Errorf("instance identity repository load: %w", err)
+	}
+
+	return a, nil
+}
+
+func (r *InstanceIdentityRepository) Save(ctx context.Context, a *instance.Identity) (outbound.Cursor, error) {
+	cursor, err := r.store.Append(ctx, a)
+	if err != nil {
+		return nil, fmt.Errorf("instance identity repository save: %w", err)
+	}
+
+	return cursor, nil
 }

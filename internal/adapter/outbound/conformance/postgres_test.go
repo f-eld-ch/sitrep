@@ -50,6 +50,8 @@ func postgresFactory(t *testing.T) *conformance.Backend {
 	// actor in the context (same as the in-memory and SQLite factories).
 	return &conformance.Backend{
 		Store:          store,
+		Transfer:       store,
+		Counter:        pgstore.NewMessageCounter(),
 		Transactor:     transactor,
 		Notifier:       notifier,
 		Queries:        pgqueries.NewQueries(pool),

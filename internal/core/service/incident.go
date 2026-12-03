@@ -738,6 +738,41 @@ func (s *IncidentService) LinkIncidentParent(
 	childID, parentID shared.IncidentID,
 	actor identity.Actor,
 ) (inbound.IncidentState, error) {
+	return s.linkParent(ctx, childID, parentID, actor, true)
+}
+
+// LinkImportedIncident links an incident that was just imported under a parent. The importer is
+// not checked against the child: its access grants are written in the same step and the access
+// read model has not caught up yet. The caller has checked the importer's right to import.
+func (s *IncidentService) LinkImportedIncident(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+) (outbound.Cursor, error) {
+	var cursor outbound.Cursor
+
+	_, err := s.linkParentAt(ctx, childID, parentID, actor, false, &cursor)
+
+	return cursor, err
+}
+
+func (s *IncidentService) linkParent(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+	checkAccess bool,
+) (inbound.IncidentState, error) {
+	return s.linkParentAt(ctx, childID, parentID, actor, checkAccess, nil)
+}
+
+// linkParentAt links the parent and, when cursor is not nil, reports the position of the write.
+func (s *IncidentService) linkParentAt(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+	checkAccess bool,
+	cursor *outbound.Cursor,
+) (inbound.IncidentState, error) {
 	ctx, span := s.tracer.Start(ctx, "IncidentService.LinkIncidentParent",
 		trace.WithAttributes(
 			attribute.String("incident.child_id", childID.String()),
@@ -755,8 +790,10 @@ func (s *IncidentService) LinkIncidentParent(
 	var state inbound.IncidentState
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
-			return err
+		if checkAccess {
+			if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
+				return err
+			}
 		}
 
 		release, err := s.lockHierarchy(ctx)
@@ -778,8 +815,13 @@ func (s *IncidentService) LinkIncidentParent(
 			return err
 		}
 
-		if _, err = s.repo.Save(ctx, child); err != nil {
+		c, err := s.repo.Save(ctx, child)
+		if err != nil {
 			return err
+		}
+
+		if cursor != nil {
+			*cursor = c
 		}
 
 		state = incidentToState(child, at)

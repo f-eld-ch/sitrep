@@ -28,6 +28,7 @@ const WIRE_DETAILS: NonNullable<GetIncidentDetailQuery["incident"]> = {
   isClosed: false,
   canManage: true,
   canDelete: true,
+  canExport: true,
   canManageAccess: true,
   location: { name: "Sector 7", coordinates: null },
   divisions: [{ id: "div-1", name: "Alpha", description: "Alpha division", kind: "STANDARD" }],

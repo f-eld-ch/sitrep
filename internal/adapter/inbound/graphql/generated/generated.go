@@ -137,6 +137,7 @@ type ComplexityRoot struct {
 	Incident struct {
 		AccessMode         func(childComplexity int) int
 		CanDelete          func(childComplexity int) int
+		CanExport          func(childComplexity int) int
 		CanManage          func(childComplexity int) int
 		CanManageAccess    func(childComplexity int) int
 		CanWrite           func(childComplexity int) int
@@ -164,6 +165,45 @@ type ComplexityRoot struct {
 		PrincipalKind func(childComplexity int) int
 		PrincipalName func(childComplexity int) int
 		Role          func(childComplexity int) int
+	}
+
+	IncidentImport struct {
+		ErrorCode       func(childComplexity int) int
+		ErrorMessage    func(childComplexity int) int
+		ID              func(childComplexity int) int
+		IncidentID      func(childComplexity int) int
+		Preview         func(childComplexity int) int
+		ProcessedEvents func(childComplexity int) int
+		State           func(childComplexity int) int
+		TotalEvents     func(childComplexity int) int
+		UploadedBytes   func(childComplexity int) int
+		Warnings        func(childComplexity int) int
+	}
+
+	IncidentImportPreview struct {
+		AttachmentBytes     func(childComplexity int) int
+		Attachments         func(childComplexity int) int
+		Events              func(childComplexity int) int
+		Exists              func(childComplexity int) int
+		ExportedAt          func(childComplexity int) int
+		Features            func(childComplexity int) int
+		FirstEventAt        func(childComplexity int) int
+		IncidentName        func(childComplexity int) int
+		IncludesAttachments func(childComplexity int) int
+		LastEventAt         func(childComplexity int) int
+		Layers              func(childComplexity int) int
+		Messages            func(childComplexity int) int
+		Resources           func(childComplexity int) int
+		Schadenplaetze      func(childComplexity int) int
+		Signature           func(childComplexity int) int
+		SignatureReason     func(childComplexity int) int
+		Signed              func(childComplexity int) int
+		Signer              func(childComplexity int) int
+		SignerKeyID         func(childComplexity int) int
+		SitrepVersion       func(childComplexity int) int
+		SourceIncidentID    func(childComplexity int) int
+		SourceInstance      func(childComplexity int) int
+		Unsupported         func(childComplexity int) int
 	}
 
 	IncidentReview struct {
@@ -247,9 +287,11 @@ type ComplexityRoot struct {
 		AddGroupMember               func(childComplexity int, groupID string, subject string) int
 		AlertResource                func(childComplexity int, input model.AlertResourceInput) int
 		ArchiveAccessGroup           func(childComplexity int, groupID string) int
+		BeginIncidentImport          func(childComplexity int) int
 		ChangeHauptaufgabe           func(childComplexity int, id string, hauptaufgabe string, at *time.Time) int
 		ChangeIncidentAccessMode     func(childComplexity int, incidentID string, mode model.IncidentAccessMode) int
 		CloseIncident                func(childComplexity int, id string) int
+		ConfirmIncidentImport        func(childComplexity int, id string, input model.ConfirmIncidentImportInput) int
 		CreateAccessGroup            func(childComplexity int, name string, description string) int
 		CreateIncident               func(childComplexity int, input model.CreateIncidentInput) int
 		CreateLayer                  func(childComplexity int, incidentID string, name string) int
@@ -259,6 +301,7 @@ type ComplexityRoot struct {
 		DeleteIncident               func(childComplexity int, id string) int
 		DeleteMessage                func(childComplexity int, id string) int
 		DeployResource               func(childComplexity int, id string, at *time.Time) int
+		DiscardIncidentImport        func(childComplexity int, id string) int
 		GrantDefaultRole             func(childComplexity int, principalKind model.AccessPrincipalKind, principalID string, role model.IncidentRole) int
 		GrantGlobalRole              func(childComplexity int, subject string, role model.GlobalRole) int
 		GrantIncidentRole            func(childComplexity int, incidentID string, principalKind model.AccessPrincipalKind, principalID string, role model.IncidentRole) int
@@ -267,6 +310,7 @@ type ComplexityRoot struct {
 		MarkResourceReady            func(childComplexity int, id string, at *time.Time) int
 		MergeSchadenplatz            func(childComplexity int, id string, messageTime *time.Time) int
 		ModifyFeature                func(childComplexity int, id string, geometry scalar.JSONMap, properties scalar.JSONMap, change *model.FeatureChangeInput) int
+		PreviewIncidentImport        func(childComplexity int, id string) int
 		ReactivateResource           func(childComplexity int, id string, at *time.Time) int
 		ReassignResource             func(childComplexity int, id string, schadenplatzID string, at *time.Time) int
 		RecordCasualties             func(childComplexity int, id string, sourceMessageID string, occurredAt *time.Time, input model.CasualtyDeltasInput) int
@@ -296,23 +340,24 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
-		AccessGroups       func(childComplexity int) int
-		DefaultAccess      func(childComplexity int) int
-		FeatureChangeTimes func(childComplexity int, incidentID string) int
-		FeatureChanges     func(childComplexity int, incidentID string) int
-		FeatureMessages    func(childComplexity int, featureID string) int
-		GlobalRoles        func(childComplexity int) int
-		GroupMembers       func(childComplexity int, groupID string) int
-		Incident           func(childComplexity int, id string) int
-		IncidentAccess     func(childComplexity int, incidentID string) int
-		IncidentAccessMode func(childComplexity int, incidentID string) int
-		Incidents          func(childComplexity int) int
-		LayersForIncident  func(childComplexity int, incidentID string, asOf *time.Time) int
-		Message            func(childComplexity int, id string) int
-		MyGlobalRoles      func(childComplexity int) int
-		Resource           func(childComplexity int, id string) int
-		Schadenplatz       func(childComplexity int, id string) int
-		Users              func(childComplexity int) int
+		AccessGroups         func(childComplexity int) int
+		DefaultAccess        func(childComplexity int) int
+		FeatureChangeTimes   func(childComplexity int, incidentID string) int
+		FeatureChanges       func(childComplexity int, incidentID string) int
+		FeatureMessages      func(childComplexity int, featureID string) int
+		GlobalRoles          func(childComplexity int) int
+		GroupMembers         func(childComplexity int, groupID string) int
+		Incident             func(childComplexity int, id string) int
+		IncidentAccess       func(childComplexity int, incidentID string) int
+		IncidentAccessMode   func(childComplexity int, incidentID string) int
+		IncidentImportStatus func(childComplexity int, id string) int
+		Incidents            func(childComplexity int) int
+		LayersForIncident    func(childComplexity int, incidentID string, asOf *time.Time) int
+		Message              func(childComplexity int, id string) int
+		MyGlobalRoles        func(childComplexity int) int
+		Resource             func(childComplexity int, id string) int
+		Schadenplatz         func(childComplexity int, id string) int
+		Users                func(childComplexity int) int
 	}
 
 	Resource struct {
@@ -463,6 +508,7 @@ type IncidentResolver interface {
 	CanWrite(ctx context.Context, obj *model.Incident) (bool, error)
 	CanManage(ctx context.Context, obj *model.Incident) (bool, error)
 	CanDelete(ctx context.Context, obj *model.Incident) (bool, error)
+	CanExport(ctx context.Context, obj *model.Incident) (bool, error)
 	CanManageAccess(ctx context.Context, obj *model.Incident) (bool, error)
 	AccessMode(ctx context.Context, obj *model.Incident) (model.IncidentAccessMode, error)
 	Schadenplaetze(ctx context.Context, obj *model.Incident, asOf *time.Time) ([]*model.Schadenplatz, error)
@@ -527,6 +573,10 @@ type MutationResolver interface {
 	ModifyFeature(ctx context.Context, id string, geometry scalar.JSONMap, properties scalar.JSONMap, change *model.FeatureChangeInput) (*model.Feature, error)
 	DeleteFeature(ctx context.Context, id string, change *model.FeatureChangeInput) (string, error)
 	RestoreFeature(ctx context.Context, id string, change *model.FeatureChangeInput) (*model.Feature, error)
+	BeginIncidentImport(ctx context.Context) (*model.IncidentImport, error)
+	PreviewIncidentImport(ctx context.Context, id string) (*model.IncidentImport, error)
+	ConfirmIncidentImport(ctx context.Context, id string, input model.ConfirmIncidentImportInput) (*model.IncidentImport, error)
+	DiscardIncidentImport(ctx context.Context, id string) (string, error)
 }
 type QueryResolver interface {
 	Incidents(ctx context.Context) ([]*model.Incident, error)
@@ -546,6 +596,7 @@ type QueryResolver interface {
 	Schadenplatz(ctx context.Context, id string) (*model.Schadenplatz, error)
 	Resource(ctx context.Context, id string) (*model.Resource, error)
 	DefaultAccess(ctx context.Context) (*model.DefaultAccess, error)
+	IncidentImportStatus(ctx context.Context, id string) (*model.IncidentImport, error)
 }
 type SchadenplatzResolver interface {
 	Resources(ctx context.Context, obj *model.Schadenplatz) ([]*model.Resource, error)
@@ -912,6 +963,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Incident.CanDelete(childComplexity), true
+	case "Incident.canExport":
+		if e.ComplexityRoot.Incident.CanExport == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Incident.CanExport(childComplexity), true
 	case "Incident.canManage":
 		if e.ComplexityRoot.Incident.CanManage == nil {
 			break
@@ -1067,6 +1124,206 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IncidentAccessGrant.Role(childComplexity), true
+
+	case "IncidentImport.errorCode":
+		if e.ComplexityRoot.IncidentImport.ErrorCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.ErrorCode(childComplexity), true
+	case "IncidentImport.errorMessage":
+		if e.ComplexityRoot.IncidentImport.ErrorMessage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.ErrorMessage(childComplexity), true
+	case "IncidentImport.id":
+		if e.ComplexityRoot.IncidentImport.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.ID(childComplexity), true
+	case "IncidentImport.incidentId":
+		if e.ComplexityRoot.IncidentImport.IncidentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.IncidentID(childComplexity), true
+	case "IncidentImport.preview":
+		if e.ComplexityRoot.IncidentImport.Preview == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.Preview(childComplexity), true
+	case "IncidentImport.processedEvents":
+		if e.ComplexityRoot.IncidentImport.ProcessedEvents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.ProcessedEvents(childComplexity), true
+	case "IncidentImport.state":
+		if e.ComplexityRoot.IncidentImport.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.State(childComplexity), true
+	case "IncidentImport.totalEvents":
+		if e.ComplexityRoot.IncidentImport.TotalEvents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.TotalEvents(childComplexity), true
+	case "IncidentImport.uploadedBytes":
+		if e.ComplexityRoot.IncidentImport.UploadedBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.UploadedBytes(childComplexity), true
+	case "IncidentImport.warnings":
+		if e.ComplexityRoot.IncidentImport.Warnings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.Warnings(childComplexity), true
+
+	case "IncidentImportPreview.attachmentBytes":
+		if e.ComplexityRoot.IncidentImportPreview.AttachmentBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.AttachmentBytes(childComplexity), true
+	case "IncidentImportPreview.attachments":
+		if e.ComplexityRoot.IncidentImportPreview.Attachments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Attachments(childComplexity), true
+	case "IncidentImportPreview.events":
+		if e.ComplexityRoot.IncidentImportPreview.Events == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Events(childComplexity), true
+	case "IncidentImportPreview.exists":
+		if e.ComplexityRoot.IncidentImportPreview.Exists == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Exists(childComplexity), true
+	case "IncidentImportPreview.exportedAt":
+		if e.ComplexityRoot.IncidentImportPreview.ExportedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.ExportedAt(childComplexity), true
+	case "IncidentImportPreview.features":
+		if e.ComplexityRoot.IncidentImportPreview.Features == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Features(childComplexity), true
+	case "IncidentImportPreview.firstEventAt":
+		if e.ComplexityRoot.IncidentImportPreview.FirstEventAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.FirstEventAt(childComplexity), true
+	case "IncidentImportPreview.incidentName":
+		if e.ComplexityRoot.IncidentImportPreview.IncidentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.IncidentName(childComplexity), true
+	case "IncidentImportPreview.includesAttachments":
+		if e.ComplexityRoot.IncidentImportPreview.IncludesAttachments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.IncludesAttachments(childComplexity), true
+	case "IncidentImportPreview.lastEventAt":
+		if e.ComplexityRoot.IncidentImportPreview.LastEventAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.LastEventAt(childComplexity), true
+	case "IncidentImportPreview.layers":
+		if e.ComplexityRoot.IncidentImportPreview.Layers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Layers(childComplexity), true
+	case "IncidentImportPreview.messages":
+		if e.ComplexityRoot.IncidentImportPreview.Messages == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Messages(childComplexity), true
+	case "IncidentImportPreview.resources":
+		if e.ComplexityRoot.IncidentImportPreview.Resources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Resources(childComplexity), true
+	case "IncidentImportPreview.schadenplaetze":
+		if e.ComplexityRoot.IncidentImportPreview.Schadenplaetze == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Schadenplaetze(childComplexity), true
+	case "IncidentImportPreview.signature":
+		if e.ComplexityRoot.IncidentImportPreview.Signature == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Signature(childComplexity), true
+	case "IncidentImportPreview.signatureReason":
+		if e.ComplexityRoot.IncidentImportPreview.SignatureReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SignatureReason(childComplexity), true
+	case "IncidentImportPreview.signed":
+		if e.ComplexityRoot.IncidentImportPreview.Signed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Signed(childComplexity), true
+	case "IncidentImportPreview.signer":
+		if e.ComplexityRoot.IncidentImportPreview.Signer == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Signer(childComplexity), true
+	case "IncidentImportPreview.signerKeyId":
+		if e.ComplexityRoot.IncidentImportPreview.SignerKeyID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SignerKeyID(childComplexity), true
+	case "IncidentImportPreview.sitrepVersion":
+		if e.ComplexityRoot.IncidentImportPreview.SitrepVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SitrepVersion(childComplexity), true
+	case "IncidentImportPreview.sourceIncidentId":
+		if e.ComplexityRoot.IncidentImportPreview.SourceIncidentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SourceIncidentID(childComplexity), true
+	case "IncidentImportPreview.sourceInstance":
+		if e.ComplexityRoot.IncidentImportPreview.SourceInstance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.SourceInstance(childComplexity), true
+	case "IncidentImportPreview.unsupported":
+		if e.ComplexityRoot.IncidentImportPreview.Unsupported == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImportPreview.Unsupported(childComplexity), true
 
 	case "IncidentReview.closedAt":
 		if e.ComplexityRoot.IncidentReview.ClosedAt == nil {
@@ -1454,6 +1711,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ArchiveAccessGroup(childComplexity, args["groupId"].(string)), true
+	case "Mutation.beginIncidentImport":
+		if e.ComplexityRoot.Mutation.BeginIncidentImport == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mutation.BeginIncidentImport(childComplexity), true
 	case "Mutation.changeHauptaufgabe":
 		if e.ComplexityRoot.Mutation.ChangeHauptaufgabe == nil {
 			break
@@ -1487,6 +1750,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CloseIncident(childComplexity, args["id"].(string)), true
+	case "Mutation.confirmIncidentImport":
+		if e.ComplexityRoot.Mutation.ConfirmIncidentImport == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_confirmIncidentImport_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ConfirmIncidentImport(childComplexity, args["id"].(string), args["input"].(model.ConfirmIncidentImportInput)), true
 	case "Mutation.createAccessGroup":
 		if e.ComplexityRoot.Mutation.CreateAccessGroup == nil {
 			break
@@ -1586,6 +1860,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeployResource(childComplexity, args["id"].(string), args["at"].(*time.Time)), true
+	case "Mutation.discardIncidentImport":
+		if e.ComplexityRoot.Mutation.DiscardIncidentImport == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_discardIncidentImport_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DiscardIncidentImport(childComplexity, args["id"].(string)), true
 	case "Mutation.grantDefaultRole":
 		if e.ComplexityRoot.Mutation.GrantDefaultRole == nil {
 			break
@@ -1674,6 +1959,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ModifyFeature(childComplexity, args["id"].(string), args["geometry"].(scalar.JSONMap), args["properties"].(scalar.JSONMap), args["change"].(*model.FeatureChangeInput)), true
+	case "Mutation.previewIncidentImport":
+		if e.ComplexityRoot.Mutation.PreviewIncidentImport == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_previewIncidentImport_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.PreviewIncidentImport(childComplexity, args["id"].(string)), true
 	case "Mutation.reactivateResource":
 		if e.ComplexityRoot.Mutation.ReactivateResource == nil {
 			break
@@ -2056,6 +2352,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.IncidentAccessMode(childComplexity, args["incidentId"].(string)), true
+	case "Query.incidentImportStatus":
+		if e.ComplexityRoot.Query.IncidentImportStatus == nil {
+			break
+		}
+
+		args, err := ec.field_Query_incidentImportStatus_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.IncidentImportStatus(childComplexity, args["id"].(string)), true
 	case "Query.incidents":
 		if e.ComplexityRoot.Query.Incidents == nil {
 			break
@@ -2697,6 +3004,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("AlertResourceInput", ec.unmarshalInputAlertResourceInput),
 			graphql.NewInputUnmarshaler("CasualtyDeltasInput", ec.unmarshalInputCasualtyDeltasInput),
+			graphql.NewInputUnmarshaler("ConfirmIncidentImportInput", ec.unmarshalInputConfirmIncidentImportInput),
 			graphql.NewInputUnmarshaler("CreateIncidentInput", ec.unmarshalInputCreateIncidentInput),
 			graphql.NewInputUnmarshaler("CreateMessageInput", ec.unmarshalInputCreateMessageInput),
 			graphql.NewInputUnmarshaler("DefaultGrantInput", ec.unmarshalInputDefaultGrantInput),
@@ -3327,6 +3635,8 @@ type Incident {
   canManage: Boolean!
   """Whether the current user can delete this incident (owner only)."""
   canDelete: Boolean!
+  """Whether the current user can export this incident as a bundle (owners and managers)."""
+  canExport: Boolean!
   """Whether the current user can manage access grants for this incident."""
   canManageAccess: Boolean!
   """Access mode of this incident."""
@@ -3736,6 +4046,129 @@ type Mutation {
   """
   restoreFeature(id: ID!, change: FeatureChangeInput): Feature!
 }
+
+# ─── Incident export and import ───────────────────────────────────────────────
+
+"""How an imported incident is placed on this server."""
+enum ImportMode {
+  """Keep every ID. Refused when the incident already exists here."""
+  VERBATIM
+  """Give the incident and everything in it new IDs."""
+  COPY
+}
+
+"""How the times of an imported copy move."""
+enum ImportShiftKind {
+  NONE
+  """Move the newest entry to now."""
+  TO_NOW
+  """Move the newest entry to a chosen time."""
+  TO_TIME
+}
+
+"""Where an import is in its life."""
+enum ImportState {
+  UPLOADING
+  UPLOADED
+  READY
+  IMPORTING
+  """Everything is written; the read models are catching up."""
+  PROJECTING
+  DONE
+  FAILED
+  INTERRUPTED
+}
+
+"""Whether and how the signature of an incident bundle was verified."""
+enum ImportSignature {
+  """Not signed."""
+  NONE
+  """Signed, and it matches the key the signing server publishes."""
+  VERIFIED
+  """Signed, but the signing server's key could not be fetched, so the signature was not checked."""
+  UNVERIFIABLE
+  """Signed, and the signature does not match. Such a bundle is refused before a preview exists."""
+  INVALID
+}
+
+"""What reading an uploaded incident bundle found out."""
+type IncidentImportPreview {
+  sourceInstance: String!
+  sitrepVersion: String!
+  sourceIncidentId: ID!
+  incidentName: String!
+  exportedAt: DateTime!
+  firstEventAt: DateTime!
+  lastEventAt: DateTime!
+  events: Int!
+  messages: Int!
+  layers: Int!
+  features: Int!
+  resources: Int!
+  schadenplaetze: Int!
+  attachments: Int!
+  attachmentBytes: Int!
+  includesAttachments: Boolean!
+  """Event types this server does not know; the import is refused while there are any."""
+  unsupported: [String!]!
+  """The incident already exists on this server."""
+  exists: Boolean!
+  """The bundle carries a signature, whether or not it could be verified."""
+  signed: Boolean!
+  """What is known about who signed it."""
+  signature: ImportSignature!
+  """The server that signed, as the bundle names it. Only trustworthy when signature is VERIFIED."""
+  signer: String!
+  """The ID (fingerprint) of the key that signed."""
+  signerKeyId: String!
+  """Why a signature could not be verified."""
+  signatureReason: String!
+}
+
+"""An incident import: an upload, then a preview, then a background job."""
+type IncidentImport {
+  id: ID!
+  state: ImportState!
+  uploadedBytes: Int!
+  preview: IncidentImportPreview
+  processedEvents: Int!
+  totalEvents: Int!
+  """Set once the import is done."""
+  incidentId: ID
+  warnings: [String!]!
+  errorCode: String
+  errorMessage: String
+}
+
+input ConfirmIncidentImportInput {
+  mode: ImportMode!
+  """Only for COPY."""
+  shiftKind: ImportShiftKind
+  shiftTo: DateTime
+  """Keep clock times across daylight saving: the shift is a whole number of days."""
+  wholeDays: Boolean
+  """Link the imported incident under this one."""
+  parentId: ID
+}
+
+extend type Query {
+  """Progress and result of an import (system administrators)."""
+  incidentImportStatus(id: ID!): IncidentImport!
+}
+
+extend type Mutation {
+  """Start an upload. The file itself goes to PUT /api/v2/incidents/import/:id?offset=N in chunks."""
+  beginIncidentImport: IncidentImport!
+
+  """Read the whole uploaded bundle and report what it holds."""
+  previewIncidentImport(id: ID!): IncidentImport!
+
+  """Start importing in the background; poll incidentImportStatus."""
+  confirmIncidentImport(id: ID!, input: ConfirmIncidentImportInput!): IncidentImport!
+
+  """Remove an upload that was not imported."""
+  discardIncidentImport(id: ID!): ID!
+}
 `, BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
@@ -3964,6 +4397,8 @@ func (ec *executionContext) childFields_Incident(ctx context.Context, field grap
 		return ec.fieldContext_Incident_canManage(ctx, field)
 	case "canDelete":
 		return ec.fieldContext_Incident_canDelete(ctx, field)
+	case "canExport":
+		return ec.fieldContext_Incident_canExport(ctx, field)
 	case "canManageAccess":
 		return ec.fieldContext_Incident_canManageAccess(ctx, field)
 	case "accessMode":
@@ -3990,6 +4425,84 @@ func (ec *executionContext) childFields_IncidentAccessGrant(ctx context.Context,
 		return ec.fieldContext_IncidentAccessGrant_role(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IncidentAccessGrant", field.Name)
+}
+
+func (ec *executionContext) childFields_IncidentImport(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_IncidentImport_id(ctx, field)
+	case "state":
+		return ec.fieldContext_IncidentImport_state(ctx, field)
+	case "uploadedBytes":
+		return ec.fieldContext_IncidentImport_uploadedBytes(ctx, field)
+	case "preview":
+		return ec.fieldContext_IncidentImport_preview(ctx, field)
+	case "processedEvents":
+		return ec.fieldContext_IncidentImport_processedEvents(ctx, field)
+	case "totalEvents":
+		return ec.fieldContext_IncidentImport_totalEvents(ctx, field)
+	case "incidentId":
+		return ec.fieldContext_IncidentImport_incidentId(ctx, field)
+	case "warnings":
+		return ec.fieldContext_IncidentImport_warnings(ctx, field)
+	case "errorCode":
+		return ec.fieldContext_IncidentImport_errorCode(ctx, field)
+	case "errorMessage":
+		return ec.fieldContext_IncidentImport_errorMessage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IncidentImport", field.Name)
+}
+
+func (ec *executionContext) childFields_IncidentImportPreview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sourceInstance":
+		return ec.fieldContext_IncidentImportPreview_sourceInstance(ctx, field)
+	case "sitrepVersion":
+		return ec.fieldContext_IncidentImportPreview_sitrepVersion(ctx, field)
+	case "sourceIncidentId":
+		return ec.fieldContext_IncidentImportPreview_sourceIncidentId(ctx, field)
+	case "incidentName":
+		return ec.fieldContext_IncidentImportPreview_incidentName(ctx, field)
+	case "exportedAt":
+		return ec.fieldContext_IncidentImportPreview_exportedAt(ctx, field)
+	case "firstEventAt":
+		return ec.fieldContext_IncidentImportPreview_firstEventAt(ctx, field)
+	case "lastEventAt":
+		return ec.fieldContext_IncidentImportPreview_lastEventAt(ctx, field)
+	case "events":
+		return ec.fieldContext_IncidentImportPreview_events(ctx, field)
+	case "messages":
+		return ec.fieldContext_IncidentImportPreview_messages(ctx, field)
+	case "layers":
+		return ec.fieldContext_IncidentImportPreview_layers(ctx, field)
+	case "features":
+		return ec.fieldContext_IncidentImportPreview_features(ctx, field)
+	case "resources":
+		return ec.fieldContext_IncidentImportPreview_resources(ctx, field)
+	case "schadenplaetze":
+		return ec.fieldContext_IncidentImportPreview_schadenplaetze(ctx, field)
+	case "attachments":
+		return ec.fieldContext_IncidentImportPreview_attachments(ctx, field)
+	case "attachmentBytes":
+		return ec.fieldContext_IncidentImportPreview_attachmentBytes(ctx, field)
+	case "includesAttachments":
+		return ec.fieldContext_IncidentImportPreview_includesAttachments(ctx, field)
+	case "unsupported":
+		return ec.fieldContext_IncidentImportPreview_unsupported(ctx, field)
+	case "exists":
+		return ec.fieldContext_IncidentImportPreview_exists(ctx, field)
+	case "signed":
+		return ec.fieldContext_IncidentImportPreview_signed(ctx, field)
+	case "signature":
+		return ec.fieldContext_IncidentImportPreview_signature(ctx, field)
+	case "signer":
+		return ec.fieldContext_IncidentImportPreview_signer(ctx, field)
+	case "signerKeyId":
+		return ec.fieldContext_IncidentImportPreview_signerKeyId(ctx, field)
+	case "signatureReason":
+		return ec.fieldContext_IncidentImportPreview_signatureReason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IncidentImportPreview", field.Name)
 }
 
 func (ec *executionContext) childFields_IncidentReview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -4746,6 +5259,28 @@ func (ec *executionContext) field_Mutation_closeIncident_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_confirmIncidentImport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.ConfirmIncidentImportInput, error) {
+			return ec.unmarshalNConfirmIncidentImportInput2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐConfirmIncidentImportInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createAccessGroup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -4917,6 +5452,20 @@ func (ec *executionContext) field_Mutation_deployResource_args(ctx context.Conte
 		return nil, err
 	}
 	args["at"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_discardIncidentImport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -5141,6 +5690,20 @@ func (ec *executionContext) field_Mutation_modifyFeature_args(ctx context.Contex
 		return nil, err
 	}
 	args["change"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_previewIncidentImport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -5875,6 +6438,20 @@ func (ec *executionContext) field_Query_incidentAccess_args(ctx context.Context,
 		return nil, err
 	}
 	args["incidentId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_incidentImportStatus_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -7739,6 +8316,29 @@ func (ec *executionContext) fieldContext_Incident_canDelete(_ context.Context, f
 	return graphql.NewScalarFieldContext("Incident", field, true, true, "Boolean")
 }
 
+func (ec *executionContext) _Incident_canExport(ctx context.Context, field graphql.CollectedField, obj *model.Incident) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Incident_canExport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Incident().CanExport(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Incident_canExport(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Incident", field, true, true, "Boolean")
+}
+
 func (ec *executionContext) _Incident_canManageAccess(ctx context.Context, field graphql.CollectedField, obj *model.Incident) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7986,6 +8586,774 @@ func (ec *executionContext) _IncidentAccessGrant_role(ctx context.Context, field
 }
 func (ec *executionContext) fieldContext_IncidentAccessGrant_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IncidentAccessGrant", field, false, false, "IncidentRole")
+}
+
+func (ec *executionContext) _IncidentImport_id(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "ID")
+}
+
+func (ec *executionContext) _IncidentImport_state(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.ImportState) graphql.Marshaler {
+			return ec.marshalNImportState2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "ImportState")
+}
+
+func (ec *executionContext) _IncidentImport_uploadedBytes(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_uploadedBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploadedBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_uploadedBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImport_preview(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_preview(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Preview, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.IncidentImportPreview) graphql.Marshaler {
+			return ec.marshalOIncidentImportPreview2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImportPreview(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_preview(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IncidentImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IncidentImportPreview(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IncidentImport_processedEvents(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_processedEvents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ProcessedEvents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_processedEvents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImport_totalEvents(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_totalEvents(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalEvents, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_totalEvents(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImport_incidentId(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_incidentId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IncidentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_incidentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "ID")
+}
+
+func (ec *executionContext) _IncidentImport_warnings(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_warnings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Warnings, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_warnings(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImport_errorCode(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_errorCode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ErrorCode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_errorCode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImport_errorMessage(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_errorMessage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ErrorMessage, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_errorMessage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_sourceInstance(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_sourceInstance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SourceInstance, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_sourceInstance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_sitrepVersion(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_sitrepVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SitrepVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_sitrepVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_sourceIncidentId(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_sourceIncidentId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SourceIncidentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_sourceIncidentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "ID")
+}
+
+func (ec *executionContext) _IncidentImportPreview_incidentName(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_incidentName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IncidentName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_incidentName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_exportedAt(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_exportedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExportedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_exportedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "DateTime")
+}
+
+func (ec *executionContext) _IncidentImportPreview_firstEventAt(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_firstEventAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FirstEventAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_firstEventAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "DateTime")
+}
+
+func (ec *executionContext) _IncidentImportPreview_lastEventAt(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_lastEventAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastEventAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNDateTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_lastEventAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "DateTime")
+}
+
+func (ec *executionContext) _IncidentImportPreview_events(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_events(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Events, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_events(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_messages(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_messages(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Messages, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_messages(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_layers(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_layers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Layers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_layers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_features(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_features(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Features, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_features(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_resources(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_resources(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Resources, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_resources(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_schadenplaetze(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_schadenplaetze(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Schadenplaetze, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_schadenplaetze(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_attachments(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_attachments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Attachments, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_attachments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_attachmentBytes(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_attachmentBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AttachmentBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_attachmentBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Int")
+}
+
+func (ec *executionContext) _IncidentImportPreview_includesAttachments(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_includesAttachments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IncludesAttachments, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_includesAttachments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IncidentImportPreview_unsupported(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_unsupported(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Unsupported, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_unsupported(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_exists(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_exists(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Exists, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_exists(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signed(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Signed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signature(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signature(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Signature, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.ImportSignature) graphql.Marshaler {
+			return ec.marshalNImportSignature2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportSignature(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signature(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "ImportSignature")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signer(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signer(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Signer, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signerKeyId(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signerKeyId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SignerKeyID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signerKeyId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
+}
+
+func (ec *executionContext) _IncidentImportPreview_signatureReason(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImportPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImportPreview_signatureReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SignatureReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImportPreview_signatureReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImportPreview", field, false, false, "String")
 }
 
 func (ec *executionContext) _IncidentReview_incidentId(ctx context.Context, field graphql.CollectedField, obj *model.IncidentReview) (ret graphql.Marshaler) {
@@ -11618,6 +12986,170 @@ func (ec *executionContext) fieldContext_Mutation_restoreFeature(ctx context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_beginIncidentImport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_beginIncidentImport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Mutation().BeginIncidentImport(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.IncidentImport) graphql.Marshaler {
+			return ec.marshalNIncidentImport2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImport(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_beginIncidentImport(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IncidentImport(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_previewIncidentImport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_previewIncidentImport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().PreviewIncidentImport(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.IncidentImport) graphql.Marshaler {
+			return ec.marshalNIncidentImport2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImport(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_previewIncidentImport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IncidentImport(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_previewIncidentImport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_confirmIncidentImport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_confirmIncidentImport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ConfirmIncidentImport(ctx, fc.Args["id"].(string), fc.Args["input"].(model.ConfirmIncidentImportInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.IncidentImport) graphql.Marshaler {
+			return ec.marshalNIncidentImport2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImport(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_confirmIncidentImport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IncidentImport(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_confirmIncidentImport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_discardIncidentImport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_discardIncidentImport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DiscardIncidentImport(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_discardIncidentImport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_discardIncidentImport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_incidents(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12290,6 +13822,50 @@ func (ec *executionContext) fieldContext_Query_defaultAccess(_ context.Context, 
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_DefaultAccess(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_incidentImportStatus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_incidentImportStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().IncidentImportStatus(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.IncidentImport) graphql.Marshaler {
+			return ec.marshalNIncidentImport2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImport(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_incidentImportStatus(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_IncidentImport(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_incidentImportStatus_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -15858,6 +17434,76 @@ func UnmarshalCasualtyDeltasInput(ctx context.Context, raw any) (model.CasualtyD
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputConfirmIncidentImportInput(ctx context.Context, obj any) (model.ConfirmIncidentImportInput, error) {
+	var it model.ConfirmIncidentImportInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"mode", "shiftKind", "shiftTo", "wholeDays", "parentId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "mode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("mode"))
+			data, err := ec.unmarshalNImportMode2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportMode(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Mode = data
+		case "shiftKind":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("shiftKind"))
+			data, err := ec.unmarshalOImportShiftKind2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportShiftKind(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ShiftKind = data
+		case "shiftTo":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("shiftTo"))
+			data, err := ec.unmarshalODateTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ShiftTo = data
+		case "wholeDays":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("wholeDays"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.WholeDays = data
+		case "parentId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("parentId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ParentID = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalConfirmIncidentImportInput unmarshals raw into the ConfirmIncidentImportInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalConfirmIncidentImportInput(ctx context.Context, raw any) (model.ConfirmIncidentImportInput, error) {
+	var out model.ConfirmIncidentImportInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ConfirmIncidentImportInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputCreateIncidentInput(ctx context.Context, obj any) (model.CreateIncidentInput, error) {
 	var it model.CreateIncidentInput
 	if obj == nil {
@@ -17333,6 +18979,12 @@ func (ec *executionContext) _Incident(ctx context.Context, sel ast.SelectionSet,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Incident_canDelete(ctx, field, obj)
 				})
+		case "canExport":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Incident_canExport(ctx, field, obj)
+				})
 		case "canManageAccess":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -17407,6 +19059,227 @@ func (ec *executionContext) _IncidentAccessGrant(ctx context.Context, sel ast.Se
 			}
 		case "role":
 			out.Values[i] = ec._IncidentAccessGrant_role(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var incidentImportImplementors = []string{"IncidentImport"}
+
+func (ec *executionContext) _IncidentImport(ctx context.Context, sel ast.SelectionSet, obj *model.IncidentImport) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, incidentImportImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IncidentImport")
+		case "id":
+			out.Values[i] = ec._IncidentImport_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._IncidentImport_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploadedBytes":
+			out.Values[i] = ec._IncidentImport_uploadedBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "preview":
+			out.Values[i] = ec._IncidentImport_preview(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "processedEvents":
+			out.Values[i] = ec._IncidentImport_processedEvents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalEvents":
+			out.Values[i] = ec._IncidentImport_totalEvents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "incidentId":
+			out.Values[i] = ec._IncidentImport_incidentId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "warnings":
+			out.Values[i] = ec._IncidentImport_warnings(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "errorCode":
+			out.Values[i] = ec._IncidentImport_errorCode(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "errorMessage":
+			out.Values[i] = ec._IncidentImport_errorMessage(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var incidentImportPreviewImplementors = []string{"IncidentImportPreview"}
+
+func (ec *executionContext) _IncidentImportPreview(ctx context.Context, sel ast.SelectionSet, obj *model.IncidentImportPreview) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, incidentImportPreviewImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IncidentImportPreview")
+		case "sourceInstance":
+			out.Values[i] = ec._IncidentImportPreview_sourceInstance(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sitrepVersion":
+			out.Values[i] = ec._IncidentImportPreview_sitrepVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sourceIncidentId":
+			out.Values[i] = ec._IncidentImportPreview_sourceIncidentId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "incidentName":
+			out.Values[i] = ec._IncidentImportPreview_incidentName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "exportedAt":
+			out.Values[i] = ec._IncidentImportPreview_exportedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "firstEventAt":
+			out.Values[i] = ec._IncidentImportPreview_firstEventAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastEventAt":
+			out.Values[i] = ec._IncidentImportPreview_lastEventAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "events":
+			out.Values[i] = ec._IncidentImportPreview_events(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "messages":
+			out.Values[i] = ec._IncidentImportPreview_messages(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "layers":
+			out.Values[i] = ec._IncidentImportPreview_layers(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "features":
+			out.Values[i] = ec._IncidentImportPreview_features(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resources":
+			out.Values[i] = ec._IncidentImportPreview_resources(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schadenplaetze":
+			out.Values[i] = ec._IncidentImportPreview_schadenplaetze(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attachments":
+			out.Values[i] = ec._IncidentImportPreview_attachments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attachmentBytes":
+			out.Values[i] = ec._IncidentImportPreview_attachmentBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "includesAttachments":
+			out.Values[i] = ec._IncidentImportPreview_includesAttachments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unsupported":
+			out.Values[i] = ec._IncidentImportPreview_unsupported(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "exists":
+			out.Values[i] = ec._IncidentImportPreview_exists(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signed":
+			out.Values[i] = ec._IncidentImportPreview_signed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signature":
+			out.Values[i] = ec._IncidentImportPreview_signature(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signer":
+			out.Values[i] = ec._IncidentImportPreview_signer(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signerKeyId":
+			out.Values[i] = ec._IncidentImportPreview_signerKeyId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signatureReason":
+			out.Values[i] = ec._IncidentImportPreview_signatureReason(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -18272,6 +20145,34 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "beginIncidentImport":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_beginIncidentImport(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "previewIncidentImport":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_previewIncidentImport(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "confirmIncidentImport":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_confirmIncidentImport(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "discardIncidentImport":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_discardIncidentImport(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -18409,6 +20310,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_defaultAccess(ctx, field)
+				})
+		case "incidentImportStatus":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_incidentImportStatus(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -19746,6 +21653,11 @@ func (ec *executionContext) unmarshalNCasualtyDeltasInput2githubᚗcomᚋfᚑeld
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNConfirmIncidentImportInput2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐConfirmIncidentImportInput(ctx context.Context, v any) (model.ConfirmIncidentImportInput, error) {
+	res, err := ec.unmarshalInputConfirmIncidentImportInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNContactMedium2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐContactMedium(ctx context.Context, v any) (model.ContactMedium, error) {
 	var res model.ContactMedium
 	err := res.UnmarshalGQL(v)
@@ -20101,6 +22013,36 @@ func (ec *executionContext) marshalNID2ᚕstringᚄ(ctx context.Context, sel ast
 	return ret
 }
 
+func (ec *executionContext) unmarshalNImportMode2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportMode(ctx context.Context, v any) (model.ImportMode, error) {
+	var res model.ImportMode
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNImportMode2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportMode(ctx context.Context, sel ast.SelectionSet, v model.ImportMode) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNImportSignature2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportSignature(ctx context.Context, v any) (model.ImportSignature, error) {
+	var res model.ImportSignature
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNImportSignature2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportSignature(ctx context.Context, sel ast.SelectionSet, v model.ImportSignature) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNImportState2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportState(ctx context.Context, v any) (model.ImportState, error) {
+	var res model.ImportState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNImportState2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportState(ctx context.Context, sel ast.SelectionSet, v model.ImportState) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNIncident2ᚕᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Incident) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -20157,6 +22099,14 @@ func (ec *executionContext) unmarshalNIncidentAccessMode2githubᚗcomᚋfᚑeld�
 
 func (ec *executionContext) marshalNIncidentAccessMode2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentAccessMode(ctx context.Context, sel ast.SelectionSet, v model.IncidentAccessMode) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNIncidentImport2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImport(ctx context.Context, sel ast.SelectionSet, v *model.IncidentImport) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "IncidentImport!")
+		return graphql.Null
+	}
+	return ec._IncidentImport(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNIncidentRole2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentRole(ctx context.Context, v any) (model.IncidentRole, error) {
@@ -20545,6 +22495,35 @@ func (ec *executionContext) marshalNString2string(ctx context.Context, sel ast.S
 	return res
 }
 
+func (ec *executionContext) unmarshalNString2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]string, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNString2string(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNString2ᚕstringᚄ(ctx context.Context, sel ast.SelectionSet, v []string) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNString2string(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalNTriageMessageInput2githubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐTriageMessageInput(ctx context.Context, v any) (model.TriageMessageInput, error) {
 	res, err := ec.unmarshalInputTriageMessageInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -20877,6 +22856,22 @@ func (ec *executionContext) marshalOID2ᚖstring(ctx context.Context, sel ast.Se
 	return res
 }
 
+func (ec *executionContext) unmarshalOImportShiftKind2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportShiftKind(ctx context.Context, v any) (*model.ImportShiftKind, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.ImportShiftKind)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOImportShiftKind2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐImportShiftKind(ctx context.Context, sel ast.SelectionSet, v *model.ImportShiftKind) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
 func (ec *executionContext) marshalOIncident2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncident(ctx context.Context, sel ast.SelectionSet, v *model.Incident) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -20898,6 +22893,13 @@ func (ec *executionContext) marshalOIncidentAccessMode2ᚖgithubᚗcomᚋfᚑeld
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) marshalOIncidentImportPreview2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentImportPreview(ctx context.Context, sel ast.SelectionSet, v *model.IncidentImportPreview) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._IncidentImportPreview(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOIncidentReview2ᚖgithubᚗcomᚋfᚑeldᚑchᚋsitrepᚋinternalᚋadapterᚋinboundᚋgraphqlᚋmodelᚐIncidentReview(ctx context.Context, sel ast.SelectionSet, v *model.IncidentReview) graphql.Marshaler {

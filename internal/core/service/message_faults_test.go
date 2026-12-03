@@ -64,6 +64,7 @@ func (b *failingBlobs) Delete(ctx context.Context, key string) error {
 type failingCounter struct{}
 
 func (failingCounter) Next(context.Context, shared.IncidentID) (int, error) { return 0, errBoom }
+func (failingCounter) Seed(context.Context, shared.IncidentID, int) error   { return errBoom }
 
 // messageRig is a message service on an incident that has one division, one message triaged to
 // it and one attachment on it, with repositories that can be made to fail.

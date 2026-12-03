@@ -1,0 +1,22 @@
+{{- if and (eq (include "sitrep.importStagingKind" .) "pvc") (not .Values.incidentImport.staging.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "sitrep.fullname" . }}-import
+  labels:
+    {{- include "sitrep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: import-staging
+  {{- with .Values.incidentImport.staging.persistence.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    - {{ .Values.incidentImport.staging.persistence.accessMode }}
+  {{- with .Values.incidentImport.staging.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.incidentImport.staging.persistence.size }}
+{{- end }}
