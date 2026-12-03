@@ -59,6 +59,7 @@ export function toIncidentImport(w: WireImport): IncidentImport {
     processedEvents: w.processedEvents,
     totalEvents: w.totalEvents,
     incidentId: w.incidentId ?? null,
+    finalized: w.finalized,
     warnings: w.warnings,
     errorCode: w.errorCode ?? null,
     errorMessage: w.errorMessage ?? null,

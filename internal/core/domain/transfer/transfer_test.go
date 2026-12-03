@@ -75,3 +75,79 @@ func TestReplayRestoresOwner(t *testing.T) {
 	assert.Equal(t, uuid.UUID(inc), replayed.OwnerIncidentID())
 	assert.Equal(t, 1, replayed.Exports())
 }
+
+func TestImportStartedIsRecordedOnceAndBlocksAnotherImport(t *testing.T) {
+	t.Parallel()
+
+	inc := shared.IncidentID(uuid.New())
+	agg := transfer.New(inc)
+	started := transfer.ImportStarted{ImportID: "imp-1", SourceInstance: "srv", Mode: transfer.ModeCopy}
+
+	require.NoError(t, agg.RecordImportStarted(started, "alice", time.Now()))
+	assert.Equal(t, "imp-1", agg.ImportStarted())
+
+	// A resumed run records the same import again: nothing changes.
+	require.NoError(t, agg.RecordImportStarted(started, "alice", time.Now()))
+	assert.Len(t, agg.Root().PendingEvents(), 1)
+
+	started.ImportID = "imp-2"
+	require.ErrorIs(t, agg.RecordImportStarted(started, "alice", time.Now()), shared.ErrConflict)
+}
+
+func TestImportCanBeDiscardedUntilItFinishes(t *testing.T) {
+	t.Parallel()
+
+	inc := shared.IncidentID(uuid.New())
+	agg := transfer.New(inc)
+	require.NoError(t, agg.RecordImportStarted(transfer.ImportStarted{ImportID: "imp-1"}, "alice", time.Now()))
+
+	require.ErrorIs(
+		t,
+		agg.RecordImportDiscarded("other", "alice", time.Now()),
+		shared.ErrNotFound,
+		"only the import that started",
+	)
+	require.NoError(t, agg.RecordImportDiscarded("imp-1", "alice", time.Now()))
+	assert.True(t, agg.Discarded())
+	require.NoError(t, agg.RecordImportDiscarded("imp-1", "alice", time.Now()), "again changes nothing")
+
+	finished := transfer.New(shared.IncidentID(uuid.New()))
+	require.NoError(t, finished.RecordImportStarted(transfer.ImportStarted{ImportID: "imp-1"}, "alice", time.Now()))
+	require.NoError(
+		t,
+		finished.RecordImport(
+			transfer.ImportedFrom{SourceInstance: "srv", Mode: transfer.ModeCopy},
+			"alice",
+			time.Now(),
+		),
+	)
+	require.ErrorIs(
+		t,
+		finished.RecordImportDiscarded("imp-1", "alice", time.Now()),
+		shared.ErrConflict,
+		"a finished import is not given up",
+	)
+	require.ErrorIs(
+		t,
+		finished.RecordImportStarted(transfer.ImportStarted{ImportID: "imp-2"}, "alice", time.Now()),
+		shared.ErrConflict,
+	)
+}
+
+func TestReplayRestoresAnUnfinishedImport(t *testing.T) {
+	t.Parallel()
+
+	inc := shared.IncidentID(uuid.New())
+	src := transfer.New(inc)
+	require.NoError(t, src.RecordImportStarted(transfer.ImportStarted{ImportID: "imp-1"}, "alice", time.Now()))
+	require.NoError(t, src.RecordImportDiscarded("imp-1", "alice", time.Now()))
+
+	replayed := transfer.NewByStreamID(transfer.StreamID(inc))
+	for _, e := range src.Root().PendingEvents() {
+		require.NoError(t, eventsourcing.Apply(replayed, e))
+	}
+
+	assert.Equal(t, "imp-1", replayed.ImportStarted())
+	assert.True(t, replayed.Discarded())
+	assert.Equal(t, uuid.UUID(inc), replayed.OwnerIncidentID())
+}

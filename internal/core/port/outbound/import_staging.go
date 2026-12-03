@@ -98,6 +98,9 @@ type ImportManifest struct {
 	ShiftFixed bool
 
 	ProcessedEvents int64
+	// Finalized is set once the incident is complete and visible to the importer. A later failure
+	// (waiting for the read models) leaves a finished incident, not a partial one.
+	Finalized bool
 	// LastCursor is the position of the last event the import wrote. The import is done once the
 	// read models have reached it.
 	LastCursor []byte

@@ -132,6 +132,12 @@ var serveConfigOptions = []configOption{
 		"1gb",
 		"Maximum size of an incident bundle that can be uploaded (e.g. 500mb, 1gb)",
 	),
+	stringOptionF(
+		"import.unfinished-max-age",
+		"import-unfinished-max-age",
+		"168h",
+		"How long an incident import that failed or was interrupted may wait to be continued before the partly imported incident is removed (e.g. 72h, 168h; 0 removes only discarded imports)",
+	),
 
 	// Map tiles
 	stringOptionF(
@@ -250,7 +256,8 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			dir:      v.GetString("import.staging-dir"),
 			instance: instanceName(v.GetString("public-url")),
 			//nolint:gosec // viper returns uint64 safely bounded by config validation
-			maxSize: int64(v.GetSizeInBytes("import.max-size")),
+			maxSize:          int64(v.GetSizeInBytes("import.max-size")),
+			unfinishedMaxAge: v.GetDuration("import.unfinished-max-age"),
 		}),
 		withAttachmentConfig(attachmentConfig{
 			enabled: v.GetBool("storage.attachments.enabled"),

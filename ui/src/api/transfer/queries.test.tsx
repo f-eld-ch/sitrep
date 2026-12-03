@@ -24,6 +24,7 @@ function mockState(state: string, refetch: () => Promise<unknown> = () => Promis
         processedEvents: 0,
         totalEvents: 0,
         incidentId: null,
+        finalized: false,
         warnings: [],
         errorCode: null,
         errorMessage: null,

@@ -8,6 +8,7 @@ const wire: Parameters<typeof toIncidentImport>[0] = {
   processedEvents: 0,
   totalEvents: 40,
   incidentId: null,
+  finalized: false,
   warnings: [],
   errorCode: null,
   errorMessage: null,

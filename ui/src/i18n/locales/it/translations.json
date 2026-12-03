@@ -708,7 +708,7 @@
     "failed": "L'importazione non è riuscita.",
     "interrupted": "L'importazione è stata interrotta.",
     "retry": "Continua l'importazione",
-    "discard": "Scarta il file",
+    "discard": "Scarta l'importazione",
     "warnings": "Note",
     "exportTitle": "Esporta",
     "exportHelp": "Scarica questo intervento come file importabile su questo o su un altro server.",
@@ -730,6 +730,8 @@
     "signatureTitleUnverifiable": "Firma non verificata",
     "signatureTitleNone": "Non firmato",
     "existsTitle": "Già su questo server",
-    "unsupportedTitle": "Serve una versione più recente"
+    "unsupportedTitle": "Serve una versione più recente",
+    "discardNote": "Scartando si rimuove anche l'intervento importato in parte. Succede entro un'ora; fino ad allora resta invisibile.",
+    "finalizedNote": "L'intervento è stato importato per intero e resta. È fallita solo l'attesa dell'aggiornamento degli elenchi; riprova o chiudi questo."
   }
 }

@@ -126,6 +126,8 @@ expect_render  "tiles: coexists with sqlite data"      'name: t-sitrep-tiles' "$
 IMPORT=(--set incidentImport.staging.persistence.enabled=true)
 expect_absent  "import: default staging is the pod temp dir" 'SITREP_IMPORT_STAGING_DIR|-import' "${PG[@]}"
 expect_render  "import: sqlite data volume holds the staging" 'value: "/var/lib/sitrep/import"' "${SQ[@]}"
+expect_render  "import: unfinished imports are removed after a week" 'SITREP_IMPORT_UNFINISHED_MAX_AGE' "${PG[@]}"
+expect_render  "import: the age can be changed"             'value: "72h"' "${PG[@]}" --set incidentImport.unfinishedMaxAge=72h
 expect_render  "import: own volume sets the directory"       'value: "/var/lib/sitrep-import"' "${PG[@]}" "${IMPORT[@]}"
 expect_render  "import: own volume is mounted"               'mountPath: /var/lib/sitrep-import' "${PG[@]}" "${IMPORT[@]}"
 expect_render  "import: own volume gets a PVC"               'name: t-sitrep-import' "${PG[@]}" "${IMPORT[@]}"

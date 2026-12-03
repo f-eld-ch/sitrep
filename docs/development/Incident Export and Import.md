@@ -268,7 +268,13 @@ attachments are not enabled), plus `FORBIDDEN` and `NOT_FOUND`. Export answers 4
   the staging directory once a minute. An import that no pod runs and that has been quiet for 90 seconds is marked
   `INTERRUPTED` and can be continued; one that another pod is running is left alone.
 - **Unfinished imports.** A failed or interrupted import leaves an invisible, partly imported incident in the event store
-  (see [Hidden import](#hidden-import)). It is resumed by confirming again. Removing it is not automated yet.
+  (see [Hidden import](#hidden-import)). It is resumed by confirming again.
+  Removing it is automated: `ensureHiddenAccess` records `ImportStarted` on the incident's `IncidentTransfer` stream in
+  the same transaction as the hidden access, and `DiscardImport` records `ImportDiscarded`. The retention run (the
+  projector's hourly cycle) archives the streams of every import that has no `ImportedFrom` and was discarded, or was
+  started more than `import.unfinished-max-age` ago (default 168h, `0` turns the age off), the same way it archives a
+  deleted incident, and the read models are rebuilt. So a discarded import disappears within about an hour, and until
+  then it stays invisible.
 - The example ingress allows 30 MB request bodies. The UI sends 8 MiB chunks, so the limit only matters for the
   chunk size.
 - Bundles name the server that wrote them by the domain of `public-url` (environment `SITREP_PUBLIC_URL`, Helm

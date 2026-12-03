@@ -129,6 +129,8 @@ spec:
             {{- end }}
             - name: SITREP_IMPORT_MAX_SIZE
               value: {{ .Values.incidentImport.maxSize | quote }}
+            - name: SITREP_IMPORT_UNFINISHED_MAX_AGE
+              value: {{ .Values.incidentImport.unfinishedMaxAge | quote }}
             {{- with (include "sitrep.importStagingDir" .) }}
             - name: SITREP_IMPORT_STAGING_DIR
               value: {{ . | quote }}

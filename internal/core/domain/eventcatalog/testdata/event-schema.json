@@ -583,6 +583,45 @@
       "optional": false
     }
   ],
+  "IncidentTransfer/ImportDiscarded": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "importId",
+      "type": "string",
+      "optional": false
+    }
+  ],
+  "IncidentTransfer/ImportStarted": [
+    {
+      "name": "incidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "importId",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "sourceInstance",
+      "type": "string",
+      "optional": false
+    },
+    {
+      "name": "sourceIncidentId",
+      "type": "uuid",
+      "optional": false
+    },
+    {
+      "name": "mode",
+      "type": "string:Mode",
+      "optional": false
+    }
+  ],
   "IncidentTransfer/ImportedFrom": [
     {
       "name": "incidentId",

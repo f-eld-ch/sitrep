@@ -104,6 +104,10 @@ storage:
 #  # Largest incident file that can be uploaded. Accepts a plain byte count or a kb/mb/gb suffix.
 #  # Env: SITREP_IMPORT_MAX_SIZE
 #  max-size: 1gb
+#  # A partly imported incident that was never finished is removed after this time. Discarding an
+#  # import removes it within the hour regardless. 0 keeps unfinished imports until they are discarded.
+#  # Env: SITREP_IMPORT_UNFINISHED_MAX_AGE
+#  unfinished-max-age: 168h
 
 # ── Map tiles ────────────────────────────────────────────────────────────────
 

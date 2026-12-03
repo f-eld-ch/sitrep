@@ -20,6 +20,7 @@ const IMPORT_FIELDS = gql`
     processedEvents
     totalEvents
     incidentId
+    finalized
     warnings
     errorCode
     errorMessage

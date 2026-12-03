@@ -708,7 +708,7 @@
     "failed": "L'importation a échoué.",
     "interrupted": "L'importation a été interrompue.",
     "retry": "Poursuivre l'importation",
-    "discard": "Rejeter le fichier",
+    "discard": "Abandonner l'importation",
     "warnings": "Remarques",
     "exportTitle": "Export",
     "exportHelp": "Téléchargez cette intervention sous forme de fichier importable sur ce serveur ou un autre.",
@@ -730,6 +730,8 @@
     "signatureTitleUnverifiable": "Signature non vérifiée",
     "signatureTitleNone": "Non signé",
     "existsTitle": "Déjà sur ce serveur",
-    "unsupportedTitle": "Version plus récente nécessaire"
+    "unsupportedTitle": "Version plus récente nécessaire",
+    "discardNote": "L'abandon supprime aussi l'intervention importée en partie. Cela se fait dans l'heure ; d'ici là elle reste invisible.",
+    "finalizedNote": "L'intervention a été importée en entier et reste. Seule l'attente de la mise à jour des listes a échoué ; réessayez ou fermez ceci."
   }
 }

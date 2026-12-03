@@ -3,6 +3,8 @@ package service_test
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -908,4 +910,280 @@ func TestImportService_ARunningImportKeepsSayingItIsAlive(t *testing.T) {
 
 	progress.released.Store(true)
 	s.imp.Wait()
+}
+
+// scanFinder finds unfinished imports the way the database adapters do, from the audit streams, by
+// reading every event of the in-memory store.
+type scanFinder struct{ store *inmem.EventStore }
+
+func (f scanFinder) UnfinishedImports(
+	ctx context.Context, startedBefore time.Time, limit int,
+) ([]outbound.UnfinishedImport, error) {
+	events, _, err := f.store.Read(ctx, nil, 100000)
+	if err != nil {
+		return nil, err
+	}
+
+	type seen struct {
+		started    eventsourcing.Event
+		finished   bool
+		discarded  bool
+		importID   string
+		incidentID shared.IncidentID
+	}
+
+	streams := map[uuid.UUID]*seen{}
+
+	for _, e := range events {
+		if e.StreamType != "IncidentTransfer" {
+			continue
+		}
+
+		if streams[e.StreamID] == nil {
+			streams[e.StreamID] = &seen{}
+		}
+
+		st := streams[e.StreamID]
+
+		switch e.EventType {
+		case "ImportStarted":
+			var d struct {
+				IncidentID shared.IncidentID `json:"incidentId"`
+				ImportID   string            `json:"importId"`
+			}
+
+			raw, _ := e.Data.(jsontext.Value)
+			if err := json.Unmarshal(raw, &d); err != nil {
+				return nil, err
+			}
+
+			st.started, st.importID, st.incidentID = e, d.ImportID, d.IncidentID
+		case "ImportedFrom":
+			st.finished = true
+		case "ImportDiscarded":
+			st.discarded = true
+		}
+	}
+
+	var out []outbound.UnfinishedImport
+
+	for _, st := range streams {
+		if st.importID == "" || st.finished {
+			continue
+		}
+
+		old := !startedBefore.IsZero() && !st.started.RecordedAt.After(startedBefore)
+		if old || st.discarded {
+			out = append(
+				out,
+				outbound.UnfinishedImport{IncidentID: st.incidentID, ImportID: st.importID, Discarded: st.discarded},
+			)
+		}
+	}
+
+	if len(out) > limit {
+		out = out[:limit]
+	}
+
+	return out, nil
+}
+
+// retentionFor builds the retention service with the unfinished-imports cleanup of an import stack.
+func retentionFor(
+	s *importStack,
+	store *retentionStore,
+	now time.Time,
+	maxAge time.Duration,
+) *service.RetentionService {
+	return service.NewRetentionService(
+		inmem.NewTransactor(), s.incRepo, store, fixedClock{t: now}, inmem.NewNotifier(),
+	).WithUnfinishedImports(scanFinder{store: s.store}, maxAge, s.imp)
+}
+
+// failedImport leaves an import that failed on its first write: a hidden incident and a manifest.
+func failedImport(t *testing.T) (*importStack, uuid.UUID, shared.IncidentID) {
+	t.Helper()
+
+	s := newImportStack(t, 1, nil)
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "FAILED", st.State)
+
+	return s, id, hiddenIncident(t, s)
+}
+
+func TestImportService_ADiscardedImportLeavesItsIncidentToRetentionToRemove(t *testing.T) {
+	s, id, hidden := failedImport(t)
+
+	require.NoError(t, s.imp.DiscardImport(ctx(), id, testActor))
+
+	_, err := s.staging.Load(ctx(), id)
+	require.ErrorIs(t, err, shared.ErrNotFound, "the staged file and the manifest are gone at once")
+
+	// The incident is removed by retention, which also runs for nothing else here.
+	archive := &retentionStore{}
+	result, err := retentionFor(s, archive, time.Now().Add(48*time.Hour), 7*24*time.Hour).Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, result.Archived, "counts as an archive, so the read models are rebuilt")
+	assert.Equal(t, []shared.IncidentID{hidden}, archive.archived)
+}
+
+func TestImportService_AForgottenUnfinishedImportIsRemovedAfterTheConfiguredTime(t *testing.T) {
+	s, id, hidden := failedImport(t)
+	week := 7 * 24 * time.Hour
+	// The in-memory store stamps events with the real time.
+	started := time.Now()
+
+	t.Run("not yet: somebody may still continue it", func(t *testing.T) {
+		archive := &retentionStore{}
+		result, err := retentionFor(s, archive, started.Add(week-time.Hour), week).Run(ctx(), 0, 0)
+		require.NoError(t, err)
+
+		assert.Zero(t, result.Archived)
+		assert.Empty(t, archive.archived)
+
+		_, err = s.staging.Load(ctx(), id)
+		require.NoError(t, err, "its manifest is still there to continue it")
+	})
+
+	t.Run("when it has been forgotten", func(t *testing.T) {
+		archive := &retentionStore{}
+		result, err := retentionFor(s, archive, started.Add(week+time.Hour), week).Run(ctx(), 0, 0)
+		require.NoError(t, err)
+
+		assert.Equal(t, 1, result.Archived)
+		assert.Equal(t, []shared.IncidentID{hidden}, archive.archived)
+
+		_, err = s.staging.Load(ctx(), id)
+		require.ErrorIs(t, err, shared.ErrNotFound, "and so are its staged file and manifest")
+	})
+}
+
+func TestImportService_NoAgeLimitRemovesOnlyDiscardedImports(t *testing.T) {
+	s, _, _ := failedImport(t)
+
+	archive := &retentionStore{}
+	result, err := retentionFor(s, archive, time.Now().Add(365*24*time.Hour), 0).Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Zero(t, result.Archived, "an unfinished import that nobody discarded stays")
+}
+
+func TestImportService_AFinishedImportIsNeverRemoved(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+
+	archive := &retentionStore{}
+	result, err := retentionFor(s, archive, time.Now().Add(10*365*24*time.Hour), time.Hour).Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Zero(t, result.Archived)
+	assert.Empty(t, archive.archived)
+}
+
+func TestImportService_ARunningImportIsNotDiscarded(t *testing.T) {
+	clock := &stepClock{t: testAt}
+	importClockOverride = clock
+
+	t.Cleanup(func() { importClockOverride = nil })
+
+	s := newImportStack(t, 0, nil)
+	progress := &fakeProgress{}
+	s.imp.WithProjectionProgress(progress, time.Millisecond, time.Minute)
+
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	_, err := s.imp.PreviewImport(ctx(), id, testActor)
+	require.NoError(t, err)
+	_, err = s.imp.ConfirmImport(ctx(), id, inbound.ImportOptions{Mode: inbound.ImportCopy}, testActor)
+	require.NoError(t, err)
+
+	require.Eventually(t, func() bool {
+		st, err := s.imp.GetImportStatus(ctx(), id, testActor)
+
+		return err == nil && st.State == "PROJECTING"
+	}, 5*time.Second, time.Millisecond)
+
+	require.ErrorIs(t, s.imp.DiscardImport(ctx(), id, testActor), shared.ErrConflict)
+
+	progress.released.Store(true)
+	s.imp.Wait()
+}
+
+// staleFinder lists an import as unfinished, as a list read a moment before the import finished would.
+type staleFinder struct{ candidate outbound.UnfinishedImport }
+
+func (f staleFinder) UnfinishedImports(context.Context, time.Time, int) ([]outbound.UnfinishedImport, error) {
+	return []outbound.UnfinishedImport{f.candidate}, nil
+}
+
+func TestImportService_AnImportThatFinishedAfterTheListWasReadIsNotRemoved(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	require.NotNil(t, st.IncidentID)
+
+	archive := &retentionStore{}
+	retention := service.NewRetentionService(
+		inmem.NewTransactor(),
+		s.incRepo,
+		archive,
+		fixedClock{t: time.Now().Add(365 * 24 * time.Hour)},
+		inmem.NewNotifier(),
+	).WithUnfinishedImports(
+		staleFinder{outbound.UnfinishedImport{IncidentID: *st.IncidentID, ImportID: id.String(), Discarded: true}},
+		time.Hour, s.imp,
+	)
+
+	result, err := retention.Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Zero(t, result.Archived)
+	assert.Empty(t, archive.archived, "it finished, so there is nothing left to clean up")
+}
+
+func TestImportService_AnOldImportThatWasContinuedIsNotAbandoned(t *testing.T) {
+	s, id, _ := failedImport(t)
+
+	// Somebody continued it: the manifest says it is working and has just given a sign of life.
+	m, err := s.staging.Load(ctx(), id)
+	require.NoError(t, err)
+
+	m.State = outbound.ImportImporting
+	m.UpdatedAt = testAt.Add(48 * time.Hour)
+	require.NoError(t, s.staging.Save(ctx(), m))
+
+	archive := &retentionStore{}
+	result, err := retentionFor(s, archive, time.Now().Add(30*24*time.Hour), 7*24*time.Hour).Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Zero(t, result.Archived, "an old start time alone does not make an import abandoned")
+	assert.Empty(t, archive.archived)
+}
+
+func TestImportService_StatusSaysWhetherTheIncidentIsComplete(t *testing.T) {
+	failed, id, _ := failedImport(t)
+
+	st, err := failed.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+	assert.False(t, st.Finalized, "an import that failed while writing left a partial incident")
+
+	done := newImportStack(t, 0, nil)
+	_, data := done.exported(t)
+	doneID := done.upload(t, data)
+
+	st = done.confirm(t, doneID, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	assert.True(t, st.Finalized)
 }

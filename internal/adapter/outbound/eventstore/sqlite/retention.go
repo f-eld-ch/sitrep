@@ -165,3 +165,63 @@ func (r *IncidentRetention) Archive(ctx context.Context, incidentID shared.Incid
 
 	return nil
 }
+
+var _ outbound.UnfinishedImportFinder = (*IncidentRetention)(nil)
+
+// UnfinishedImports implements outbound.UnfinishedImportFinder: an ImportStarted event on an
+// IncidentTransfer stream that has no ImportedFrom, started before the cutoff or discarded.
+func (r *IncidentRetention) UnfinishedImports(
+	ctx context.Context, startedBefore time.Time, limit int,
+) ([]outbound.UnfinishedImport, error) {
+	cutoff := ""
+	if !startedBefore.IsZero() {
+		cutoff = sqlite.FormatTime(startedBefore)
+	}
+
+	rows, err := r.read.QueryContext(ctx, `
+		SELECT json_extract(s.data, '$.incidentId'), json_extract(s.data, '$.importId'),
+		       EXISTS (SELECT 1 FROM eventsourcing_events d
+		                WHERE d.stream_type = 'IncidentTransfer' AND d.stream_id = s.stream_id
+		                  AND d.event_type = 'ImportDiscarded')
+		  FROM eventsourcing_events s
+		 WHERE s.stream_type = 'IncidentTransfer' AND s.event_type = 'ImportStarted'
+		   AND NOT EXISTS (SELECT 1 FROM eventsourcing_events f
+		                    WHERE f.stream_type = 'IncidentTransfer' AND f.stream_id = s.stream_id
+		                      AND f.event_type = 'ImportedFrom')
+		   AND ((? <> '' AND s.recorded_at <= ?)
+		        OR EXISTS (SELECT 1 FROM eventsourcing_events d
+		                    WHERE d.stream_type = 'IncidentTransfer' AND d.stream_id = s.stream_id
+		                      AND d.event_type = 'ImportDiscarded'))
+		 ORDER BY s.seq
+		 LIMIT ?`, cutoff, cutoff, limit)
+	if err != nil {
+		return nil, fmt.Errorf("unfinished imports: %w", err)
+	}
+
+	defer func() { _ = rows.Close() }()
+
+	var out []outbound.UnfinishedImport
+
+	for rows.Next() {
+		var (
+			idStr, importID string
+			discarded       bool
+		)
+
+		if err := rows.Scan(&idStr, &importID, &discarded); err != nil {
+			return nil, err
+		}
+
+		id, err := uuid.Parse(idStr)
+		if err != nil {
+			return nil, fmt.Errorf("unfinished imports: incident id %q: %w", idStr, err)
+		}
+
+		out = append(
+			out,
+			outbound.UnfinishedImport{IncidentID: shared.IncidentID(id), ImportID: importID, Discarded: discarded},
+		)
+	}
+
+	return out, rows.Err()
+}

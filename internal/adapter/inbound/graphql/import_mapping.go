@@ -58,6 +58,7 @@ func importStatusToModel(st inbound.ImportStatus) *model.IncidentImport {
 		UploadedBytes:   int(st.UploadedBytes),
 		ProcessedEvents: int(st.ProcessedEvents),
 		TotalEvents:     int(st.TotalEvents),
+		Finalized:       st.Finalized,
 		Warnings:        st.Warnings,
 	}
 

@@ -1040,6 +1040,8 @@ type IncidentImport {
   totalEvents: Int!
   """Set once the import is done."""
   incidentId: ID
+  """The incident is complete, even if the import then failed while waiting for the lists. Only an import that is not finalized leaves a partial, invisible incident."""
+  finalized: Boolean!
   warnings: [String!]!
   errorCode: String
   errorMessage: String
