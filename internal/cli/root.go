@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -266,6 +267,12 @@ func validateConfig(v *viper.Viper) error {
 	// Validate attachment config only when attachments are enabled.
 	if raw := v.GetString("public-url"); raw != "" && hostOfURL(raw) == "" {
 		return fmt.Errorf("invalid public-url %q: use an http or https address such as https://sitrep.example.ch", raw)
+	}
+
+	if raw := v.GetString("import.unfinished-max-age"); raw != "" && raw != "0" {
+		if d, err := time.ParseDuration(raw); err != nil || d < 0 {
+			return fmt.Errorf("invalid import.unfinished-max-age %q: use a duration such as 72h or 168h, or 0", raw)
+		}
 	}
 
 	rawImportSize := v.GetString("import.max-size")

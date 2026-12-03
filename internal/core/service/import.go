@@ -563,11 +563,16 @@ func (s *ImportService) DiscardImport(ctx context.Context, id uuid.UUID, actor i
 		return fmt.Errorf("%w: the import is running", shared.ErrConflict)
 	}
 
-	// An unfinished import leaves its hidden incident behind; removing that needs the incident
-	// delete path and is left to an administrator.
-	if m.State == outbound.ImportInterrupted || m.State == outbound.ImportFailed {
-		slog.WarnContext(ctx, "discarding an unfinished import",
+	// An unfinished import leaves its hidden incident behind. Giving the import up marks it for
+	// removal: retention archives it in its next run (within the hour), together with whatever else
+	// unfinished imports left.
+	if (m.State == outbound.ImportInterrupted || m.State == outbound.ImportFailed) && m.IncidentID != uuid.Nil {
+		slog.InfoContext(ctx, "discarding an unfinished import",
 			slog.String("import_id", id.String()), slog.String("incident_id", m.IncidentID.String()))
+
+		if err := s.markDiscarded(ctx, m, actor); err != nil {
+			return err
+		}
 	}
 
 	return s.staging.Delete(ctx, id)
@@ -799,4 +804,68 @@ func (s *ImportService) WithHeartbeat(d time.Duration) *ImportService {
 	s.heartbeat = d
 
 	return s
+}
+
+// markDiscarded records on the audit stream of the incident that the import was given up. An import
+// that never got as far as writing anything has no such stream, and there is nothing to remove.
+func (s *ImportService) markDiscarded(ctx context.Context, m outbound.ImportManifest, actor identity.Actor) error {
+	target := shared.IncidentID(m.IncidentID)
+
+	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		t, err := s.transfers.Load(ctx, target)
+		if errors.Is(err, shared.ErrNotFound) {
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if err := t.RecordImportDiscarded(m.ID.String(), actor.Sub, s.clock.Now()); err != nil {
+			// Another import, or a finished one: not ours to remove.
+			if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrConflict) {
+				return nil
+			}
+
+			return err
+		}
+
+		if len(t.Root().PendingEvents()) == 0 {
+			return nil
+		}
+
+		_, err = s.transfers.Save(ctx, t)
+
+		return err
+	})
+}
+
+// ForgetIncident removes the staged file and the manifest of the import that wrote an incident that
+// has been removed. An import that is running is left alone.
+func (s *ImportService) ForgetIncident(ctx context.Context, incidentID shared.IncidentID) {
+	list, err := s.staging.List(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "could not list imports to forget", slog.String("error", err.Error()))
+
+		return
+	}
+
+	for _, m := range list {
+		if m.IncidentID != uuid.UUID(incidentID) {
+			continue
+		}
+
+		s.mu.Lock()
+		_, busy := s.running[m.ID]
+		s.mu.Unlock()
+
+		if busy {
+			continue
+		}
+
+		if err := s.staging.Delete(ctx, m.ID); err != nil {
+			slog.WarnContext(ctx, "could not remove the staged files of a removed import",
+				slog.String("import_id", m.ID.String()), slog.String("error", err.Error()))
+		}
+	}
 }

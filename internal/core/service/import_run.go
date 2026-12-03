@@ -223,21 +223,47 @@ func (h *importHandler) ensureHiddenAccess() error {
 	ctx := h.context()
 
 	return h.s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		at := h.s.clock.Now()
+
 		_, err := h.s.accessRepo.Load(ctx, h.target)
-		if err == nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			a := access.NewIncidentAccess(h.target)
+			if err := a.InitializeHidden(h.actor.Sub, at); err != nil {
+				return err
+			}
+
+			if _, err := h.s.accessRepo.Save(ctx, a); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+
+		// Recorded together with the hidden incident, and until the import finishes it marks what the
+		// incident is: the leftover of an unfinished import, which can be found and removed.
+		t, err := h.s.transfers.Load(ctx, h.target)
+		if errors.Is(err, shared.ErrNotFound) {
+			t, err = transfer.New(h.target), nil
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if err := t.RecordImportStarted(transfer.ImportStarted{
+			ImportID:         h.m.ID.String(),
+			SourceInstance:   h.header.SourceInstanceID,
+			SourceIncidentID: shared.IncidentID(h.header.IncidentID),
+			Mode:             transfer.Mode(h.m.Mode),
+		}, h.actor.Sub, at); err != nil {
+			return err
+		}
+
+		if len(t.Root().PendingEvents()) == 0 {
 			return nil
 		}
 
-		if !errors.Is(err, shared.ErrNotFound) {
-			return err
-		}
-
-		a := access.NewIncidentAccess(h.target)
-		if err := a.InitializeHidden(h.actor.Sub, h.s.clock.Now()); err != nil {
-			return err
-		}
-
-		_, err = h.s.accessRepo.Save(ctx, a)
+		_, err = h.s.transfers.Save(ctx, t)
 
 		return err
 	})

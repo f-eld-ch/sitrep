@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -329,6 +330,8 @@ func buildPostgresStack(
 	reviewBackfillPg := newReviewBackfill(incidentSvcPg)
 
 	retentionSvc := service.NewRetentionService(tx, repos, retention, pgstore.WallClock{}, notifier)
+	retentionSvc.WithUnfinishedImports(retention, impCfg.unfinishedMaxAge, importSvc.ForgetIncident)
+
 	if blobs != nil {
 		retentionSvc.WithBlobStore(blobs)
 	}
@@ -641,6 +644,8 @@ func buildSQLiteStack(
 	reviewBackfillSq := newReviewBackfill(incidentSvcSq)
 
 	retentionSvc := service.NewRetentionService(tx, repos, retention, clock, notifier)
+	retentionSvc.WithUnfinishedImports(retention, impCfg.unfinishedMaxAge, importSvc.ForgetIncident)
+
 	if blobs != nil {
 		retentionSvc.WithBlobStore(blobs)
 	}
@@ -743,6 +748,9 @@ type importConfig struct {
 	staging outbound.ImportStaging
 	// instance names this server in the files it exports.
 	instance string
+	// unfinishedMaxAge is how long an unfinished import may wait to be continued before what it left
+	// behind is removed; zero removes only the imports that were discarded.
+	unfinishedMaxAge time.Duration
 	// directory finds the public keys of other servers, to verify the bundles they signed.
 	directory outbound.KeyDirectory
 	// maxSize is the largest bundle that is accepted.

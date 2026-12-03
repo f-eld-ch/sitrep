@@ -723,6 +723,9 @@ function Import() {
             )}
             {status.errorMessage && <p className="text-xs text-fg-muted">{status.errorMessage}</p>}
             <Warnings warnings={status.warnings} />
+            <p className="max-w-md text-xs text-fg-muted" data-testid="discard-note">
+              {t("incidentTransfer.discardNote")}
+            </p>
             <div className="flex gap-2">
               <Button
                 type="button"

@@ -391,3 +391,14 @@ describe("Import notice colours", () => {
     expect(circle.className).not.toContain("warning");
   });
 });
+
+describe("Import discard", () => {
+  it("tells the person that discarding a failed import also removes the partly imported incident", async () => {
+    await uploadAndCheck({ ...base, state: "FAILED", errorCode: "INTERNAL_ERROR" });
+
+    expect(await screen.findByTestId("discard-note")).toHaveTextContent(
+      "incidentTransfer.discardNote",
+    );
+    expect(screen.getByText("incidentTransfer.discard")).toBeInTheDocument();
+  });
+});

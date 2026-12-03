@@ -94,6 +94,9 @@ publicUrl: ""
 # Incident import: an uploaded incident file waits in a staging directory until it is imported.
 incidentImport:
   maxSize: 1gb
+  # An import that was started but never finished is removed after this time (a duration such as 72h or 168h).
+  # Discarding an import removes it within the hour regardless. 0 keeps unfinished imports until they are discarded.
+  unfinishedMaxAge: 168h
   staging:
     # Where the staging volume is mounted (when persistence below is enabled).
     mountPath: /var/lib/sitrep-import

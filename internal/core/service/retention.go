@@ -34,7 +34,11 @@ type RetentionService struct {
 	notifier  outbound.EventNotifier
 	blobs     outbound.BlobStore
 	batchSize int
-	tracer    trace.Tracer
+
+	unfinished       outbound.UnfinishedImportFinder
+	unfinishedMaxAge time.Duration
+	forgetImport     func(ctx context.Context, incidentID shared.IncidentID)
+	tracer           trace.Tracer
 }
 
 func NewRetentionService(
@@ -54,6 +58,20 @@ func NewRetentionService(
 // WithBlobStore sets the BlobStore used to delete blobs during incident archive.
 func (s *RetentionService) WithBlobStore(blobs outbound.BlobStore) *RetentionService {
 	s.blobs = blobs
+	return s
+}
+
+// WithUnfinishedImports makes retention remove what unfinished imports left behind: the hidden,
+// partly imported incident of an import that was discarded, or that started more than maxAge ago and
+// never finished (maxAge zero: only the discarded ones). forget, when set, is told about each
+// incident so that what else the import left (its staged file and manifest) can go too.
+func (s *RetentionService) WithUnfinishedImports(
+	finder outbound.UnfinishedImportFinder,
+	maxAge time.Duration,
+	forget func(ctx context.Context, incidentID shared.IncidentID),
+) *RetentionService {
+	s.unfinished, s.unfinishedMaxAge, s.forgetImport = finder, maxAge, forget
+
 	return s
 }
 
@@ -155,6 +173,18 @@ func (s *RetentionService) Run(ctx context.Context, autoCloseDays, autoArchiveDa
 		slog.InfoContext(ctx, "incident retention archive disabled")
 	}
 
+	// What unfinished imports left behind is archived like any other incident, in the same run, so
+	// the read models are rebuilt once for all of it.
+	removed, err := s.purgeUnfinishedImports(ctx, now)
+	result.Archived += removed
+
+	if err != nil {
+		span.RecordError(err)
+		recordSpanError(span, err)
+
+		return result, err
+	}
+
 	if result.Closed > 0 || result.Archived > 0 {
 		if err := s.notifier.Notify(ctx); err != nil {
 			span.RecordError(err)
@@ -244,4 +274,71 @@ func (s *RetentionService) archive(ctx context.Context, id shared.IncidentID, at
 	}
 
 	return archived, nil
+}
+
+// purgeUnfinishedImports archives the incidents that unfinished imports left behind. Such an
+// incident is invisible to everyone (it only becomes visible in the last step of an import), so
+// nobody loses anything; its events move to the archive tables like those of any archived incident.
+// A failure on one incident does not stop the others; the first one is returned at the end.
+func (s *RetentionService) purgeUnfinishedImports(ctx context.Context, now time.Time) (int, error) {
+	if s.unfinished == nil {
+		return 0, nil
+	}
+
+	var cutoff time.Time
+	if s.unfinishedMaxAge > 0 {
+		cutoff = now.Add(-s.unfinishedMaxAge)
+	}
+
+	candidates, err := s.unfinished.UnfinishedImports(ctx, cutoff, s.batchSize)
+	if err != nil {
+		logIfUnexpected(ctx, "Retention.UnfinishedImports", err)
+
+		return 0, err
+	}
+
+	var (
+		removed  int
+		firstErr error
+	)
+
+	for _, c := range candidates {
+		slog.InfoContext(ctx, "removing what an unfinished import left behind",
+			slog.String("incident_id", c.IncidentID.String()),
+			slog.String("import_id", c.ImportID),
+			slog.Bool("discarded", c.Discarded))
+
+		err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+			return s.retention.Archive(ctx, c.IncidentID, now)
+		})
+		if err != nil {
+			logIfUnexpected(
+				ctx,
+				"Retention.ArchiveUnfinishedImport",
+				err,
+				slog.String("incident_id", c.IncidentID.String()),
+			)
+
+			if firstErr == nil {
+				firstErr = err
+			}
+
+			continue
+		}
+
+		removed++
+
+		if s.blobs != nil {
+			if delErr := s.blobs.DeletePrefix(ctx, "incidents/"+c.IncidentID.String()+"/"); delErr != nil {
+				slog.WarnContext(ctx, "failed to delete blobs of an unfinished import",
+					slog.String("incident_id", c.IncidentID.String()), slog.String("error", delErr.Error()))
+			}
+		}
+
+		if s.forgetImport != nil {
+			s.forgetImport(ctx, c.IncidentID)
+		}
+	}
+
+	return removed, firstErr
 }

@@ -708,7 +708,7 @@
     "failed": "Der Import ist fehlgeschlagen.",
     "interrupted": "Der Import wurde unterbrochen.",
     "retry": "Import fortsetzen",
-    "discard": "Datei verwerfen",
+    "discard": "Import verwerfen",
     "warnings": "Hinweise",
     "exportTitle": "Export",
     "exportHelp": "Lade diesen Einsatz als Datei herunter, die auf diesem oder einem anderen Server importiert werden kann.",
@@ -730,6 +730,7 @@
     "signatureTitleUnverifiable": "Signatur nicht geprüft",
     "signatureTitleNone": "Nicht signiert",
     "existsTitle": "Bereits auf diesem Server",
-    "unsupportedTitle": "Neuere Version nötig"
+    "unsupportedTitle": "Neuere Version nötig",
+    "discardNote": "Beim Verwerfen wird auch der teilweise importierte Einsatz entfernt. Das geschieht innerhalb einer Stunde; bis dahin bleibt er unsichtbar."
   }
 }

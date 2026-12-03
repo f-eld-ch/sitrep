@@ -708,7 +708,7 @@
     "failed": "The import failed.",
     "interrupted": "The import was interrupted.",
     "retry": "Continue import",
-    "discard": "Discard file",
+    "discard": "Discard import",
     "warnings": "Notes",
     "exportTitle": "Export",
     "exportHelp": "Download this incident as a file that can be imported on this or another server.",
@@ -730,6 +730,7 @@
     "signatureTitleUnverifiable": "Signature not verified",
     "signatureTitleNone": "Not signed",
     "existsTitle": "Already on this server",
-    "unsupportedTitle": "Newer version needed"
+    "unsupportedTitle": "Newer version needed",
+    "discardNote": "Discarding also removes the partly imported incident. That happens within the hour; until then it stays invisible."
   }
 }
