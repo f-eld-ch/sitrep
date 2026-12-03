@@ -170,6 +170,7 @@ type ComplexityRoot struct {
 	IncidentImport struct {
 		ErrorCode       func(childComplexity int) int
 		ErrorMessage    func(childComplexity int) int
+		Finalized       func(childComplexity int) int
 		ID              func(childComplexity int) int
 		IncidentID      func(childComplexity int) int
 		Preview         func(childComplexity int) int
@@ -1137,6 +1138,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IncidentImport.ErrorMessage(childComplexity), true
+	case "IncidentImport.finalized":
+		if e.ComplexityRoot.IncidentImport.Finalized == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IncidentImport.Finalized(childComplexity), true
 	case "IncidentImport.id":
 		if e.ComplexityRoot.IncidentImport.ID == nil {
 			break
@@ -4135,6 +4142,8 @@ type IncidentImport {
   totalEvents: Int!
   """Set once the import is done."""
   incidentId: ID
+  """The incident is complete, even if the import then failed while waiting for the lists. Only an import that is not finalized leaves a partial, invisible incident."""
+  finalized: Boolean!
   warnings: [String!]!
   errorCode: String
   errorMessage: String
@@ -4443,6 +4452,8 @@ func (ec *executionContext) childFields_IncidentImport(ctx context.Context, fiel
 		return ec.fieldContext_IncidentImport_totalEvents(ctx, field)
 	case "incidentId":
 		return ec.fieldContext_IncidentImport_incidentId(ctx, field)
+	case "finalized":
+		return ec.fieldContext_IncidentImport_finalized(ctx, field)
 	case "warnings":
 		return ec.fieldContext_IncidentImport_warnings(ctx, field)
 	case "errorCode":
@@ -8756,6 +8767,29 @@ func (ec *executionContext) _IncidentImport_incidentId(ctx context.Context, fiel
 }
 func (ec *executionContext) fieldContext_IncidentImport_incidentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "ID")
+}
+
+func (ec *executionContext) _IncidentImport_finalized(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IncidentImport_finalized(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Finalized, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_IncidentImport_finalized(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IncidentImport", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _IncidentImport_warnings(ctx context.Context, field graphql.CollectedField, obj *model.IncidentImport) (ret graphql.Marshaler) {
@@ -19123,6 +19157,11 @@ func (ec *executionContext) _IncidentImport(ctx context.Context, sel ast.Selecti
 		case "incidentId":
 			out.Values[i] = ec._IncidentImport_incidentId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "finalized":
+			out.Values[i] = ec._IncidentImport_finalized(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "warnings":

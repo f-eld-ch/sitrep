@@ -274,7 +274,9 @@ type IncidentImport struct {
 	ProcessedEvents int                    `json:"processedEvents"`
 	TotalEvents     int                    `json:"totalEvents"`
 	// Set once the import is done.
-	IncidentID   *string  `json:"incidentId,omitempty"`
+	IncidentID *string `json:"incidentId,omitempty"`
+	// The incident is complete, even if the import then failed while waiting for the lists. Only an import that is not finalized leaves a partial, invisible incident.
+	Finalized    bool     `json:"finalized"`
 	Warnings     []string `json:"warnings"`
 	ErrorCode    *string  `json:"errorCode,omitempty"`
 	ErrorMessage *string  `json:"errorMessage,omitempty"`

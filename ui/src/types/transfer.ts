@@ -58,6 +58,7 @@ export interface IncidentImport {
   totalEvents: number;
   /** Set once the import is done. */
   incidentId: string | null;
+  finalized: boolean;
   warnings: string[];
   errorCode: string | null;
   errorMessage: string | null;

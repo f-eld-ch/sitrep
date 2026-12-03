@@ -85,6 +85,7 @@ const base: IncidentImport = {
   processedEvents: 0,
   totalEvents: 40,
   incidentId: null,
+  finalized: false,
   warnings: [],
   errorCode: null,
   errorMessage: null,
@@ -400,5 +401,20 @@ describe("Import discard", () => {
       "incidentTransfer.discardNote",
     );
     expect(screen.getByText("incidentTransfer.discard")).toBeInTheDocument();
+  });
+});
+
+describe("Import discard of a finished incident", () => {
+  it("does not promise a removal when the incident was already imported completely", async () => {
+    await uploadAndCheck({
+      ...base,
+      state: "FAILED",
+      errorCode: "INTERNAL_ERROR",
+      finalized: true,
+    });
+
+    expect(await screen.findByTestId("discard-note")).toHaveTextContent(
+      "incidentTransfer.finalizedNote",
+    );
   });
 });

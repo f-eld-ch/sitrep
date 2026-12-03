@@ -624,7 +624,7 @@ func (s *ImportService) Recover(ctx context.Context, maxAge time.Duration) error
 func statusOf(m outbound.ImportManifest) inbound.ImportStatus {
 	st := inbound.ImportStatus{
 		ID: m.ID, State: string(m.State), UploadedBytes: m.Size, ProcessedEvents: m.ProcessedEvents,
-		Warnings: m.Warnings, ErrorCode: m.ErrorCode, ErrorMessage: m.ErrorMessage,
+		Finalized: m.Finalized, Warnings: m.Warnings, ErrorCode: m.ErrorCode, ErrorMessage: m.ErrorMessage,
 	}
 
 	if p := m.Preview; p != nil {
@@ -838,6 +838,49 @@ func (s *ImportService) markDiscarded(ctx context.Context, m outbound.ImportMani
 
 		return err
 	})
+}
+
+// StillUnfinished implements UnfinishedImportGuard. An import that finished is not unfinished; one a
+// pod runs, or that was continued and has given a sign of life lately, is not abandoned. A discarded
+// one is removed unless it is running.
+func (s *ImportService) StillUnfinished(ctx context.Context, c outbound.UnfinishedImport) (bool, error) {
+	t, err := s.transfers.Load(ctx, c.IncidentID)
+	if errors.Is(err, shared.ErrNotFound) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if t.Origin() != nil || t.ImportStarted() != c.ImportID {
+		return false, nil
+	}
+
+	list, err := s.staging.List(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	now := s.clock.Now()
+
+	for _, m := range list {
+		if m.IncidentID != uuid.UUID(c.IncidentID) {
+			continue
+		}
+
+		s.mu.Lock()
+		_, busy := s.running[m.ID]
+		s.mu.Unlock()
+
+		working := m.State == outbound.ImportImporting || m.State == outbound.ImportProjecting
+
+		if busy || (working && now.Sub(m.UpdatedAt) <= importStaleAfter) {
+			return false, nil
+		}
+	}
+
+	return true, nil
 }
 
 // ForgetIncident removes the staged file and the manifest of the import that wrote an incident that

@@ -997,7 +997,7 @@ func retentionFor(
 ) *service.RetentionService {
 	return service.NewRetentionService(
 		inmem.NewTransactor(), s.incRepo, store, fixedClock{t: now}, inmem.NewNotifier(),
-	).WithUnfinishedImports(scanFinder{store: s.store}, maxAge, s.imp.ForgetIncident)
+	).WithUnfinishedImports(scanFinder{store: s.store}, maxAge, s.imp)
 }
 
 // failedImport leaves an import that failed on its first write: a hidden incident and a manifest.
@@ -1116,4 +1116,74 @@ func TestImportService_ARunningImportIsNotDiscarded(t *testing.T) {
 
 	progress.released.Store(true)
 	s.imp.Wait()
+}
+
+// staleFinder lists an import as unfinished, as a list read a moment before the import finished would.
+type staleFinder struct{ candidate outbound.UnfinishedImport }
+
+func (f staleFinder) UnfinishedImports(context.Context, time.Time, int) ([]outbound.UnfinishedImport, error) {
+	return []outbound.UnfinishedImport{f.candidate}, nil
+}
+
+func TestImportService_AnImportThatFinishedAfterTheListWasReadIsNotRemoved(t *testing.T) {
+	s := newImportStack(t, 0, nil)
+	_, data := s.exported(t)
+	id := s.upload(t, data)
+
+	st := s.confirm(t, id, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	require.NotNil(t, st.IncidentID)
+
+	archive := &retentionStore{}
+	retention := service.NewRetentionService(
+		inmem.NewTransactor(),
+		s.incRepo,
+		archive,
+		fixedClock{t: time.Now().Add(365 * 24 * time.Hour)},
+		inmem.NewNotifier(),
+	).WithUnfinishedImports(
+		staleFinder{outbound.UnfinishedImport{IncidentID: *st.IncidentID, ImportID: id.String(), Discarded: true}},
+		time.Hour, s.imp,
+	)
+
+	result, err := retention.Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Zero(t, result.Archived)
+	assert.Empty(t, archive.archived, "it finished, so there is nothing left to clean up")
+}
+
+func TestImportService_AnOldImportThatWasContinuedIsNotAbandoned(t *testing.T) {
+	s, id, _ := failedImport(t)
+
+	// Somebody continued it: the manifest says it is working and has just given a sign of life.
+	m, err := s.staging.Load(ctx(), id)
+	require.NoError(t, err)
+
+	m.State = outbound.ImportImporting
+	m.UpdatedAt = testAt.Add(48 * time.Hour)
+	require.NoError(t, s.staging.Save(ctx(), m))
+
+	archive := &retentionStore{}
+	result, err := retentionFor(s, archive, time.Now().Add(30*24*time.Hour), 7*24*time.Hour).Run(ctx(), 0, 0)
+	require.NoError(t, err)
+
+	assert.Zero(t, result.Archived, "an old start time alone does not make an import abandoned")
+	assert.Empty(t, archive.archived)
+}
+
+func TestImportService_StatusSaysWhetherTheIncidentIsComplete(t *testing.T) {
+	failed, id, _ := failedImport(t)
+
+	st, err := failed.imp.GetImportStatus(ctx(), id, testActor)
+	require.NoError(t, err)
+	assert.False(t, st.Finalized, "an import that failed while writing left a partial incident")
+
+	done := newImportStack(t, 0, nil)
+	_, data := done.exported(t)
+	doneID := done.upload(t, data)
+
+	st = done.confirm(t, doneID, inbound.ImportOptions{Mode: inbound.ImportCopy})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	assert.True(t, st.Finalized)
 }

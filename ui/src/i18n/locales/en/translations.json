@@ -731,6 +731,7 @@
     "signatureTitleNone": "Not signed",
     "existsTitle": "Already on this server",
     "unsupportedTitle": "Newer version needed",
-    "discardNote": "Discarding also removes the partly imported incident. That happens within the hour; until then it stays invisible."
+    "discardNote": "Discarding also removes the partly imported incident. That happens within the hour; until then it stays invisible.",
+    "finalizedNote": "The incident was imported completely and stays. Only waiting for the lists to catch up failed; try again or close this."
   }
 }

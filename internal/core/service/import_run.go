@@ -160,6 +160,10 @@ func (s *ImportService) execute(ctx context.Context, m *outbound.ImportManifest,
 		return err
 	}
 
+	// From here on the incident is complete; a failure while waiting for the read models does not
+	// make it partial again.
+	m.Finalized = true
+
 	return s.awaitProjection(ctx, m)
 }
 

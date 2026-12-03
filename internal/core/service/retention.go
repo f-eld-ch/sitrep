@@ -37,7 +37,7 @@ type RetentionService struct {
 
 	unfinished       outbound.UnfinishedImportFinder
 	unfinishedMaxAge time.Duration
-	forgetImport     func(ctx context.Context, incidentID shared.IncidentID)
+	importGuard      UnfinishedImportGuard
 	tracer           trace.Tracer
 }
 
@@ -61,16 +61,28 @@ func (s *RetentionService) WithBlobStore(blobs outbound.BlobStore) *RetentionSer
 	return s
 }
 
+// UnfinishedImportGuard is what retention asks the import service before it removes what an import
+// left behind, and tells it afterwards.
+type UnfinishedImportGuard interface {
+	// StillUnfinished is asked inside the archive transaction, right before the incident is archived.
+	// It is false when the import finished after the candidates were listed, or when one is running (or
+	// was continued) right now: an old start time alone does not make an import abandoned.
+	StillUnfinished(ctx context.Context, c outbound.UnfinishedImport) (bool, error)
+	// ForgetIncident removes the staged file and manifest of the import that wrote the incident.
+	ForgetIncident(ctx context.Context, incidentID shared.IncidentID)
+}
+
 // WithUnfinishedImports makes retention remove what unfinished imports left behind: the hidden,
 // partly imported incident of an import that was discarded, or that started more than maxAge ago and
-// never finished (maxAge zero: only the discarded ones). forget, when set, is told about each
-// incident so that what else the import left (its staged file and manifest) can go too.
+// never finished (maxAge zero: only the discarded ones). guard, when set, vets each candidate under
+// the archive transaction and is told about each removed incident, so that what else the import left
+// (its staged file and manifest) can go too.
 func (s *RetentionService) WithUnfinishedImports(
 	finder outbound.UnfinishedImportFinder,
 	maxAge time.Duration,
-	forget func(ctx context.Context, incidentID shared.IncidentID),
+	guard UnfinishedImportGuard,
 ) *RetentionService {
-	s.unfinished, s.unfinishedMaxAge, s.forgetImport = finder, maxAge, forget
+	s.unfinished, s.unfinishedMaxAge, s.importGuard = finder, maxAge, guard
 
 	return s
 }
@@ -308,9 +320,32 @@ func (s *RetentionService) purgeUnfinishedImports(ctx context.Context, now time.
 			slog.String("import_id", c.ImportID),
 			slog.Bool("discarded", c.Discarded))
 
+		skipped := false
+
 		err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+			// The list is a moment old: the import may have finished or been continued since.
+			if s.importGuard != nil {
+				still, err := s.importGuard.StillUnfinished(ctx, c)
+				if err != nil {
+					return err
+				}
+
+				if !still {
+					skipped = true
+
+					return nil
+				}
+			}
+
 			return s.retention.Archive(ctx, c.IncidentID, now)
 		})
+		if err == nil && skipped {
+			slog.InfoContext(ctx, "an import is not unfinished any more, leaving it",
+				slog.String("incident_id", c.IncidentID.String()), slog.String("import_id", c.ImportID))
+
+			continue
+		}
+
 		if err != nil {
 			logIfUnexpected(
 				ctx,
@@ -335,8 +370,8 @@ func (s *RetentionService) purgeUnfinishedImports(ctx context.Context, now time.
 			}
 		}
 
-		if s.forgetImport != nil {
-			s.forgetImport(ctx, c.IncidentID)
+		if s.importGuard != nil {
+			s.importGuard.ForgetIncident(ctx, c.IncidentID)
 		}
 	}
 

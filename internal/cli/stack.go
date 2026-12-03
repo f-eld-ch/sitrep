@@ -330,7 +330,7 @@ func buildPostgresStack(
 	reviewBackfillPg := newReviewBackfill(incidentSvcPg)
 
 	retentionSvc := service.NewRetentionService(tx, repos, retention, pgstore.WallClock{}, notifier)
-	retentionSvc.WithUnfinishedImports(retention, impCfg.unfinishedMaxAge, importSvc.ForgetIncident)
+	retentionSvc.WithUnfinishedImports(retention, impCfg.unfinishedMaxAge, importSvc)
 
 	if blobs != nil {
 		retentionSvc.WithBlobStore(blobs)
@@ -644,7 +644,7 @@ func buildSQLiteStack(
 	reviewBackfillSq := newReviewBackfill(incidentSvcSq)
 
 	retentionSvc := service.NewRetentionService(tx, repos, retention, clock, notifier)
-	retentionSvc.WithUnfinishedImports(retention, impCfg.unfinishedMaxAge, importSvc.ForgetIncident)
+	retentionSvc.WithUnfinishedImports(retention, impCfg.unfinishedMaxAge, importSvc)
 
 	if blobs != nil {
 		retentionSvc.WithBlobStore(blobs)

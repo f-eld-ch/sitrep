@@ -731,6 +731,7 @@
     "signatureTitleNone": "Non firmato",
     "existsTitle": "Già su questo server",
     "unsupportedTitle": "Serve una versione più recente",
-    "discardNote": "Scartando si rimuove anche l'intervento importato in parte. Succede entro un'ora; fino ad allora resta invisibile."
+    "discardNote": "Scartando si rimuove anche l'intervento importato in parte. Succede entro un'ora; fino ad allora resta invisibile.",
+    "finalizedNote": "L'intervento è stato importato per intero e resta. È fallita solo l'attesa dell'aggiornamento degli elenchi; riprova o chiudi questo."
   }
 }

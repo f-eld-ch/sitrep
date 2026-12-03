@@ -832,9 +832,12 @@ type ImportStatus struct {
 	ProcessedEvents int64
 	TotalEvents     int64
 	IncidentID      *shared.IncidentID
-	Warnings        []string
-	ErrorCode       string
-	ErrorMessage    string
+	// Finalized is true when the incident is complete, even if the import then failed while waiting
+	// for the read models. Only an import that is not finalized leaves a partial, invisible incident.
+	Finalized    bool
+	Warnings     []string
+	ErrorCode    string
+	ErrorMessage string
 }
 
 // ImportService is the driving port for importing incidents.

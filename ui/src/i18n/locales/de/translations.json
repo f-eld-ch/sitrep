@@ -731,6 +731,7 @@
     "signatureTitleNone": "Nicht signiert",
     "existsTitle": "Bereits auf diesem Server",
     "unsupportedTitle": "Neuere Version nötig",
-    "discardNote": "Beim Verwerfen wird auch der teilweise importierte Einsatz entfernt. Das geschieht innerhalb einer Stunde; bis dahin bleibt er unsichtbar."
+    "discardNote": "Beim Verwerfen wird auch der teilweise importierte Einsatz entfernt. Das geschieht innerhalb einer Stunde; bis dahin bleibt er unsichtbar.",
+    "finalizedNote": "Der Einsatz wurde vollständig importiert und bleibt bestehen. Nur das Warten auf die Listen ist fehlgeschlagen; versuche es erneut oder schliesse dies."
   }
 }
