@@ -1,3 +1,10 @@
+## [unreleased]
+
+### ⛰️  Features
+
+- *(ui)* Add the incident-export-import feature flag ([#2219](https://github.com/f-eld-ch/sitrep/issues/2219)) - ([0e88029](https://github.com/f-eld-ch/sitrep/commit/0e88029900290f917617af65e59c029986bcd4f5))
+
+
 ## [26.12.0](https://github.com/f-eld-ch/sitrep/compare/v26.11.9..v26.12.0) - 2026-12-02
 
 ### ⛰️  Features
