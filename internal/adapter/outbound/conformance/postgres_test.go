@@ -11,6 +11,7 @@ import (
 	pgstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/postgres"
 	pgprojection "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/postgres/projection"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
+	pgtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/postgres"
 	pguser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/postgres"
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 	"github.com/f-eld-ch/sitrep/internal/testutil/pgtest"
@@ -58,6 +59,7 @@ func postgresFactory(t *testing.T) *conformance.Backend {
 		GlobalAccess:   pgstore.NewGlobalAccessChecker(pool),
 		Lock:           lock,
 		Users:          pguser.NewRepository(pool),
+		Tours:          pgtour.NewRepository(pool),
 
 		Project: func(ctx context.Context) error {
 			return proj.CatchUp(ctx)
