@@ -12,8 +12,10 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -91,8 +93,15 @@ func NewAggregate(streamType string, id uuid.UUID) (eventsourcing.Aggregate, boo
 	return nil, false
 }
 
-// EventTypes returns the Go type of every event of every aggregate.
-func EventTypes() map[Key]reflect.Type {
+// eventTypes is built once: the aggregates and their registries are immutable, and Decode runs for
+// every event of a bundle, so rebuilding the map each time would cost an allocation storm.
+var eventTypes = sync.OnceValue(buildEventTypes)
+
+// EventTypes returns the Go type of every event of every aggregate. The map is a copy, so the
+// caller may change it.
+func EventTypes() map[Key]reflect.Type { return maps.Clone(eventTypes()) }
+
+func buildEventTypes() map[Key]reflect.Type {
 	out := make(map[Key]reflect.Type)
 
 	for _, f := range factories {
@@ -135,7 +144,7 @@ func Transferable(streamType string) bool { return transferable[streamType] }
 // what a copy that rewrites events needs: silently losing fields written by a newer
 // version would corrupt the copy.
 func Decode(key Key, raw jsontext.Value, strict bool) (any, error) {
-	t, ok := EventTypes()[key]
+	t, ok := eventTypes()[key]
 	if !ok {
 		return nil, fmt.Errorf("eventcatalog: unknown event type %s", key)
 	}

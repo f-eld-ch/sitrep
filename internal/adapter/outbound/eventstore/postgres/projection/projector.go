@@ -678,6 +678,18 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 		span.End()
 	}()
 
+	// The checkpoint is cleared first. While the tables are emptied, Applied must not accept the old
+	// cursor (an import would report done with its data missing). If Reset fails afterwards, the
+	// handler replays from the start, which its idempotent handlers allow.
+	_, err = p.pool.Exec(ctx,
+		`UPDATE eventsourcing.projection_checkpoint
+		 SET version = $1, cursor = NULL
+		 WHERE name = $2`,
+		h.Version(), h.Name())
+	if err != nil {
+		return fmt.Errorf("clear checkpoint %s: %w", h.Name(), err)
+	}
+
 	if err := h.Reset(ctx); err != nil {
 		return fmt.Errorf("reset projection %s: %w", h.Name(), err)
 	}
@@ -689,13 +701,7 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 		return fmt.Errorf("clear dead letters %s: %w", h.Name(), err)
 	}
 
-	_, err = p.pool.Exec(ctx,
-		`UPDATE eventsourcing.projection_checkpoint
-		 SET version = $1, cursor = NULL
-		 WHERE name = $2`,
-		h.Version(), h.Name())
-
-	return err
+	return nil
 }
 
 func (p *Projector) loadCheckpoint(ctx context.Context, name string) (outbound.Cursor, error) {

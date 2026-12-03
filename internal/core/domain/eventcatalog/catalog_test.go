@@ -275,3 +275,13 @@ func TestGoldenEvents(t *testing.T) {
 
 	assert.Len(t, golden, len(eventcatalog.Keys()), "golden samples exist for event types that were removed")
 }
+
+func TestEventTypes_ReturnsACopy(t *testing.T) {
+	first := eventcatalog.EventTypes()
+	n := len(first)
+	require.NotZero(t, n)
+
+	clear(first)
+
+	assert.Len(t, eventcatalog.EventTypes(), n, "changing the result must not change the catalog")
+}
