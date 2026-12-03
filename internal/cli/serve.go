@@ -263,6 +263,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			Schadenplaetze:        s.SchadenplatzSvc,
 			Resources:             s.ResourceSvc,
 			Timeline:              s.TimelineSvc,
+			Tours:                 s.TourSvc,
 			Tiles:                 tileSvc,
 			IncidentAccessChecker: s.IncidentAccessChecker,
 			GlobalAccessChecker:   s.GlobalAccessChecker,

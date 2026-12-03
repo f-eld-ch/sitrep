@@ -54,6 +54,7 @@ type Stack struct {
 	Schadenplaetze        inbound.SchadenplatzService
 	Resources             inbound.ResourceService
 	Timeline              inbound.TimelineService
+	Tours                 inbound.TourService
 	Tiles                 inbound.TileService
 	IncidentAccessChecker outbound.IncidentAccessChecker
 	GlobalAccessChecker   outbound.GlobalAccessChecker
@@ -152,6 +153,7 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 		Schadenplaetze:        stack.Schadenplaetze,
 		Resources:             stack.Resources,
 		Timeline:              stack.Timeline,
+		Tours:                 stack.Tours,
 		IncidentAccessChecker: stack.IncidentAccessChecker,
 		GlobalAccessChecker:   stack.GlobalAccessChecker,
 		AccessQueries:         stack.AccessQueries,
