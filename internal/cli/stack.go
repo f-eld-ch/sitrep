@@ -24,6 +24,9 @@ import (
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
+	inmemtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/inmem"
+	pgtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/postgres"
+	sqtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/sqlite"
 	pguser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/postgres"
 	squser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/sqlite"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
@@ -50,6 +53,7 @@ type stack struct {
 	SchadenplatzSvc       inbound.SchadenplatzService
 	ResourceSvc           inbound.ResourceService
 	TimelineSvc           inbound.TimelineService
+	TourSvc               inbound.TourService
 	Queries               outbound.Queries
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
@@ -300,6 +304,7 @@ func buildPostgresStack(
 		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetze, repos),
 		ResourceSvc:           factory.ResourceService(resources, repos, schadenplaetze),
 		TimelineSvc:           factory.TimelineService(store, queries),
+		TourSvc:               factory.TourService(pgtour.NewRepository(pool)),
 		Queries:               queries,
 		AccessQueries:         pgAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -418,6 +423,7 @@ func buildInmemStack(ctx context.Context, attCfg attachmentConfig) (*stack, erro
 		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeInmem, repos),
 		ResourceSvc:           factory.ResourceService(resourcesInmem, repos, schadenplaetzeInmem),
 		TimelineSvc:           factory.TimelineService(store, queries),
+		TourSvc:               factory.TourService(inmemtour.NewRepository()),
 		Queries:               queries,
 		AccessQueries:         inmemAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -562,6 +568,7 @@ func buildSQLiteStack(
 		SchadenplatzSvc:       factory.SchadenplatzService(schadenplaetzeSq, repos),
 		ResourceSvc:           factory.ResourceService(resourcesSq, repos, schadenplaetzeSq),
 		TimelineSvc:           factory.TimelineService(store, queries),
+		TourSvc:               factory.TourService(sqtour.NewRepository(read, write)),
 		Queries:               queries,
 		AccessQueries:         sqAccessQueries,
 		IncidentAccessChecker: accessChecker,
