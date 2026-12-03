@@ -96,14 +96,16 @@ type attachment struct {
 }
 
 // scanIncident reads the incident's transferable events once and returns the event types used
-// and the attachments that were added and not removed.
+// and the attachments that were added and not removed, with the number of events it counted
+// (events: those that travel; walked: every event of the incident it read, which is what a later
+// pass must stop at so that both passes see the same events).
 func (s *TransferService) scanIncident(
 	ctx context.Context, id shared.IncidentID,
-) (types []string, attachments []attachment, events int64, err error) {
+) (types []string, attachments []attachment, events, walked int64, err error) {
 	seen := map[string]bool{}
 	live := map[shared.AttachmentID]attachment{}
 
-	err = s.forEachEvent(ctx, id, func(batch []eventsourcing.Event) error {
+	walked, err = s.forEachEvent(ctx, id, 0, func(batch []eventsourcing.Event) error {
 		for _, e := range batch {
 			events++
 
@@ -142,7 +144,7 @@ func (s *TransferService) scanIncident(
 		return nil
 	})
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, 0, 0, err
 	}
 
 	for k := range seen {
@@ -166,27 +168,39 @@ func (s *TransferService) scanIncident(
 		}
 	})
 
-	return types, attachments, events, nil
+	return types, attachments, events, walked, nil
 }
 
 // forEachEvent walks the transferable events of an incident in commit order, in batches. Streams
 // that stay on this server (access, transfer audit) are left out.
+//
+// limit, when positive, is the number of events of the incident (of any stream) to walk: the walk
+// stops after that many. Events are only ever appended and are read in commit order, so the first
+// N events are the same on every read, which lets an export read the incident twice (to find what
+// it holds, then to write it) and see exactly the same events even if more are appended in between.
+// It returns how many events it walked.
 func (s *TransferService) forEachEvent(
-	ctx context.Context, id shared.IncidentID, fn func([]eventsourcing.Event) error,
-) error {
+	ctx context.Context, id shared.IncidentID, limit int64, fn func([]eventsourcing.Event) error,
+) (walked int64, err error) {
 	var cursor outbound.Cursor
 
 	for {
 		batch, next, err := s.events.ReadIncident(ctx, uuid.UUID(id), cursor, exportBatchSize)
 		if err != nil {
-			return err
+			return walked, err
 		}
 
 		if len(batch) == 0 {
-			return nil
+			return walked, nil
 		}
 
 		cursor = next
+
+		if limit > 0 && walked+int64(len(batch)) > limit {
+			batch = batch[:limit-walked]
+		}
+
+		walked += int64(len(batch))
 
 		kept := batch[:0:0]
 
@@ -196,12 +210,14 @@ func (s *TransferService) forEachEvent(
 			}
 		}
 
-		if len(kept) == 0 {
-			continue
+		if len(kept) > 0 {
+			if err := fn(kept); err != nil {
+				return walked, err
+			}
 		}
 
-		if err := fn(kept); err != nil {
-			return err
+		if limit > 0 && walked >= limit {
+			return walked, nil
 		}
 	}
 }
@@ -261,7 +277,7 @@ func (s *TransferService) export(
 		return result, err
 	}
 
-	types, attachments, events, err := s.scanIncident(ctx, id)
+	types, attachments, events, walked, err := s.scanIncident(ctx, id)
 	if err != nil {
 		return result, err
 	}
@@ -303,7 +319,9 @@ func (s *TransferService) export(
 		return result, err
 	}
 
-	if err := s.forEachEvent(ctx, id, bw.WriteEvents); err != nil {
+	// The same events as the scan above: what was committed since is not part of this export, so the
+	// header, the events and the list of attachments agree.
+	if _, err := s.forEachEvent(ctx, id, walked, bw.WriteEvents); err != nil {
 		return result, err
 	}
 

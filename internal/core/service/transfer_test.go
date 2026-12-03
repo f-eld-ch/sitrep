@@ -29,6 +29,7 @@ func (denyChecker) Can(context.Context, string, shared.IncidentID, access.Action
 }
 
 type exportStack struct {
+	factory   *service.Factory
 	store     *inmem.EventStore
 	blobs     *memBlobStore
 	incidents inbound.IncidentService
@@ -64,6 +65,7 @@ func newExportStack(t *testing.T, withBlobs bool, checker outbound.IncidentAcces
 	layers := eventstore.NewLayerRepository(store)
 
 	return &exportStack{
+		factory:   factory,
 		store:     store,
 		blobs:     blobs,
 		incidents: factory.IncidentService(incidents, layers),
@@ -219,4 +221,73 @@ func TestTransferService_ExportIncident(t *testing.T) {
 			inbound.ExportOptions{WithAttachments: true}, io.Discard, testActor)
 		require.ErrorIs(t, err, shared.ErrNotSupported)
 	})
+}
+
+// racingStore commits something once the first pass over an incident has reached its end, the way a
+// user would while an export is running.
+type racingStore struct {
+	outbound.EventTransferStore
+	afterFirstPass func()
+	fired          bool
+}
+
+func (r *racingStore) ReadIncident(
+	ctx context.Context, id uuid.UUID, after outbound.Cursor, limit int,
+) ([]eventsourcing.Event, outbound.Cursor, error) {
+	batch, next, err := r.EventTransferStore.ReadIncident(ctx, id, after, limit)
+	if err == nil && len(batch) == 0 && !r.fired {
+		r.fired = true
+		r.afterFirstPass()
+	}
+
+	return batch, next, err
+}
+
+func TestTransferService_AnExportIsASnapshotEvenIfTheIncidentChangesWhileItRuns(t *testing.T) {
+	s := newExportStack(t, true, nil)
+	id, _ := seedExportIncident(t, s, pngBytes)
+
+	racing := &racingStore{EventTransferStore: s.store}
+	racing.afterFirstPass = func() {
+		// While the export runs, somebody records a message and attaches a file to it.
+		msg, err := s.messages.RecordMessage(ctx(), id, "Later", "A", "", "B", "", shared.MediumRadio, nil, testActor)
+		require.NoError(t, err)
+		_, err = s.messages.AttachFile(ctx(), msg.ID, fileInput("later.png", "image/png", pngBytes), testActor)
+		require.NoError(t, err)
+	}
+
+	svc := s.factory.TransferService(
+		racing, bundle.Codec{}, eventstore.NewIncidentRepository(s.store),
+		eventstore.NewIncidentTransferRepository(s.store), "srv-1", "test",
+	)
+
+	var out bytes.Buffer
+
+	res, err := svc.ExportIncident(ctx(), id, inbound.ExportOptions{WithAttachments: true}, &out, testActor)
+	require.NoError(t, err)
+	require.True(t, racing.fired, "the incident changed while the export ran")
+
+	got := readBundle(t, out.Bytes())
+
+	attachments := 0
+
+	for _, e := range got.events {
+		if e.EventType == "AttachmentAdded" {
+			attachments++
+		}
+	}
+
+	assert.Equal(t, 1, attachments, "the attachment that arrived during the export is not in it")
+	assert.Len(t, got.blobs, 1, "and every attachment in it has its file")
+	assert.Zero(t, res.MissingBlobs)
+	assert.Equal(t, res.Events, int64(len(got.events)))
+
+	// The next export has the later changes, and agrees with itself too.
+	var again bytes.Buffer
+
+	res2, err := s.transfer.ExportIncident(ctx(), id, inbound.ExportOptions{WithAttachments: true}, &again, testActor)
+	require.NoError(t, err)
+	assert.Greater(t, res2.Events, res.Events)
+	assert.Equal(t, 2, res2.Blobs)
+	assert.Zero(t, res2.MissingBlobs)
 }
