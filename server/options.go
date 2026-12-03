@@ -56,6 +56,7 @@ type Stack struct {
 	Timeline              inbound.TimelineService
 	Transfer              inbound.TransferService
 	Imports               inbound.ImportService
+	Tours                 inbound.TourService
 	Tiles                 inbound.TileService
 	IncidentAccessChecker outbound.IncidentAccessChecker
 	GlobalAccessChecker   outbound.GlobalAccessChecker
@@ -155,6 +156,7 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 		Resources:             stack.Resources,
 		Timeline:              stack.Timeline,
 		Imports:               stack.Imports,
+		Tours:                 stack.Tours,
 		IncidentAccessChecker: stack.IncidentAccessChecker,
 		GlobalAccessChecker:   stack.GlobalAccessChecker,
 		AccessQueries:         stack.AccessQueries,

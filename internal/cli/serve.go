@@ -329,6 +329,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			Timeline:              s.TimelineSvc,
 			Transfer:              s.TransferSvc,
 			Imports:               s.ImportSvc,
+			Tours:                 s.TourSvc,
 			Tiles:                 tileSvc,
 			IncidentAccessChecker: s.IncidentAccessChecker,
 			GlobalAccessChecker:   s.GlobalAccessChecker,

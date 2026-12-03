@@ -13,6 +13,7 @@ import (
 	inmemstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem"
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem/projection"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
+	inmemtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/inmem"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
 	"github.com/f-eld-ch/sitrep/internal/core/service"
 	"github.com/f-eld-ch/sitrep/internal/platform/identity"
@@ -96,6 +97,7 @@ func newFullStack(t *testing.T) *fullStack {
 		Schadenplaetze:        factory.SchadenplatzService(spRepo, incRepo),
 		Resources:             factory.ResourceService(resRepo, incRepo, spRepo),
 		Timeline:              factory.TimelineService(store, queries),
+		Tours:                 factory.TourService(inmemtour.NewRepository()),
 		Queries:               queries,
 		AccessQueries:         accessQueries,
 		IncidentAccessChecker: accessChecker,

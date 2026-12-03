@@ -1719,6 +1719,25 @@ func (r *mutationResolver) RestoreFeature(ctx context.Context, id string, change
 	return featureStateToModel(state), nil
 }
 
+// RecordTourCompletion is the resolver for the recordTourCompletion field.
+func (r *mutationResolver) RecordTourCompletion(ctx context.Context, tourID string, version int) (*model.TourCompletion, error) {
+	actor, err := identity.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if r.Tours == nil {
+		return nil, shared.ErrForbidden
+	}
+
+	completion, err := r.Tours.RecordTourCompletion(ctx, tourID, version, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	return tourCompletionToModel(completion), nil
+}
+
 // BeginIncidentImport is the resolver for the beginIncidentImport field.
 func (r *mutationResolver) BeginIncidentImport(ctx context.Context) (*model.IncidentImport, error) {
 	actor, err := identity.ActorFrom(ctx)
@@ -2208,6 +2227,30 @@ func (r *queryResolver) DefaultAccess(ctx context.Context) (*model.DefaultAccess
 	}
 
 	return da, nil
+}
+
+// TourCompletions is the resolver for the tourCompletions field.
+func (r *queryResolver) TourCompletions(ctx context.Context) ([]*model.TourCompletion, error) {
+	actor, err := identity.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if r.Tours == nil {
+		return nil, shared.ErrForbidden
+	}
+
+	completions, err := r.Tours.ListTourCompletions(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]*model.TourCompletion, 0, len(completions))
+	for _, c := range completions {
+		out = append(out, tourCompletionToModel(c))
+	}
+
+	return out, nil
 }
 
 // IncidentImportStatus is the resolver for the incidentImportStatus field.

@@ -603,6 +603,13 @@ type Layer {
   features: [Feature!]!
 }
 
+"""The newest version of a tour of the UI that the logged-in user has completed."""
+type TourCompletion {
+  tourId: ID!
+  version: Int!
+  completedAt: DateTime!
+}
+
 # ─── Queries ──────────────────────────────────────────────────────────────────
 
 type Query {
@@ -653,6 +660,9 @@ type Query {
 
   """Current default-access template applied to newly created incidents."""
   defaultAccess: DefaultAccess!
+
+  """The tours of the UI the logged-in user has completed, ordered by tour ID."""
+  tourCompletions: [TourCompletion!]!
 }
 
 # ─── Mutation inputs ──────────────────────────────────────────────────────────
@@ -950,6 +960,13 @@ type Mutation {
   feature gone in between.
   """
   restoreFeature(id: ID!, change: FeatureChangeInput): Feature!
+
+  """
+  Record that the logged-in user completed a version of a tour of the UI, and return the
+  completion as stored: recording an older version than the one stored keeps and returns the
+  newer one. The version must be at least 1.
+  """
+  recordTourCompletion(tourId: ID!, version: Int!): TourCompletion!
 }
 
 # ─── Incident export and import ───────────────────────────────────────────────

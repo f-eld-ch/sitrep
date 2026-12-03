@@ -1185,3 +1185,15 @@ func kpiDurationToModel(s kpi.Stats) *model.KpiDuration {
 		MaxSeconds:    s.Max.Seconds(),
 	}
 }
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Tour mapping
+// ──────────────────────────────────────────────────────────────────────────────
+
+func tourCompletionToModel(c inbound.TourCompletion) *model.TourCompletion {
+	return &model.TourCompletion{
+		TourID:      c.TourID,
+		Version:     c.Version,
+		CompletedAt: c.CompletedAt,
+	}
+}
