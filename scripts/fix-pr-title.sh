@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Normalise Dependabot PR titles so that they pass the conventional commit check.
 #
-# The github-actions entry in .github/dependabot.yml uses the prefix "chore(deps-dev):"
-# together with `include: scope`, which makes Dependabot add a second scope:
+# A fallback and clean-up tool. The PR workflow no longer edits titles (it runs with a read-only
+# token for Dependabot). The github-actions entry in .github/dependabot.yml used the prefix
+# "chore(deps-dev):" together with `include: scope`, which made Dependabot add a second scope:
 #
 #   chore(deps-dev):(deps): bump actions/setup-node from 7.0.0 to 7.1.0
 #
