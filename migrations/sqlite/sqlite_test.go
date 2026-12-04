@@ -59,6 +59,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		"readmodel_message_casualties",
 		"readmodel_resource",
 		"readmodel_schadenplatz",
+		"user_tour_completions",
 		"users",
 	}
 	assertTables(t, db, wantTables)
