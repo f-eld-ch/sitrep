@@ -2,7 +2,17 @@
 
 ### ⛰️  Features
 
+- *(transfer)* Remove unfinished imports ([#2226](https://github.com/f-eld-ch/sitrep/issues/2226)) - ([4522e95](https://github.com/f-eld-ch/sitrep/commit/4522e95cfee8c101514326b41fb012884c480723))
+- *(transfer)* Export and import incidents as signed bundles ([#2220](https://github.com/f-eld-ch/sitrep/issues/2220)) - ([fb71f58](https://github.com/f-eld-ch/sitrep/commit/fb71f58d35ca45037a3482fec3cac40962084314))
 - *(ui)* Add the incident-export-import feature flag ([#2219](https://github.com/f-eld-ch/sitrep/issues/2219)) - ([0e88029](https://github.com/f-eld-ch/sitrep/commit/0e88029900290f917617af65e59c029986bcd4f5))
+
+### ⚙️  Other
+
+- *(deps)* Bump @apollo/client from 4.3.8 to 4.3.9 in /ui ([#2230](https://github.com/f-eld-ch/sitrep/issues/2230)) - ([d80d363](https://github.com/f-eld-ch/sitrep/commit/d80d363370c199e3d775cf8d852eb460e321249e))
+- *(deps)* Bump github.com/klauspost/compress from 1.20.4 to 1.20.5 ([#2229](https://github.com/f-eld-ch/sitrep/issues/2229)) - ([321a2c8](https://github.com/f-eld-ch/sitrep/commit/321a2c836ad4440327c4fd5fbf497322117331d2))
+- *(deps)* Bump the turf group in /ui with 11 updates ([#2223](https://github.com/f-eld-ch/sitrep/issues/2223)) - ([53572fc](https://github.com/f-eld-ch/sitrep/commit/53572fc9da62f910258c63193254282d8fa47485))
+- *(workflows)* Validate PR titles with pull_request instead of pull_request_target ([#2224](https://github.com/f-eld-ch/sitrep/issues/2224)) - ([ca2000e](https://github.com/f-eld-ch/sitrep/commit/ca2000e60065e3e829563fbb6a7f7aa75b195829))
+- *(workflows)* Auto-assign only issues ([#2225](https://github.com/f-eld-ch/sitrep/issues/2225)) - ([071e0f3](https://github.com/f-eld-ch/sitrep/commit/071e0f301d177341814b2730248c9deb36ec932d))
 
 
 ## [26.12.0](https://github.com/f-eld-ch/sitrep/compare/v26.11.9..v26.12.0) - 2026-12-02
