@@ -2884,6 +2884,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@maplibre/maplibre-gl-style-spec@npm:^27.1.0":
+  version: 27.1.0
+  resolution: "@maplibre/maplibre-gl-style-spec@npm:27.1.0"
+  dependencies:
+    "@mapbox/jsonlint-lines-primitives": "npm:^2.0.3"
+    "@mapbox/unitbezier": "npm:^1.0.0"
+    json-stringify-pretty-compact: "npm:^4.0.0"
+    minimist: "npm:^1.2.8"
+    quickselect: "npm:^3.0.0"
+    tinyqueue: "npm:^3.0.0"
+  bin:
+    gl-style-format: dist/gl-style-format.mjs
+    gl-style-migrate: dist/gl-style-migrate.mjs
+    gl-style-validate: dist/gl-style-validate.mjs
+  checksum: 10/08a213598b0232e395bae98da559312bdeca4283667912c666eaf80c4a846b33ced392af98975c106ff96ec7b36f032b3489bc59dfb0faf2889a88bd90d10742
+  languageName: node
+  linkType: hard
+
 "@maplibre/mlt@npm:^1.4.0":
   version: 1.4.0
   resolution: "@maplibre/mlt@npm:1.4.0"
@@ -9245,13 +9263,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"oxlint-tailwindcss@npm:^1.17.2":
-  version: 1.17.2
-  resolution: "oxlint-tailwindcss@npm:1.17.2"
+"oxlint-tailwindcss@npm:^1.17.3":
+  version: 1.17.3
+  resolution: "oxlint-tailwindcss@npm:1.17.3"
   dependencies:
     "@tailwindcss/node": "npm:^4.3.5"
     tailwindcss: "npm:^4.3.5"
-  checksum: 10/05f97692c41fac38dc1affdeecd057472cd08861aef000f47d8aa824727b11175c517a29c7f0f8df37e318d48422ac7739622c513ff5284fc4ec564607b0c0a8
+  checksum: 10/bdb7282a1fa9e824456f33a561c657131c02f925aa443e0753cc909b2b393d19c564e973994bebc76edfaa0cd7da18da2e90687096bbe3e40a61cdd1a51b1878
   languageName: node
   linkType: hard
 
@@ -10772,7 +10790,7 @@ __metadata:
     "@graphql-codegen/client-preset": "npm:^7.0.1"
     "@graphql-codegen/schema-ast": "npm:^7.0.0"
     "@mapbox/mapbox-gl-draw": "npm:~1.5.2"
-    "@maplibre/maplibre-gl-style-spec": "npm:^27.0.0"
+    "@maplibre/maplibre-gl-style-spec": "npm:^27.1.0"
     "@openfeature/core": "npm:^1.12.0"
     "@openfeature/flipt-web-provider": "npm:0.1.6"
     "@openfeature/react-sdk": "npm:^1.4.1"
@@ -10814,7 +10832,7 @@ __metadata:
     ol: "npm:^10.11.0"
     oxfmt: "npm:^0.81.0"
     oxlint: "npm:^1.96.0"
-    oxlint-tailwindcss: "npm:^1.17.2"
+    oxlint-tailwindcss: "npm:^1.17.3"
     oxlint-tsgolint: "npm:^7.0.2009"
     proj4: "npm:^2.23.0"
     react: "npm:^19.3.1"
