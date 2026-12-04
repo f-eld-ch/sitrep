@@ -184,9 +184,14 @@ export type LegacyIconName = keyof typeof LEGACY_ICON_IDS;
  * instead of degrading the feature to the chevron fallback. Adding is safe.
  *
  * `babsFlugzeugabsturz` (the alias of the removed 8333) needs no entry here: the alias
- * now belongs to 8206 in the catalogue itself.
+ * now belongs to 8206 in the catalogue itself. `babsBachAusgetrocknet` is the former alias
+ * of 8206, which showed the plane crash, and is listed so those features keep their icon.
  */
 export const RETIRED_ICON_IDS: Readonly<Record<string, BabsIconId>> = {
   "8333": "8206", // Flugzeugabsturz — duplicate of 8206, removed upstream
   babs8333: "8206",
+  // The old alias of 8206 (published as "Bach ausgetrocknet" although the icon was the plane crash,
+  // so features placed with the plane crash from the technisch bedingte Lagen stored it).
+  // 8112 (the real dried stream) keeps its own alias babsBachAusgetroknet.
+  babsBachAusgetrocknet: "8206",
 };
