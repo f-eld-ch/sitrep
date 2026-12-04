@@ -2,7 +2,7 @@ import { getIcon, isBabsIconId, listIcons } from "@f-eld-ch/babs-core";
 import { describe, expect, it } from "vitest";
 import { aliasFor, resolveIconId } from "./iconResolver";
 import { LEGACY_ATLAS_ICON_KEYS } from "./legacyAtlasKeys";
-import { LEGACY_ICON_IDS } from "./legacyIconNames";
+import { LEGACY_ICON_IDS, RETIRED_ICON_IDS } from "./legacyIconNames";
 
 /**
  * Names that existed in the pre-migration registry but are deliberately unmapped.
@@ -28,17 +28,25 @@ describe("LEGACY_ICON_IDS", () => {
   });
 
   describe("Flugzeugabsturz", () => {
-    it("is mapped, now that the catalogue ships id 8333", () => {
-      // This started life as a self-activating reminder: 8333 did not exist in 0.3.3, so
-      // the assertion below was a no-op that would begin failing the moment the catalogue
-      // gained the id. That happened in 0.4.0 and the mapping was added, so it is now a
-      // plain regression guard.
-      const mappedIds: readonly string[] = Object.values(LEGACY_ICON_IDS);
-      const availableButUnmapped = ["8333"].filter(
-        (id) => isBabsIconId(id) && !mappedIds.includes(id),
+    it("maps to 8206, the plane crash that kept the alias after 8333 was removed upstream", () => {
+      expect(LEGACY_ICON_IDS.Flugzeugabsturz).toBe("8206");
+      expect(getIcon("8206").labels.de).toBe("Flugzeugabsturz");
+    });
+  });
+
+  describe("RETIRED_ICON_IDS", () => {
+    it("maps every retired id onto an id that exists in the catalogue", () => {
+      const invalid = Object.entries(RETIRED_ICON_IDS).filter(([, id]) => !isBabsIconId(id));
+      expect(invalid).toEqual([]);
+    });
+
+    it("never lists an id the catalogue still ships under its own name", () => {
+      // A retired key that is also a live id would shadow the real icon. This holds on
+      // the babs-icons release that removed 8333; the next line documents the intent.
+      const live = Object.keys(RETIRED_ICON_IDS).filter(
+        (key) => isBabsIconId(key) && getIcon(key).id === key && resolveIconId(key) === key,
       );
-      expect(availableButUnmapped).toEqual([]);
-      expect(getIcon("8333").labels.de).toBe("Flugzeugabsturz");
+      expect(live.every((key) => RETIRED_ICON_IDS[key] !== key)).toBe(true);
     });
   });
 

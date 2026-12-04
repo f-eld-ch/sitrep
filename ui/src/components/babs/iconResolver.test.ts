@@ -19,6 +19,15 @@ describe("resolveIconId", () => {
     expect(resolveIconId(value)).toBe("1101");
   });
 
+  it.each([
+    ["the removed id", "8333"],
+    ["the removed export name", "babs8333"],
+    ["the legacy name", "Flugzeugabsturz"],
+    ["the alias", "babsFlugzeugabsturz"],
+  ])("resolves %s of the removed Flugzeugabsturz 8333 to 8206", (_, value) => {
+    expect(resolveIconId(value)).toBe("8206");
+  });
+
   it.each([undefined, "", "gibtEsNicht"])("returns undefined for %j", (value) => {
     expect(resolveIconId(value)).toBeUndefined();
   });
@@ -67,6 +76,12 @@ describe("iconIdentifiers", () => {
     expect(new Set(identifiers).size).toBe(identifiers.length);
   });
 
+  it("includes the ids removed upstream that were replaced by the icon", () => {
+    expect(iconIdentifiers(["8206"])).toEqual(
+      expect.arrayContaining(["8206", "8333", "babs8333", "Flugzeugabsturz"]),
+    );
+  });
+
   it("is empty for no icons", () => {
     expect(iconIdentifiers([])).toEqual([]);
   });
@@ -87,6 +102,15 @@ describe("legacyIconMatchExpression", () => {
 
     for (const stored of ["1101", "babsBeschaedigung", "Beschaedigung"]) {
       expect(pairs.get(stored)).toBe(babsImage("1101"));
+    }
+  });
+
+  it("renders features stored with the removed id 8333 as 8206", () => {
+    const pairs = new Map<unknown, unknown>();
+    for (let i = 2; i < expression.length - 1; i += 2) pairs.set(expression[i], expression[i + 1]);
+
+    for (const stored of ["8333", "babs8333", "Flugzeugabsturz", "babsFlugzeugabsturz"]) {
+      expect(pairs.get(stored)).toBe(babsImage("8206"));
     }
   });
 });

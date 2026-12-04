@@ -140,7 +140,7 @@ export const LEGACY_ICON_IDS = {
   Biounfall: "8212", // Biounfall
   Chemieunfall: "8213", // Chemieunfall
   Oelverschmutzung: "8214", // Oelverschmutzung
-  Flugzeugabsturz: "8333", // Flugzeugabsturz — added upstream in 0.4.0
+  Flugzeugabsturz: "8206", // Flugzeugabsturz — [hand] 8333 was a duplicate and was removed upstream, see RETIRED_ICON_IDS
   Infrastrukturschaden: "8215", // Infrastrukturschaden
   Gebaeudeeinsturz: "8219", // Gebaeudeeinsturz
   Pluenderung: "8301", // Pluenderung
@@ -170,7 +170,23 @@ export type LegacyIconName = keyof typeof LEGACY_ICON_IDS;
  *   (Verschiebung) and 6102a/b (Einsatz), which are the beabsichtigt/durchgeführt
  *   line types already covered by `lineType`.
  *
- * `Flugzeugabsturz` was the last unmapped name and is now resolved: the catalogue gained
- * id 8333 in 0.4.0, so the mapping above closes the final gap. Nothing pickable is
- * unmapped any more.
+ * `Flugzeugabsturz` was the last unmapped name and is now resolved. The catalogue had it
+ * twice (8206 under the technisch bedingte Lagen and 8333 under the gesellschaftlich
+ * bedingte Lagen, the same picture); 8333 was removed upstream and 8206 kept the alias
+ * `babsFlugzeugabsturz`. Nothing pickable is unmapped any more.
  */
+
+/**
+ * Catalogue ids that were removed upstream, mapped onto the id that replaced them.
+ *
+ * FROZEN like {@link LEGACY_ICON_IDS}: a stored `icon` property may still carry one of
+ * these keys (a bare id, or the export name `babs<id>`), so they stay resolvable forever
+ * instead of degrading the feature to the chevron fallback. Adding is safe.
+ *
+ * `babsFlugzeugabsturz` (the alias of the removed 8333) needs no entry here: the alias
+ * now belongs to 8206 in the catalogue itself.
+ */
+export const RETIRED_ICON_IDS: Readonly<Record<string, BabsIconId>> = {
+  "8333": "8206", // Flugzeugabsturz — duplicate of 8206, removed upstream
+  babs8333: "8206",
+};
