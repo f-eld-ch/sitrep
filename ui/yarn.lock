@@ -1420,29 +1420,29 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@f-eld-ch/babs-core@npm:^0.9.0":
-  version: 0.9.0
-  resolution: "@f-eld-ch/babs-core@npm:0.9.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-core%2F0.9.0%2Fc41e34059f204ac912018f7ad6fff916ec4c3756"
-  checksum: 10/2aad4b1d740f2bef97153a900b26714c8738389f3d19eadcaed0bca418b0a247f8af430f17b518b074e8a93dabebde7441e741d57dbce85505cbfa6dfc8cdf53
+"@f-eld-ch/babs-core@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@f-eld-ch/babs-core@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-core%2F1.0.0%2F63a35562458b2cf84a2d3cb60f25f067bbcb1d33"
+  checksum: 10/8c2996446ae0c8a017bfb4d70c4163b626214db245c4761e18b3cb44f162b19068323fca07c5f436dcc90bf0c7f975f2122d69fc15e795042dfd953573f42397
   languageName: node
   linkType: hard
 
-"@f-eld-ch/babs-react@npm:^0.9.0":
-  version: 0.9.0
-  resolution: "@f-eld-ch/babs-react@npm:0.9.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-react%2F0.9.0%2F21d1d4b05e370c767b034557cbc722c82b9f075d"
+"@f-eld-ch/babs-react@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@f-eld-ch/babs-react@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-react%2F1.0.0%2F9a22c5c81d0e6b5c6c2ce5366ba6865fd2a7cd65"
   peerDependencies:
-    "@f-eld-ch/babs-core": 0.9.0
+    "@f-eld-ch/babs-core": 1.0.0
     react: ">=18"
-  checksum: 10/9af33054a2ed60cb030e7ac21d234f9429ef36aa96220aac15ad301d8a9378724c3929f20abbd4ed257ac90a4d05863c82ddaddb18ad4278f8af89bff2cb2c00
+  checksum: 10/c7087a02ca460e843bb19ec62b912bd0552b2b6bfe0ba464e0ee0b1dce1b0e514a468259ef900db755318383f803866ba884688e7111c4388d1f4ba0f6d01c1f
   languageName: node
   linkType: hard
 
-"@f-eld-ch/babs-sprites@npm:^0.9.0":
-  version: 0.9.0
-  resolution: "@f-eld-ch/babs-sprites@npm:0.9.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-sprites%2F0.9.0%2F8590cc0bf84a5e07d72b3c9d45e06692c8e66ec7"
+"@f-eld-ch/babs-sprites@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@f-eld-ch/babs-sprites@npm:1.0.0::__archiveUrl=https%3A%2F%2Fnpm.pkg.github.com%2Fdownload%2F%40f-eld-ch%2Fbabs-sprites%2F1.0.0%2F27d9c246f251493fb25ba9a3afa54bb7f0962a86"
   peerDependencies:
     vite: ">=5"
-  checksum: 10/7307f95b1cdb71cf65b3aed8eed7c5e24750483f5bb41f625745296d36876c89ff3e0f50061fe3b1e25bce2a1937497c8393fa14daf5ebbb5ae60b0beb3861b5
+  checksum: 10/e76d6963b2a7db6256d5aa73bace97b44acb7e2a4604e2213e5c8effd689fa4029af0c34f0a10b19e5053b57ce1edf352dc080f71d20340ef97a05a84b6ab101
   languageName: node
   linkType: hard
 
@@ -10776,9 +10776,9 @@ __metadata:
   resolution: "sitrep@workspace:."
   dependencies:
     "@apollo/client": "npm:^4.3.9"
-    "@f-eld-ch/babs-core": "npm:^0.9.0"
-    "@f-eld-ch/babs-react": "npm:^0.9.0"
-    "@f-eld-ch/babs-sprites": "npm:^0.9.0"
+    "@f-eld-ch/babs-core": "npm:^1.0.0"
+    "@f-eld-ch/babs-react": "npm:^1.0.0"
+    "@f-eld-ch/babs-sprites": "npm:^1.0.0"
     "@fast-check/vitest": "npm:^0.6.1"
     "@flipt-io/flipt-client-js": "npm:0.7.0"
     "@fortawesome/fontawesome-svg-core": "npm:^7.3.1"
