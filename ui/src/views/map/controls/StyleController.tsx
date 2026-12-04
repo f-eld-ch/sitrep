@@ -159,7 +159,7 @@ function StyleController() {
             title={disabled ? t("styleController.notAvailableOffline") : undefined}
           >
             <span
-              className={`capitalize ${style.name === s.name ? "text-primary font-semibold" : ""}`}
+              className={`capitalize ${style.name === s.name ? "font-semibold text-primary" : ""}`}
             >
               {t(`styleController.${s.name}`)}
             </span>
