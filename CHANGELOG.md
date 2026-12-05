@@ -6,8 +6,17 @@
 - *(transfer)* Export and import incidents as signed bundles ([#2220](https://github.com/f-eld-ch/sitrep/issues/2220)) - ([fb71f58](https://github.com/f-eld-ch/sitrep/commit/fb71f58d35ca45037a3482fec3cac40962084314))
 - *(ui)* Add the incident-export-import feature flag ([#2219](https://github.com/f-eld-ch/sitrep/issues/2219)) - ([0e88029](https://github.com/f-eld-ch/sitrep/commit/0e88029900290f917617af65e59c029986bcd4f5))
 
+### 🐛 Bug Fixes
+
+- *(ui)* Bump babs-icons to 1.0.0 and remap removed Flugzeugabsturz ids ([#2232](https://github.com/f-eld-ch/sitrep/issues/2232)) - ([2baed40](https://github.com/f-eld-ch/sitrep/commit/2baed406cf7d4a85b368796512a9b86a45c80a20))
+
 ### ⚙️  Other
 
+- *(deps)* Bump dompurify ([#2239](https://github.com/f-eld-ch/sitrep/issues/2239)) - ([49dde11](https://github.com/f-eld-ch/sitrep/commit/49dde11b0aae2ed4e740e5b03a062236f7725a7f))
+- *(deps)* Bump i18next from 27.2.10 to 27.2.11 in /ui ([#2237](https://github.com/f-eld-ch/sitrep/issues/2237)) - ([74ea801](https://github.com/f-eld-ch/sitrep/commit/74ea801e55e600ba632f86202d39408e2650dc6b))
+- *(deps)* Bump github.com/zitadel/oidc/v3 from 3.53.0 to 3.53.2 ([#2233](https://github.com/f-eld-ch/sitrep/issues/2233)) - ([dc66e86](https://github.com/f-eld-ch/sitrep/commit/dc66e868895845befbec3274800f6dd3f888a610))
+- *(deps)* Bump modernc.org/sqlite from 1.63.0 to 1.64.0 ([#2234](https://github.com/f-eld-ch/sitrep/issues/2234)) - ([1f5ff9b](https://github.com/f-eld-ch/sitrep/commit/1f5ff9b44629f1b65b1f465688c8d9b9d8fda9ad))
+- *(deps)* Bump maplibre-gl from 6.20.0 to 6.21.0 in /ui ([#2238](https://github.com/f-eld-ch/sitrep/issues/2238)) - ([120fc6d](https://github.com/f-eld-ch/sitrep/commit/120fc6d00e71354a242d1e5eeaec199f7a609bf5))
 - *(deps)* Bump @apollo/client from 4.3.8 to 4.3.9 in /ui ([#2230](https://github.com/f-eld-ch/sitrep/issues/2230)) - ([d80d363](https://github.com/f-eld-ch/sitrep/commit/d80d363370c199e3d775cf8d852eb460e321249e))
 - *(deps)* Bump github.com/klauspost/compress from 1.20.4 to 1.20.5 ([#2229](https://github.com/f-eld-ch/sitrep/issues/2229)) - ([321a2c8](https://github.com/f-eld-ch/sitrep/commit/321a2c836ad4440327c4fd5fbf497322117331d2))
 - *(deps)* Bump the turf group in /ui with 11 updates ([#2223](https://github.com/f-eld-ch/sitrep/issues/2223)) - ([53572fc](https://github.com/f-eld-ch/sitrep/commit/53572fc9da62f910258c63193254282d8fa47485))
