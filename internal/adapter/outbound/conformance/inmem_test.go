@@ -9,6 +9,7 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem"
 	inmemproj "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem/projection"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
+	inmemtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/inmem"
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 )
 
@@ -53,6 +54,7 @@ func inmemFactory(t *testing.T) *conformance.Backend {
 		IncidentAccess: incidentAccess,
 		GlobalAccess:   globalAccess,
 		Lock:           lock,
+		Tours:          inmemtour.NewRepository(),
 
 		Project: func(ctx context.Context) error {
 			return projector.CatchUp(ctx)

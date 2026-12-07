@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -105,4 +106,22 @@ type IncidentTransferRepository interface {
 	// Load returns shared.ErrNotFound while the incident has never been exported or imported.
 	Load(ctx context.Context, incidentID shared.IncidentID) (*transfer.IncidentTransfer, error)
 	Save(ctx context.Context, a *transfer.IncidentTransfer) (Cursor, error)
+}
+
+// TourCompletion is the newest version of a tour of the UI that a user has completed.
+type TourCompletion struct {
+	TourID      string
+	Version     int
+	CompletedAt time.Time
+}
+
+// TourCompletionRepository persists which tours of the UI each user has completed.
+// Like users, completions are not event-sourced — the table is keyed on sub and tour.
+type TourCompletionRepository interface {
+	// ListTourCompletions returns the tours the user has completed, ordered by tour ID.
+	ListTourCompletions(ctx context.Context, sub string) ([]TourCompletion, error)
+	// SaveTourCompletion records that the user completed the given version of a tour at the given time.
+	// A tour keeps the newest version completed and when it was first completed: completing the same
+	// or an older version again changes nothing.
+	SaveTourCompletion(ctx context.Context, sub, tourID string, version int, at time.Time) error
 }

@@ -15,6 +15,7 @@ import (
 	sqstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite"
 	sqprojection "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite/projection"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
+	sqtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/sqlite"
 	squser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/sqlite"
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 	sqlitemig "github.com/f-eld-ch/sitrep/migrations/sqlite"
@@ -115,6 +116,7 @@ func sqliteFactory(t *testing.T) *conformance.Backend {
 		GlobalAccess:   globalChecker,
 		Lock:           lock,
 		Users:          userRepo,
+		Tours:          sqtour.NewRepository(read, write),
 
 		Project: func(ctx context.Context) error {
 			return proj.CatchUp(ctx)
