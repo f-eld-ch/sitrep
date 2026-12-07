@@ -616,6 +616,13 @@ type SchadenplatzCasualtyEntry struct {
 	Eingeschlossene int    `json:"eingeschlossene"`
 }
 
+// The newest version of a tour of the UI that the logged-in user has completed.
+type TourCompletion struct {
+	TourID      string    `json:"tourId"`
+	Version     int       `json:"version"`
+	CompletedAt time.Time `json:"completedAt"`
+}
+
 type TriageMessageInput struct {
 	Triage   TriageStatus   `json:"triage"`
 	Priority PriorityStatus `json:"priority"`
