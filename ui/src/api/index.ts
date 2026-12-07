@@ -145,6 +145,10 @@ export {
 export type { CasualtyDeltas as SchadenplatzCasualtyDeltas } from "./schadenplatz";
 export { useCreateSchadenplatz, useRecordCasualties } from "./schadenplatz";
 
+// Completed tours of the UI
+export type { RecordTourCompletionArgs, TourCompletionsData } from "./tour";
+export { useRecordTourCompletion, useTourCompletions } from "./tour";
+
 // Layer aggregate
 export type {
   AddFeatureArgs,

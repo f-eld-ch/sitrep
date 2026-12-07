@@ -44,3 +44,4 @@ export type {
   Triage,
 } from "./journal";
 export { Medium, PriorityStatus, TriageStatus } from "./journal";
+export type { TourCompletion } from "./tour";

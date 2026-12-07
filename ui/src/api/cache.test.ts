@@ -52,6 +52,17 @@ describe("cache identity", () => {
 
     expect(id).toBe('DefaultAccessGrant:{"principalKind":"GROUP","principalId":"g-1"}');
   });
+
+  it("identifies a tour completion by tour", () => {
+    const id = cache.identify({
+      __typename: "TourCompletion",
+      tourId: "incident-list",
+      version: 1,
+      completedAt: "2026-12-01T10:00:00Z",
+    });
+
+    expect(id).toBe('TourCompletion:{"tourId":"incident-list"}');
+  });
 });
 
 describe("layer features", () => {
