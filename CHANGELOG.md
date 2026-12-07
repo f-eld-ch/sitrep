@@ -2,6 +2,10 @@
 
 ### ⛰️  Features
 
+- *(tour)* Add the GraphQL API for completed UI tours ([#2228](https://github.com/f-eld-ch/sitrep/issues/2228)) - ([5c341cf](https://github.com/f-eld-ch/sitrep/commit/5c341cf8a7f47702cd0286afb5ee0279bf1f7d50))
+- *(tour)* Add the service for completed UI tours ([#2221](https://github.com/f-eld-ch/sitrep/issues/2221)) - ([a4aa1a4](https://github.com/f-eld-ch/sitrep/commit/a4aa1a414cb2a477fdb1fa2fbd520810f8f321ce))
+- *(tour)* Add the repository of completed UI tours ([#2209](https://github.com/f-eld-ch/sitrep/issues/2209)) - ([1a4fe67](https://github.com/f-eld-ch/sitrep/commit/1a4fe675e6ada8bd30534e60f94068338043fdfc))
+- *(tour)* Add the table of completed UI tours ([#2208](https://github.com/f-eld-ch/sitrep/issues/2208)) - ([719c59f](https://github.com/f-eld-ch/sitrep/commit/719c59fb72359521a015d79f5cafc28ff82ac22d))
 - *(transfer)* Remove unfinished imports ([#2226](https://github.com/f-eld-ch/sitrep/issues/2226)) - ([4522e95](https://github.com/f-eld-ch/sitrep/commit/4522e95cfee8c101514326b41fb012884c480723))
 - *(transfer)* Export and import incidents as signed bundles ([#2220](https://github.com/f-eld-ch/sitrep/issues/2220)) - ([fb71f58](https://github.com/f-eld-ch/sitrep/commit/fb71f58d35ca45037a3482fec3cac40962084314))
 - *(ui)* Add the incident-export-import feature flag ([#2219](https://github.com/f-eld-ch/sitrep/issues/2219)) - ([0e88029](https://github.com/f-eld-ch/sitrep/commit/0e88029900290f917617af65e59c029986bcd4f5))
