@@ -32,6 +32,9 @@ import (
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
 	pgqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
+	inmemtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/inmem"
+	pgtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/postgres"
+	sqtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/sqlite"
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/bundle"
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/transfer/staging"
 	pguser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/postgres"
@@ -65,6 +68,7 @@ type stack struct {
 	TransferSvc           inbound.TransferService
 	ImportSvc             *service.ImportService
 	InstanceKeySvc        *service.InstanceKeyService
+	TourSvc               inbound.TourService
 	Queries               outbound.Queries
 	AccessQueries         outbound.AccessQueries
 	IncidentAccessChecker outbound.IncidentAccessChecker
@@ -382,6 +386,7 @@ func buildPostgresStack(
 		TransferSvc:           transferSvc,
 		ImportSvc:             importSvc,
 		InstanceKeySvc:        keySvc,
+		TourSvc:               factory.TourService(pgtour.NewRepository(pool)),
 		Queries:               queries,
 		AccessQueries:         pgAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -522,6 +527,7 @@ func buildInmemStack(
 		TransferSvc:           transferSvc,
 		ImportSvc:             importSvc,
 		InstanceKeySvc:        keySvc,
+		TourSvc:               factory.TourService(inmemtour.NewRepository()),
 		Queries:               queries,
 		AccessQueries:         inmemAccessQueries,
 		IncidentAccessChecker: accessChecker,
@@ -694,6 +700,7 @@ func buildSQLiteStack(
 		TransferSvc:           transferSvc,
 		ImportSvc:             importSvc,
 		InstanceKeySvc:        keySvc,
+		TourSvc:               factory.TourService(sqtour.NewRepository(read, write)),
 		Queries:               queries,
 		AccessQueries:         sqAccessQueries,
 		IncidentAccessChecker: accessChecker,
