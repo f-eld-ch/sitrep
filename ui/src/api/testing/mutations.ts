@@ -46,6 +46,7 @@ export function newCache(): InMemoryCache {
           globalRoles: replace,
           groupMembers: replace,
           defaultAccess: replace,
+          tourCompletions: replace,
         },
       },
     },
