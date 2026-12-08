@@ -10,7 +10,7 @@ import (
 	"time"
 
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
-	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/securecookie"
@@ -467,8 +467,8 @@ func (o *OIDCClient) RequireLogin(next echo.HandlerFunc) echo.HandlerFunc {
 
 		span := trace.SpanFromContext(c.Request().Context())
 		span.SetAttributes(
-			semconv.EnduserID(userInfo.Email),
-			semconv.EnduserPseudoID(userInfo.User),
+			semconv.UserEmail(userInfo.Email),
+			semconv.UserID(userInfo.User),
 			semconv.SessionID(userInfo.SessionID),
 		)
 
