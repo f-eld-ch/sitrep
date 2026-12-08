@@ -8,6 +8,7 @@ import "./tailwind.css";
 import { ApolloProvider } from "@apollo/client/react";
 import { default as client } from "client";
 import { Spinner } from "components";
+import { TourProvider } from "components/tour";
 import { useTranslation } from "react-i18next";
 import { IncidentContextProvider, UserProvider } from "utils";
 import { useDarkMode } from "utils/useDarkMode";
@@ -264,7 +265,9 @@ function App() {
         <ApolloProvider client={client}>
           <FeatureFlagProvider>
             <IncidentContextProvider>
-              <RouterProvider router={router} />
+              <TourProvider>
+                <RouterProvider router={router} />
+              </TourProvider>
             </IncidentContextProvider>
           </FeatureFlagProvider>
         </ApolloProvider>
