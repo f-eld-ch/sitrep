@@ -478,7 +478,10 @@ func TestImportService_WaitsForTheReadModelsAsAStepOfItsOwn(t *testing.T) {
 	st, err := s.imp.GetImportStatus(ctx(), id, testActor)
 	require.NoError(t, err)
 	assert.Nil(t, st.IncidentID, "the result is only handed out once the read models are ready")
-	assert.Positive(t, progress.cursors.Load(), "it waits for the position of what it wrote")
+	// The state is saved before the first poll, so the poll may not have happened yet.
+	require.Eventually(t, func() bool {
+		return progress.cursors.Load() > 0
+	}, 5*time.Second, time.Millisecond, "it waits for the position of what it wrote")
 
 	progress.released.Store(true)
 	s.imp.Wait()
