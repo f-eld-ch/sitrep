@@ -328,6 +328,14 @@
   "updateNotification": "A new version is available. Please refresh the page with the refresh button.",
   "viewChangelog": "Show changelog",
   "documentation": "Documentation",
+  "tour": {
+    "start": "Tour of this page",
+    "next": "Next",
+    "previous": "Back",
+    "done": "Done",
+    "close": "Close the tour",
+    "progress": "{{current}} of {{total}}"
+  },
   "reloadNow": "Reload now",
   "applyNextVisit": "Use on your next visit",
   "later": "Later",
