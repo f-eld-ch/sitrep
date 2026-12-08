@@ -2,6 +2,7 @@
 
 ### ⛰️  Features
 
+- *(api)* Add the API layer for completed UI tours ([#2240](https://github.com/f-eld-ch/sitrep/issues/2240)) - ([babe584](https://github.com/f-eld-ch/sitrep/commit/babe5846d21acc8311154092c3adc2b6520d7719))
 - *(tour)* Add the GraphQL API for completed UI tours ([#2228](https://github.com/f-eld-ch/sitrep/issues/2228)) - ([5c341cf](https://github.com/f-eld-ch/sitrep/commit/5c341cf8a7f47702cd0286afb5ee0279bf1f7d50))
 - *(tour)* Add the service for completed UI tours ([#2221](https://github.com/f-eld-ch/sitrep/issues/2221)) - ([a4aa1a4](https://github.com/f-eld-ch/sitrep/commit/a4aa1a414cb2a477fdb1fa2fbd520810f8f321ce))
 - *(tour)* Add the repository of completed UI tours ([#2209](https://github.com/f-eld-ch/sitrep/issues/2209)) - ([1a4fe67](https://github.com/f-eld-ch/sitrep/commit/1a4fe675e6ada8bd30534e60f94068338043fdfc))
@@ -12,10 +13,14 @@
 
 ### 🐛 Bug Fixes
 
+- *(service)* Wait for the projection poll in the import wait test ([#2247](https://github.com/f-eld-ch/sitrep/issues/2247)) - ([9c8e3d0](https://github.com/f-eld-ch/sitrep/commit/9c8e3d02e9d1f78276ecb3693a7838659b75f34f))
 - *(ui)* Bump babs-icons to 1.0.0 and remap removed Flugzeugabsturz ids ([#2232](https://github.com/f-eld-ch/sitrep/issues/2232)) - ([2baed40](https://github.com/f-eld-ch/sitrep/commit/2baed406cf7d4a85b368796512a9b86a45c80a20))
 
 ### ⚙️  Other
 
+- *(deps)* Upgrade otel semconv to v1.45.0 ([#2246](https://github.com/f-eld-ch/sitrep/issues/2246)) - ([393fc76](https://github.com/f-eld-ch/sitrep/commit/393fc76f3029b6bb7e4a92ab678b5d4561401922))
+- *(deps)* Bump the otel group with 9 updates ([#2241](https://github.com/f-eld-ch/sitrep/issues/2241)) - ([9c68287](https://github.com/f-eld-ch/sitrep/commit/9c682877c3c8c809897977e93cc2a21cc8ea4faa))
+- *(deps)* Bump github.com/exaring/otelpgx from 0.13.0 to 0.14.0 ([#2242](https://github.com/f-eld-ch/sitrep/issues/2242)) - ([27847da](https://github.com/f-eld-ch/sitrep/commit/27847da4f866543a689aff4dcee3cccb82e662b3))
 - *(deps)* Bump dompurify ([#2239](https://github.com/f-eld-ch/sitrep/issues/2239)) - ([49dde11](https://github.com/f-eld-ch/sitrep/commit/49dde11b0aae2ed4e740e5b03a062236f7725a7f))
 - *(deps)* Bump i18next from 27.2.10 to 27.2.11 in /ui ([#2237](https://github.com/f-eld-ch/sitrep/issues/2237)) - ([74ea801](https://github.com/f-eld-ch/sitrep/commit/74ea801e55e600ba632f86202d39408e2650dc6b))
 - *(deps)* Bump github.com/zitadel/oidc/v3 from 3.53.0 to 3.53.2 ([#2233](https://github.com/f-eld-ch/sitrep/issues/2233)) - ([dc66e86](https://github.com/f-eld-ch/sitrep/commit/dc66e868895845befbec3274800f6dd3f888a610))
