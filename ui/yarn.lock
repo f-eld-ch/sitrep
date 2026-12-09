@@ -1446,14 +1446,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fast-check/vitest@npm:^0.6.1":
-  version: 0.6.1
-  resolution: "@fast-check/vitest@npm:0.6.1"
+"@fast-check/vitest@npm:^0.6.2":
+  version: 0.6.2
+  resolution: "@fast-check/vitest@npm:0.6.2"
   dependencies:
     fast-check: "npm:^4.10.3 || >=5.0.0-alpha <5.0.0 || ^5.0.0"
   peerDependencies:
     vitest: ^4.1.0 || ^5.0.0
-  checksum: 10/b17342e67645039120c152112dee4d88f93676154d3b956e8a9f2c439e50996bf932da6a9e2326c377cd430e6ad6f80a259d5cdcc5b2001c51645c37f49cbf16
+  checksum: 10/962eeea611a54bee5caddffef9a9779cd32d2efe1e970b99fec572bd087bb6f9ae1560c80a898d91f7dd0d38c4d58d20a83929dea94017f76293aca2316d87af
   languageName: node
   linkType: hard
 
@@ -2884,9 +2884,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@maplibre/maplibre-gl-style-spec@npm:^27.1.0":
-  version: 27.1.0
-  resolution: "@maplibre/maplibre-gl-style-spec@npm:27.1.0"
+"@maplibre/maplibre-gl-style-spec@npm:^27.2.0":
+  version: 27.2.0
+  resolution: "@maplibre/maplibre-gl-style-spec@npm:27.2.0"
   dependencies:
     "@mapbox/jsonlint-lines-primitives": "npm:^2.0.3"
     "@mapbox/unitbezier": "npm:^1.0.0"
@@ -2898,7 +2898,7 @@ __metadata:
     gl-style-format: dist/gl-style-format.mjs
     gl-style-migrate: dist/gl-style-migrate.mjs
     gl-style-validate: dist/gl-style-validate.mjs
-  checksum: 10/08a213598b0232e395bae98da559312bdeca4283667912c666eaf80c4a846b33ced392af98975c106ff96ec7b36f032b3489bc59dfb0faf2889a88bd90d10742
+  checksum: 10/3916a64514d4e02fb07c25f71163cc3245cfb96b1037a0d1dd7e5d4583cadbbf26e3f4ab4df60792f0b3635227fb4cb4a1328151fad1b94bf925e452c07cd254
   languageName: node
   linkType: hard
 
@@ -10779,7 +10779,7 @@ __metadata:
     "@f-eld-ch/babs-core": "npm:^1.0.0"
     "@f-eld-ch/babs-react": "npm:^1.0.0"
     "@f-eld-ch/babs-sprites": "npm:^1.0.0"
-    "@fast-check/vitest": "npm:^0.6.1"
+    "@fast-check/vitest": "npm:^0.6.2"
     "@flipt-io/flipt-client-js": "npm:0.7.0"
     "@fortawesome/fontawesome-svg-core": "npm:^7.3.1"
     "@fortawesome/free-brands-svg-icons": "npm:^7.3.1"
@@ -10790,7 +10790,7 @@ __metadata:
     "@graphql-codegen/client-preset": "npm:^7.0.1"
     "@graphql-codegen/schema-ast": "npm:^7.0.0"
     "@mapbox/mapbox-gl-draw": "npm:~1.5.2"
-    "@maplibre/maplibre-gl-style-spec": "npm:^27.1.0"
+    "@maplibre/maplibre-gl-style-spec": "npm:^27.2.0"
     "@openfeature/core": "npm:^1.12.0"
     "@openfeature/flipt-web-provider": "npm:0.1.6"
     "@openfeature/react-sdk": "npm:^1.4.1"
