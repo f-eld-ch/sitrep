@@ -113,7 +113,7 @@ func setupOpenTelemetry(ctx context.Context, disabled bool) (shutdown func(conte
 	otel.SetLoggerProvider(loggerProvider)
 
 	err = runtime.Start(
-		runtime.WithMinimumReadMemStatsInterval(5*time.Second),
+		runtime.WithMinimumRefreshInterval(5*time.Second),
 		runtime.WithMeterProvider(meterProvider),
 	)
 	if err != nil {
