@@ -1,4 +1,4 @@
-## [unreleased]
+## [26.12.1](https://github.com/f-eld-ch/sitrep/compare/v26.12.0..v26.12.1) - 2026-12-09
 
 ### ⛰️  Features
 
@@ -18,6 +18,9 @@
 
 ### ⚙️  Other
 
+- *(deps)* Bump the otel group across 1 directory with 3 updates ([#2248](https://github.com/f-eld-ch/sitrep/issues/2248)) - ([3749a51](https://github.com/f-eld-ch/sitrep/commit/3749a519c0898a07f14985d7559d9e7522337296))
+- *(deps)* Bump golang.org/x/sys from 0.50.0 to 0.51.0 ([#2251](https://github.com/f-eld-ch/sitrep/issues/2251)) - ([5f36880](https://github.com/f-eld-ch/sitrep/commit/5f36880f2a31aecc7819c42539a516ae54d7cf71))
+- *(deps)* Bump golang.org/x/crypto from 0.59.0 to 0.60.0 ([#2249](https://github.com/f-eld-ch/sitrep/issues/2249)) - ([91d41c8](https://github.com/f-eld-ch/sitrep/commit/91d41c8140a9d0a518638ab1f0c1a1746ce2e943))
 - *(deps)* Upgrade otel semconv to v1.45.0 ([#2246](https://github.com/f-eld-ch/sitrep/issues/2246)) - ([393fc76](https://github.com/f-eld-ch/sitrep/commit/393fc76f3029b6bb7e4a92ab678b5d4561401922))
 - *(deps)* Bump the otel group with 9 updates ([#2241](https://github.com/f-eld-ch/sitrep/issues/2241)) - ([9c68287](https://github.com/f-eld-ch/sitrep/commit/9c682877c3c8c809897977e93cc2a21cc8ea4faa))
 - *(deps)* Bump github.com/exaring/otelpgx from 0.13.0 to 0.14.0 ([#2242](https://github.com/f-eld-ch/sitrep/issues/2242)) - ([27847da](https://github.com/f-eld-ch/sitrep/commit/27847da4f866543a689aff4dcee3cccb82e662b3))
