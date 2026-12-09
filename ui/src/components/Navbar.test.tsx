@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { IncidentContext, UserContext } from "utils";
 import { afterEach, vi } from "vitest";
 import Navbar from "./Navbar";
+import { TourContext } from "./tour";
 
 const mockDispatch = vi.fn();
 
@@ -279,6 +280,52 @@ describe("Navbar Component", () => {
           .getAllByRole("link")
           .some((a) => a.getAttribute("href") === "/incident/inc-1/dashboard"),
       ).toBe(true);
+    });
+  });
+
+  describe("Tour button", () => {
+    const start = vi.fn();
+    const tour = { id: "incident-list", version: 1, steps: [] };
+
+    const renderWithTour = (current: typeof tour | null) =>
+      render(
+        <UserContext.Provider value={{ state: userState, dispatch: mockDispatch }}>
+          <TourContext.Provider value={{ tour: current, register: () => () => {}, start }}>
+            <MemoryRouter initialEntries={["/"]}>
+              <Routes>
+                <Route path="/" element={<Navbar />} />
+              </Routes>
+            </MemoryRouter>
+          </TourContext.Provider>
+        </UserContext.Provider>,
+      );
+
+    it("starts the page's tour, on desktop and in the mobile menu", () => {
+      renderWithTour(tour);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      const buttons = screen.getAllByRole("button", { name: "tour.start" });
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) fireEvent.click(button);
+
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+
+    it("closes the mobile menu when it starts the tour from there", () => {
+      renderWithTour(tour);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      const menu = screen.getByTestId("navbar-menu");
+      fireEvent.click(within(menu).getByRole("button", { name: "tour.start" }));
+
+      expect(screen.queryByTestId("navbar-menu")).not.toBeInTheDocument();
+    });
+
+    it("is hidden on a page without a tour", () => {
+      renderWithTour(null);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      expect(screen.queryByRole("button", { name: "tour.start" })).not.toBeInTheDocument();
     });
   });
 

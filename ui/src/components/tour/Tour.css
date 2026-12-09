@@ -1,0 +1,72 @@
+@import "driver.js/dist/driver.css";
+
+/* The tour popover in the app's colours and font; the tokens follow light and dark mode. */
+.driver-popover.sitrep-tour {
+  font-family: var(--sitrep-font-sans);
+  color: var(--sitrep-fg);
+  background-color: var(--sitrep-bg-elevated);
+  border: 1px solid var(--sitrep-line);
+  border-radius: 0.75rem;
+  max-width: 22rem;
+  padding: 1rem;
+}
+
+.sitrep-tour .driver-popover-title {
+  font-size: 1rem;
+}
+
+.sitrep-tour .driver-popover-description {
+  font-size: 0.875rem;
+}
+
+.sitrep-tour .driver-popover-progress-text {
+  color: var(--sitrep-fg-muted);
+  font-size: 0.75rem;
+}
+
+.sitrep-tour .driver-popover-close-btn {
+  color: var(--sitrep-fg-muted);
+}
+
+.sitrep-tour .driver-popover-close-btn:hover,
+.sitrep-tour .driver-popover-close-btn:focus-visible {
+  color: var(--sitrep-fg);
+}
+
+.sitrep-tour .driver-popover-footer-btn {
+  font-family: var(--sitrep-font-sans);
+  font-size: 0.8125rem;
+  color: var(--sitrep-fg);
+  background-color: var(--sitrep-bg-elevated);
+  border: 1px solid var(--sitrep-line);
+  border-radius: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  text-shadow: none;
+}
+
+.sitrep-tour .driver-popover-footer-btn:hover,
+.sitrep-tour .driver-popover-footer-btn:focus-visible {
+  background-color: var(--sitrep-bg-subtle);
+}
+
+.sitrep-tour .driver-popover-next-btn,
+.sitrep-tour .driver-popover-next-btn:hover,
+.sitrep-tour .driver-popover-next-btn:focus-visible {
+  color: white;
+  background-color: var(--sitrep-color-dodger-blue);
+  border-color: var(--sitrep-color-dodger-blue);
+}
+
+/* Only the side of the arrow that points at the element is coloured. */
+.sitrep-tour .driver-popover-arrow-side-left {
+  border-left-color: var(--sitrep-bg-elevated);
+}
+.sitrep-tour .driver-popover-arrow-side-right {
+  border-right-color: var(--sitrep-bg-elevated);
+}
+.sitrep-tour .driver-popover-arrow-side-top {
+  border-top-color: var(--sitrep-bg-elevated);
+}
+.sitrep-tour .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--sitrep-bg-elevated);
+}

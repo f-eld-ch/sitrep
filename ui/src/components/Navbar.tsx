@@ -1,4 +1,4 @@
-import { faCalendar, faClock } from "@fortawesome/free-regular-svg-icons";
+import { faCalendar, faCircleQuestion, faClock } from "@fortawesome/free-regular-svg-icons";
 import {
   faArrowsToEye,
   faRectangleList,
@@ -38,6 +38,7 @@ import { IncidentContext, UserContext } from "utils";
 import { useDarkMode } from "utils/useDarkMode";
 import { CURRENT_SHA, CURRENT_VERSION, DOCUMENTATION_URL, buildChangelogUrl } from "utils/version";
 import LanguageSwitcher from "./LanguageSwitcher";
+import { TourContext } from "./tour";
 
 const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false }) => {
   const [isMenuActive, setIsMenuActive] = useState<boolean>(isActive);
@@ -140,6 +141,7 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
           </div>
           {/* end — clock hides first via container query, user dropdown never shrinks */}
           <div className="flex shrink-0 flex-row items-stretch lg:ml-auto">
+            <TourButton className="flex items-center px-3 hover:bg-bg-subtle" />
             <CurrentTime />
             <UserNavBar />
           </div>
@@ -375,6 +377,12 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
               <span>{t("divisionsNames.Karte.description")}</span>
             </NavLink>
           )}
+          {/* The open menu would cover what the tour points at. */}
+          <TourButton
+            className="flex w-full items-center gap-2 px-4 py-2 hover:bg-bg-subtle"
+            withLabel
+            onStart={() => setIsMenuActive(false)}
+          />
           {/* User settings */}
           <UserNavBar />
         </div>
@@ -395,6 +403,38 @@ function DarkModeSwitcher() {
     >
       <FontAwesomeIcon icon={isDarkMode ? faMoon : faSun} />
       <span>{isDarkMode ? "Dark" : "Light"}</span>
+    </button>
+  );
+}
+
+/** Starts the tour of the page on screen; not shown when the page has none. */
+function TourButton({
+  className,
+  withLabel = false,
+  onStart,
+}: {
+  className: string;
+  withLabel?: boolean;
+  onStart?: () => void;
+}) {
+  const { tour, start } = useContext(TourContext);
+  const { t } = useTranslation();
+
+  if (!tour) return;
+
+  return (
+    <button
+      type="button"
+      className={className}
+      title={t("tour.start")}
+      aria-label={t("tour.start")}
+      onClick={() => {
+        onStart?.();
+        start();
+      }}
+    >
+      <FontAwesomeIcon icon={faCircleQuestion} />
+      {withLabel && <span>{t("tour.start")}</span>}
     </button>
   );
 }
