@@ -618,6 +618,10 @@ migration unnecessary: existing SQLite databases still need an upgrade migration
 whose rebuild was refused by the event order check, which only the Postgres projector has: SQLite reads every
 event it wrote and has no such state.
 
+**Deliberate exception:** `00033_xid_epoch.sql` (Postgres only). The offset keeps event xids ordered across a
+dump/restore of a Postgres cluster. SQLite has no cluster-wide transaction counter and orders events by its own
+rowid, so it has no equivalent and needs no migration.
+
 Migrations run automatically on `go run . migrate up`. Never apply schema changes by hand against
 the dev database — they will be lost on the next `migrate up` run.
 

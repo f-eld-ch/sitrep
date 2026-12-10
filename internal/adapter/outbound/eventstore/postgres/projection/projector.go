@@ -164,6 +164,7 @@ type Projector struct {
 	xidUnreadable atomic.Int64
 	xidAhead      atomic.Int64
 	xidMisordered atomic.Int64
+	xidOffset     atomic.Int64
 }
 
 func NewProjector(

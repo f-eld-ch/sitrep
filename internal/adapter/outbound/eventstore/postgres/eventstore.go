@@ -42,6 +42,12 @@ var (
 // It uses (xid8, seq) ordering to avoid the commit-visibility race that SERIAL
 // has: xid8 values are monotonic and non-reusable, and pg_snapshot_xmin gives a
 // safe watermark below which all transactions have committed.
+//
+// The stored xid is the "effective" xid: the transaction's xid plus the offset in
+// eventsourcing.xid_epoch (see EnsureXIDEpoch), so that the order survives a restore
+// into a cluster with a lower counter. The column default (eventsourcing.effective_xid)
+// and the watermark (eventsourcing.xid_watermark) apply the offset; the Go code never
+// sees it.
 type EventStore struct {
 	pool *pgxpool.Pool
 }
@@ -210,7 +216,7 @@ func (s *EventStore) Read(
 		       xid, seq
 		  FROM eventsourcing.events
 		 WHERE (xid, seq) > ($1, $2)
-		   AND xid < pg_snapshot_xmin(pg_current_snapshot())
+		   AND xid < eventsourcing.xid_watermark()
 		 ORDER BY xid, seq
 		 LIMIT $3`,
 		pgtype.Uint64{Uint64: afterXID, Valid: true}, afterSeq, limit)
@@ -239,7 +245,7 @@ func (s *EventStore) ReadIncident(
 		    ON i.stream_type = e.stream_type AND i.stream_id = e.stream_id
 		 WHERE i.incident_id = $1
 		   AND (e.xid, e.seq) > ($2, $3)
-		   AND e.xid < pg_snapshot_xmin(pg_current_snapshot())
+		   AND e.xid < eventsourcing.xid_watermark()
 		 ORDER BY e.xid, e.seq
 		 LIMIT $4`,
 		incidentID, pgtype.Uint64{Uint64: afterXID, Valid: true}, afterSeq, limit)

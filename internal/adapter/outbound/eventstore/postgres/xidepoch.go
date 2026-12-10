@@ -1,0 +1,171 @@
+package postgres
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// xidEpochMargin is added when the offset is raised, so transactions that were already running with a
+// lower xid still store an xid above every existing event. bigint has room for it many times over.
+const xidEpochMargin int64 = 1_000_000
+
+// XIDEpoch is what EnsureXIDEpoch found and did.
+type XIDEpoch struct {
+	// Offset is the offset in use after the call, Previous the one before.
+	Offset, Previous int64
+	// Bumped is set when the offset was raised.
+	Bumped bool
+	// Blocked is set when the offset should have been raised but was not, because events were written
+	// after the restore (see EnsureXIDEpoch). LateEvents counts them.
+	Blocked    bool
+	LateEvents int64
+	// Highest is the highest xid of any event or projector cursor, Horizon the first effective xid the
+	// cluster will issue, both before the call.
+	Highest, Horizon int64
+}
+
+// EnsureXIDEpoch keeps the stored xids below the counter of this cluster, by raising the offset in
+// eventsourcing.xid_epoch. Call it at startup, before anything writes events.
+//
+// After a dump and restore into a cluster whose counter is lower, the stored xids (and the projector
+// cursors) are above what the cluster will issue for a long time. The offset is raised so that the next
+// effective xid is above all of them: new events then sort after the old ones, and the old ones are below
+// the watermark and readable. Nothing stored is changed.
+//
+// It does not raise the offset when events were written after the restore. Those have low xids and sort
+// before the old events, and raising the offset would hide that from the check of the projector without
+// repairing it: a cursor that sits at an old xid would never read them. They have to be renumbered by
+// hand first. The result then has Blocked set and the problem stays visible.
+//
+// Replicas that start together are serialised by a row lock; the second finds nothing left to do.
+func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var res XIDEpoch
+
+	if err := tx.QueryRow(ctx, `SELECT xid_offset FROM eventsourcing.xid_epoch FOR UPDATE`).
+		Scan(&res.Previous); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: read the offset: %w", err)
+	}
+
+	res.Offset = res.Previous
+
+	var (
+		xmax, maxEventXID pgtype.Uint64
+		unreadableMaxSeq  pgtype.Int8
+	)
+
+	// Horizon is the xmax of the cluster in effective terms; an event at or above it is from another cluster.
+	err = tx.QueryRow(ctx, `
+		SELECT pg_snapshot_xmax(pg_current_snapshot()),
+		       (SELECT max(xid) FROM eventsourcing.events),
+		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon())`,
+	).Scan(&xmax, &maxEventXID, &unreadableMaxSeq)
+	if err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: look at the events: %w", err)
+	}
+
+	res.Horizon = int64(xmax.Uint64) + res.Offset //nolint:gosec // xids stay far below 2^63
+	res.Highest = int64(maxEventXID.Uint64)       //nolint:gosec // see above
+
+	// The cursors count too: one restored with the data can be ahead of every event that is left, for
+	// example after retention moved the events it pointed at to the archive.
+	rows, err := tx.Query(ctx, `SELECT cursor FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL`)
+	if err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: read the cursors: %w", err)
+	}
+
+	// Where in the event log the evidence of an old cluster ends: the last event, or the position of the cursor.
+	evidenceSeq := unreadableMaxSeq.Int64
+
+	for rows.Next() {
+		var cursor []byte
+		if err := rows.Scan(&cursor); err != nil {
+			rows.Close()
+
+			return XIDEpoch{}, fmt.Errorf("xid epoch: read the cursors: %w", err)
+		}
+
+		if len(cursor) < 16 {
+			continue
+		}
+
+		xid := int64(binary.BigEndian.Uint64(cursor[:8])) //nolint:gosec // see above
+		seq := int64(binary.BigEndian.Uint64(cursor[8:])) //nolint:gosec // see above
+
+		if xid > res.Highest {
+			res.Highest = xid
+		}
+
+		if xid >= res.Horizon && seq > evidenceSeq {
+			evidenceSeq = seq
+		}
+	}
+
+	rows.Close()
+
+	if err := rows.Err(); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: read the cursors: %w", err)
+	}
+
+	if res.Highest < res.Horizon {
+		return res, nil // every stored xid is one this cluster has issued
+	}
+
+	// Events written after the evidence of the old cluster, with xids below the horizon: written after the restore.
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FROM eventsourcing.events WHERE seq > $1 AND xid < eventsourcing.xid_horizon()`,
+		evidenceSeq,
+	).Scan(&res.LateEvents); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: look for events after the restore: %w", err)
+	}
+
+	if res.LateEvents > 0 {
+		res.Blocked = true
+
+		slog.ErrorContext(
+			ctx,
+			"events were written after the restore, so the xid offset is not raised: renumber them first",
+			slog.Int64("events_after_restore", res.LateEvents),
+			slog.Int64("highest_xid", res.Highest),
+			slog.Int64("horizon", res.Horizon),
+			slog.Int64("xid_offset", res.Offset),
+		)
+
+		return res, nil
+	}
+
+	// The next effective xid is xmax + offset: it has to be above Highest.
+	res.Offset = res.Highest - int64(xmax.Uint64) + 1 + xidEpochMargin //nolint:gosec // see above
+
+	if _, err := tx.Exec(ctx, `UPDATE eventsourcing.xid_epoch SET xid_offset = $1`, res.Offset); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: raise the offset: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: %w", err)
+	}
+
+	res.Bumped = true
+
+	slog.WarnContext(
+		ctx,
+		"the transaction counter of this cluster is behind the stored event xids (a restore?): the xid offset was raised",
+		slog.Int64("previous_offset", res.Previous),
+		slog.Int64("xid_offset", res.Offset),
+		slog.Int64("highest_xid", res.Highest),
+		slog.Int64("horizon", res.Horizon),
+	)
+
+	return res, nil
+}

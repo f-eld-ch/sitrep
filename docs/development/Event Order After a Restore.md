@@ -1,8 +1,9 @@
 # Event order after a database restore
 
 The Postgres event store orders events by `(xid, seq)`. The projector reads them in that order and only those
-whose `xid` is below the `xmin` of the current snapshot, so it never skips a transaction that has not committed
-yet (`internal/adapter/outbound/eventstore/postgres/eventstore.go`, `Read`).
+whose `xid` is below the watermark (`eventsourcing.xid_watermark()`, the `xmin` of the current snapshot plus the
+stored offset, see below), so it never skips a transaction that has not committed yet
+(`internal/adapter/outbound/eventstore/postgres/eventstore.go`, `Read`).
 
 The `xid` is the id of the Postgres transaction that wrote the event. It is stored in
 `eventsourcing.events.xid`, but the counter that issues it belongs to the **cluster**, not to the data.
@@ -81,15 +82,28 @@ SELECT name, ('x' || encode(substring(cursor FROM 1 FOR 8), 'hex'))::bit(64)::bi
 
 All databases of a cluster share one counter, so after a cluster-wide restore every database can be affected.
 
-## Repairing it
+## The offset: preventing it
 
-This change only detects and refuses. It does not edit events. A database that is already affected needs its
-xids set to a value below the new counter, in `seq` order, and its cursors moved, by an operator, after a
-backup. Preventing it by design (a stored offset so the counter cannot go backwards) and a repair command are
-not part of this change.
+`eventsourcing.xid_epoch` holds one number, `xid_offset`, in the database, so a backup carries it. The stored
+xid of an event is the **effective xid**: the transaction id plus the offset (`eventsourcing.effective_xid()`, the
+default of `events.xid`, so every insert path is covered). Reads compare against `xid_watermark()`, which adds
+the offset to the snapshot `xmin` the same way.
+
+At startup `postgres.EnsureXIDEpoch` (called from the stack builder, under a row lock so replicas starting
+together raise it once) looks for events and cursors at or above the next effective xid. If it finds some, it
+raises the offset to `highest - xmax + 1 + 1,000,000`, so everything written from then on sorts after what the
+restore brought along. It logs a WARN with the old and the new offset. The offset only grows.
+
+It does **not** raise the offset when events were written after the restore and before the first start with this
+version: those have low xids and higher seqs than the old events, and raising the offset would hide that
+inversion instead of repairing it. The result is `Blocked`, an ERROR is logged, and the checks above keep
+reporting the problem and refusing rebuilds. Those events have to be renumbered by an operator first (burn xids
+until the counter passes the old maximum, then renumber only the post-restore events), after a backup.
+
+Metric: `eventstore.xid_offset` (gauge). The log lines carry `xid_offset`.
 
 ## When restoring a database
 
-1. Prefer `pg_upgrade` for major upgrades.
+1. Prefer `pg_upgrade` for major upgrades (or restore and start the application before anything writes events, so the offset can be raised).
 2. After a dump and restore, look for those log lines after the first start, or run the queries above.
 3. If it reports a problem, do not release a handler version bump until it is repaired.

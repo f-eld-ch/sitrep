@@ -23,12 +23,15 @@ import (
 //   - a projector cursor restored with the data points beyond every event written after the restore,
 //     so those are never read either.
 //
-// pg_snapshot_xmax is the next xid the cluster will assign, so an xid at or above it cannot come from
-// this cluster's lifetime. That is true for committed events whatever the transactions in flight do,
+// pg_snapshot_xmax (plus the offset, see EnsureXIDEpoch) is the next xid the cluster will assign, so an xid
+// at or above it cannot come from this cluster's lifetime. That is true for committed events whatever the transactions in flight do,
 // so the check needs no time window.
 type XIDReport struct {
-	// Xmin is the oldest transaction in flight and Xmax the next xid to be assigned.
+	// Xmin is the oldest transaction in flight and Xmax the next xid to be assigned, both plus Offset: the
+	// effective xids the events store (see eventsourcing.xid_epoch).
 	Xmin, Xmax uint64
+	// Offset is the xid offset in use, see postgres.EnsureXIDEpoch.
+	Offset int64
 	// MaxXID is the highest xid of any stored event, 0 when there are none. It belongs below Xmax.
 	MaxXID uint64
 	// Unreadable counts the events with an xid at or above Xmax; MinSeq and MaxSeq bound them.
@@ -83,6 +86,7 @@ func (r XIDReport) Attrs() []slog.Attr {
 	return []slog.Attr{
 		slog.Uint64("xmin", r.Xmin),
 		slog.Uint64("xmax", r.Xmax),
+		slog.Int64("xid_offset", r.Offset),
 		slog.Uint64("max_event_xid", r.MaxXID),
 		slog.Int64("unreadable_events", r.Unreadable),
 		slog.Int64("unreadable_min_seq", r.MinSeq),
@@ -111,13 +115,14 @@ func checkOrder(ctx context.Context, pool *pgxpool.Pool, streams bool) (XIDRepor
 
 	// One statement, so the counts and the counter come from the same snapshot.
 	err := pool.QueryRow(ctx, `
-		SELECT pg_snapshot_xmin(pg_current_snapshot()),
-		       pg_snapshot_xmax(pg_current_snapshot()),
-		       (SELECT count(*) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())),
-		       (SELECT min(seq) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())),
-		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())),
+		SELECT eventsourcing.xid_watermark(),
+		       eventsourcing.xid_horizon(),
+		       eventsourcing.current_xid_offset(),
+		       (SELECT count(*) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon()),
+		       (SELECT min(seq) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon()),
+		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon()),
 		       (SELECT max(xid) FROM eventsourcing.events)`,
-	).Scan(&xmin, &xmax, &report.Unreadable, &minSeq, &maxSeq, &maxXID)
+	).Scan(&xmin, &xmax, &report.Offset, &report.Unreadable, &minSeq, &maxSeq, &maxXID)
 	if err != nil {
 		return XIDReport{}, fmt.Errorf("check event transaction ids: %w", err)
 	}

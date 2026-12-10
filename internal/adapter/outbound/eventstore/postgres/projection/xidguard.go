@@ -27,6 +27,7 @@ func (p *Projector) checkXIDs(ctx context.Context, streams bool) (XIDReport, err
 	p.lastXIDCheck = time.Now()
 	p.xidUnreadable.Store(report.Unreadable)
 	p.xidAhead.Store(int64(len(report.AheadCursors)))
+	p.xidOffset.Store(report.Offset)
 
 	// Only a full check counts the streams; a quick one must not reset what the last full one found.
 	if streams {
@@ -108,7 +109,7 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		p.log.InfoContext(ctx, "the event order is intact again")
 	case !p.xidReported:
 		p.log.InfoContext(ctx, "event order checked: every event is readable by this projector",
-			slog.Uint64("xmin", report.Xmin), slog.Uint64("xmax", report.Xmax),
+			slog.Uint64("xmin", report.Xmin), slog.Uint64("xmax", report.Xmax), slog.Int64("xid_offset", report.Offset),
 			slog.Uint64("max_event_xid", report.MaxXID), slog.Int64("unreadable_events", report.Unreadable))
 	}
 
