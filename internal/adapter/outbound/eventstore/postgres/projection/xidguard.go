@@ -71,6 +71,8 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		return nil
 	}
 
+	defer func() { p.xidReported = true }()
+
 	switch {
 	case !report.OK():
 		if !p.xidBroken || time.Since(p.lastXIDLog) >= xidLogInterval {
@@ -89,6 +91,9 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		p.xidBroken = false
 
 		p.log.InfoContext(ctx, "the event order is intact again")
+	case !p.xidReported:
+		p.log.InfoContext(ctx, "event order checked: every event is readable by this projector",
+			slog.Uint64("xmin", report.Xmin), slog.Uint64("xmax", report.Xmax))
 	}
 
 	// Handlers that wait for a rebuild get it as soon as the order is repaired.

@@ -3,8 +3,11 @@
 package projection_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -202,4 +205,69 @@ func TestProjector_RebuildsAsUsualWhenEveryEventIsReadable(t *testing.T) {
 		"the version is stored before the replay, so the rows follow")
 
 	require.ErrorIs(t, stop(), context.Canceled)
+}
+
+// logBuffer collects log output from several goroutines.
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.buf.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.buf.String()
+}
+
+// captureLogs replaces the default logger, which a projector takes when it is created, so call it first.
+func captureLogs(t *testing.T) *logBuffer {
+	t.Helper()
+
+	out := &logBuffer{}
+	previous := slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(out, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	return out
+}
+
+func TestProjector_LogsTheResultOfTheEventOrderCheckWhenItStartsLeading(t *testing.T) {
+	t.Run("every event readable", func(t *testing.T) {
+		logs := captureLogs(t)
+		e := newEnv(t)
+
+		e.appendIncident(t, "one")
+
+		stop := run(t, e.projector())
+
+		require.Eventually(t, func() bool { return e.incidentRows(t) == 1 }, patience, 20*time.Millisecond)
+		require.Contains(t, logs.String(), "every event is readable by this projector")
+		assert.NotContains(t, logs.String(), "cannot read")
+
+		require.ErrorIs(t, stop(), context.Canceled)
+	})
+
+	t.Run("events from another cluster", func(t *testing.T) {
+		logs := captureLogs(t)
+		e := newEnv(t)
+
+		e.fromAnotherCluster(t, e.appendIncident(t, "from the old cluster").String())
+
+		stop := run(t, e.projector())
+
+		require.Eventually(t, func() bool { return bytes.Contains([]byte(logs.String()), []byte("cannot read")) },
+			patience, 20*time.Millisecond)
+		assert.NotContains(t, logs.String(), "every event is readable")
+
+		require.ErrorIs(t, stop(), context.Canceled)
+	})
 }

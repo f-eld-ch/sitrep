@@ -157,6 +157,8 @@ type Projector struct {
 	lastXIDCheck time.Time
 	lastXIDLog   time.Time
 	xidBroken    bool
+	// xidReported is set once the first check of a leadership has been logged, healthy or not.
+	xidReported bool
 	// xidChecked is set after the first check, so the gauges report nothing before they know.
 	xidChecked    atomic.Bool
 	xidUnreadable atomic.Int64
@@ -289,6 +291,9 @@ func (p *Projector) acquireLock(ctx context.Context) (release func(), err error)
 // pool.Close() in Teardown.
 func (p *Projector) lead(ctx context.Context, release func()) error {
 	defer release()
+
+	// Every leadership starts with a check that is logged, whatever it finds.
+	p.lastXIDCheck, p.xidReported = time.Time{}, false
 
 	// initCheckpoints runs on every election: a newly elected leader must
 	// re-check handler versions, and the check is idempotent.

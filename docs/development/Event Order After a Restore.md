@@ -32,8 +32,9 @@ An event or a cursor at or above it cannot come from this cluster's lifetime. Th
 are in flight, so the check needs no time window.
 
 - **When it starts leading** the projector runs the check before its first catch-up and logs the problem at
-  ERROR level. It never stops the server: the damage is limited by refusing the rebuild below, and the problem
-  stays visible in the logs and the metrics.
+  ERROR level. When everything is fine it logs `event order checked: every event is readable by this projector`
+  (INFO) instead, so a healthy start is visible too. It never stops the server: the damage is limited by refusing
+  the rebuild below, and the problem stays visible in the logs and the metrics.
 - **Before a rebuild** the projector runs the check again. If it fails, the handler is **not** reset: its read
   model is kept as it is, nothing is applied to it, and the error `refusing to rebuild the read model` is logged.
   This is always on. The handler is rebuilt automatically, within a minute, once the check passes again.
