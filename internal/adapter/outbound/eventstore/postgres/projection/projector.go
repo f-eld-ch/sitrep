@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,15 +139,28 @@ type Projector struct {
 	lock            outbound.ProjectorLock
 	lockName        string
 	standbyInterval time.Duration
+	xidCheckEvery   time.Duration
 	runRetention    func(context.Context) (bool, error)
 
 	// metrics
-	eventsApplied  metric.Int64Counter
-	catchupDur     metric.Float64Histogram
-	handlerErrors  metric.Int64Counter
-	deadLetters    metric.Int64Counter
-	leaderAcquired metric.Int64Counter
-	lockContended  metric.Int64Counter
+	eventsApplied   metric.Int64Counter
+	catchupDur      metric.Float64Histogram
+	handlerErrors   metric.Int64Counter
+	deadLetters     metric.Int64Counter
+	leaderAcquired  metric.Int64Counter
+	lockContended   metric.Int64Counter
+	rebuildsRefused metric.Int64Counter
+
+	// event order guard, see xidcheck.go. parked holds the handlers whose rebuild was refused;
+	// only the leading goroutine touches it and the fields below it, except the atomics.
+	parked       map[string]bool
+	lastXIDCheck time.Time
+	lastXIDLog   time.Time
+	xidBroken    bool
+	// xidChecked is set after the first check, so the gauges report nothing before they know.
+	xidChecked    atomic.Bool
+	xidUnreadable atomic.Int64
+	xidAhead      atomic.Int64
 }
 
 func NewProjector(
@@ -183,6 +197,13 @@ func NewProjector(
 		metric.WithDescription("Number of times lock acquisition was skipped because another instance leads"),
 		metric.WithUnit("{skip}"),
 	)
+	rebuildsRefused, _ := meter.Int64Counter(
+		"projector.rebuilds.refused",
+		metric.WithDescription(
+			"Number of read-model rebuilds refused because the event store holds events the projector cannot read",
+		),
+		metric.WithUnit("{rebuild}"),
+	)
 
 	p := &Projector{
 		pool:            pool,
@@ -194,16 +215,20 @@ func NewProjector(
 		lock:            noopLock{},
 		lockName:        DefaultLockName,
 		standbyInterval: defaultStandbyInterval,
+		xidCheckEvery:   xidCheckInterval,
 		eventsApplied:   eventsApplied,
 		catchupDur:      catchupDur,
 		handlerErrors:   handlerErrors,
 		deadLetters:     deadLetters,
 		leaderAcquired:  leaderAcquired,
 		lockContended:   lockContended,
+		rebuildsRefused: rebuildsRefused,
 	}
 	for _, o := range opts {
 		o(p)
 	}
+
+	p.registerXIDGauges(meter)
 
 	return p
 }
@@ -291,6 +316,10 @@ func (p *Projector) lead(ctx context.Context, release func()) error {
 	first := true
 
 	for {
+		if err := p.reviewXIDs(ctx); err != nil {
+			return err
+		}
+
 		if err := p.catchUp(ctx); err != nil {
 			if errors.Is(err, context.Canceled) {
 				return ctx.Err()
@@ -326,13 +355,16 @@ func (p *Projector) lead(ctx context.Context, release func()) error {
 			}
 		}
 
-		if err := p.waitForNotificationOrRetention(ctx, retentionTicker.C); err != nil {
+		if err := p.waitForNotificationOrRetention(ctx, retentionTicker.C, p.recheckXIDs()); err != nil {
 			return err
 		}
 	}
 }
 
-func (p *Projector) waitForNotificationOrRetention(ctx context.Context, retentionC <-chan time.Time) error {
+func (p *Projector) waitForNotificationOrRetention(
+	ctx context.Context,
+	retentionC, recheckC <-chan time.Time,
+) error {
 	waitCtx, cancel := context.WithCancel(ctx)
 
 	waitDone := make(chan error, 1)
@@ -349,6 +381,12 @@ func (p *Projector) waitForNotificationOrRetention(ctx context.Context, retentio
 		<-waitDone
 
 		return p.runRetentionOnce(ctx)
+	case <-recheckC:
+		// Nothing happened, but the event order is worth another look, see reviewXIDs.
+		cancel()
+		<-waitDone
+
+		return nil
 	case err := <-waitDone:
 		cancel()
 
@@ -399,6 +437,19 @@ func (p *Projector) rebuildAfterArchive(ctx context.Context) (err error) {
 		span.End()
 	}()
 
+	// The archived incidents stay in the read models until the next rebuild: that is better than
+	// rebuilding from events the projector cannot read.
+	report, err := p.checkXIDs(ctx)
+	if err != nil {
+		return err
+	}
+
+	if !report.OK() {
+		p.refuseRebuild(ctx, "all", report)
+
+		return nil
+	}
+
 	p.log.InfoContext(ctx, "retention archived incidents, rebuilding read models")
 
 	for _, handler := range p.handlers {
@@ -448,6 +499,12 @@ func (p *Projector) catchUp(ctx context.Context) (err error) {
 	var totalApplied int
 
 	for _, h := range p.handlers {
+		// A handler whose rebuild was refused keeps the read model it has, and nothing is applied to it
+		// until the event order is repaired: new logic on old data would be neither version.
+		if p.parked[h.Name()] {
+			continue
+		}
+
 		handlerAttr := attribute.String("handler", h.Name())
 
 		cursor, err := p.loadCheckpoint(ctx, h.Name())
@@ -620,6 +677,11 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 		span.End()
 	}()
 
+	p.parked = make(map[string]bool)
+
+	// Checked at most once per call, and only when a handler is due for a rebuild.
+	var xids *XIDReport
+
 	for _, h := range p.handlers {
 		var storedVersion int
 
@@ -657,6 +719,24 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 				slog.String("handler", h.Name()),
 				slog.Int("was", storedVersion),
 				slog.Int("now", h.Version()))
+
+			// A rebuild empties the read model and refills it from the events. Where the projector
+			// cannot read all of them, that loses data: keep the read model and say why.
+			if xids == nil {
+				report, err := p.checkXIDs(ctx)
+				if err != nil {
+					return err
+				}
+
+				xids = &report
+			}
+
+			if !xids.OK() {
+				p.refuseRebuild(ctx, h.Name(), *xids)
+				p.parked[h.Name()] = true
+
+				continue
+			}
 
 			if err := p.resetProjection(ctx, h); err != nil {
 				return err

@@ -1,0 +1,205 @@
+//go:build integration
+
+package projection_test
+
+import (
+	"context"
+	"encoding/binary"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/postgres/projection"
+)
+
+// farFuture is an xid this cluster will not issue in a test: what a restore leaves behind when the old
+// cluster's counter was higher.
+const farFuture = "90000000000"
+
+// fromAnotherCluster gives the events of an incident a transaction id the cluster has not issued, like a
+// restore does. It returns their seq numbers.
+func (e *env) fromAnotherCluster(t *testing.T, id string) []int64 {
+	t.Helper()
+
+	rows, err := e.pool.Query(t.Context(),
+		`UPDATE eventsourcing.events SET xid = $2::text::xid8 WHERE stream_id = $1 RETURNING seq`, id, farFuture)
+	require.NoError(t, err)
+
+	defer rows.Close()
+
+	var seqs []int64
+
+	for rows.Next() {
+		var seq int64
+		require.NoError(t, rows.Scan(&seq))
+
+		seqs = append(seqs, seq)
+	}
+
+	require.NoError(t, rows.Err())
+	require.NotEmpty(t, seqs)
+
+	return seqs
+}
+
+// repaired puts the events of an incident back to a transaction id of this cluster.
+func (e *env) repaired(t *testing.T, id string) {
+	t.Helper()
+
+	_, err := e.pool.Exec(t.Context(), `UPDATE eventsourcing.events SET xid = '3'::xid8 WHERE stream_id = $1`, id)
+	require.NoError(t, err)
+}
+
+func TestCheckXIDs_HealthyDatabaseIsOK(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+	e.appendIncident(t, "two")
+
+	report, err := projection.CheckXIDs(t.Context(), e.pool)
+	require.NoError(t, err)
+
+	assert.True(t, report.OK(), report.Summary())
+	assert.Zero(t, report.Unreadable)
+	assert.Empty(t, report.AheadCursors)
+	assert.Empty(t, report.Summary())
+}
+
+func TestCheckXIDs_FindsEventsFromAnotherCluster(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "written here")
+	old := e.appendIncident(t, "from the old cluster")
+	seqs := e.fromAnotherCluster(t, old.String())
+
+	report, err := projection.CheckXIDs(t.Context(), e.pool)
+	require.NoError(t, err)
+
+	assert.False(t, report.OK())
+	assert.Equal(t, int64(len(seqs)), report.Unreadable)
+	assert.Equal(t, seqs[0], report.MinSeq)
+	assert.Equal(t, seqs[len(seqs)-1], report.MaxSeq)
+	assert.Contains(t, report.Summary(), "this cluster has not issued")
+}
+
+func TestCheckXIDs_FindsACursorAheadOfTheCounter(t *testing.T) {
+	e := newEnv(t)
+
+	cursor := make([]byte, 16)
+	binary.BigEndian.PutUint64(cursor[:8], 90_000_000_000)
+	binary.BigEndian.PutUint64(cursor[8:], 7)
+
+	_, err := e.pool.Exec(t.Context(), `
+		INSERT INTO eventsourcing.projection_checkpoint (name, version, cursor) VALUES ('readmodel.ahead', 1, $1)`, cursor)
+	require.NoError(t, err)
+
+	// A cursor below the counter, and one that is empty, are fine.
+	_, err = e.pool.Exec(t.Context(), `
+		INSERT INTO eventsourcing.projection_checkpoint (name, version, cursor) VALUES ('readmodel.fine', 1, $1), ('readmodel.fresh', 1, NULL)`,
+		append(make([]byte, 7), 1, 0, 0, 0, 0, 0, 0, 0, 1))
+	require.NoError(t, err)
+
+	report, err := projection.CheckXIDs(t.Context(), e.pool)
+	require.NoError(t, err)
+
+	assert.False(t, report.OK())
+	assert.Equal(t, []string{"readmodel.ahead"}, report.AheadCursors)
+	assert.Contains(t, report.Summary(), "readmodel.ahead")
+}
+
+// bumped is the handler of a release that changed its Version().
+type bumped struct{ projection.Handler }
+
+func (b bumped) Version() int { return b.Handler.Version() + 1 }
+
+func (e *env) storedVersion(t *testing.T, name string) int {
+	t.Helper()
+
+	var v int
+
+	require.NoError(t, e.pool.QueryRow(t.Context(),
+		`SELECT version FROM eventsourcing.projection_checkpoint WHERE name = $1`, name).Scan(&v))
+
+	return v
+}
+
+// The outage this guards against: a release bumps a handler version, the rebuild truncates the read model
+// and replays only the events the projector can read.
+func TestProjector_RefusesARebuildWhileEventsAreUnreadable_AndRebuildsOnceRepaired(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "stays readable")
+	old := e.appendIncident(t, "written before the restore")
+
+	// The release before: the read model is complete.
+	stop := run(t, e.projector())
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	handler := projection.NewIncidentHandler(e.pool)
+	before := e.storedVersion(t, handler.Name())
+
+	// The restore: one incident's events carry a transaction id this cluster has not issued.
+	e.fromAnotherCluster(t, old.String())
+
+	// The next release bumps the handler. Without the guard the read model would be emptied and refilled
+	// from one incident.
+	stop = run(t, e.projectorWith([]projection.Handler{bumped{handler}},
+		projection.WithXIDCheckInterval(fast)))
+
+	require.Never(t, func() bool { return e.incidentRows(t) != 2 }, 500*time.Millisecond, 20*time.Millisecond,
+		"the read model is kept while events are unreadable")
+	assert.Equal(
+		t,
+		before,
+		e.storedVersion(t, handler.Name()),
+		"the version is not advanced: the rebuild did not happen",
+	)
+
+	// The operator repairs the order. The projector notices without a restart and rebuilds.
+	e.repaired(t, old.String())
+
+	require.Eventually(
+		t,
+		func() bool { return e.storedVersion(t, handler.Name()) == before+1 },
+		patience,
+		20*time.Millisecond,
+		"the parked handler is rebuilt once the events are readable",
+	)
+	// The version is stored before the replay, so the rows follow.
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond,
+		"the rebuilt read model holds every incident")
+
+	require.ErrorIs(t, stop(), context.Canceled)
+}
+
+func TestProjector_RebuildsAsUsualWhenEveryEventIsReadable(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+	e.appendIncident(t, "two")
+
+	stop := run(t, e.projector())
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	handler := projection.NewIncidentHandler(e.pool)
+	before := e.storedVersion(t, handler.Name())
+
+	stop = run(t, e.projectorWith([]projection.Handler{bumped{handler}}))
+
+	require.Eventually(
+		t,
+		func() bool { return e.storedVersion(t, handler.Name()) == before+1 },
+		patience,
+		20*time.Millisecond,
+	)
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond,
+		"the version is stored before the replay, so the rows follow")
+
+	require.ErrorIs(t, stop(), context.Canceled)
+}

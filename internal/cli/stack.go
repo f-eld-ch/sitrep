@@ -96,6 +96,8 @@ type stackConfig struct {
 	keyEncryption string
 	// keyDiscoveryAllowPrivate lets the server ask servers on private addresses, and over http, for their keys.
 	keyDiscoveryAllowPrivate bool
+	// xidCheck is what to do at startup when the event store holds events the projector cannot read.
+	xidCheck xidCheckMode
 }
 
 func withDSN(dsn string) stackOption { return func(c *stackConfig) { c.dsn = dsn } }
@@ -113,6 +115,10 @@ func withImportConfig(cfg importConfig) stackOption {
 
 func withKeyDiscoveryAllowPrivate(allow bool) stackOption {
 	return func(c *stackConfig) { c.keyDiscoveryAllowPrivate = allow }
+}
+
+func withXIDCheck(mode xidCheckMode) stackOption {
+	return func(c *stackConfig) { c.xidCheck = mode }
 }
 
 func withKeyEncryption(key string) stackOption {
@@ -163,7 +169,9 @@ func buildStack(ctx context.Context, opts ...stackOption) (*stack, error) {
 		return buildSQLiteStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer)
 	}
 
-	return buildPostgresStack(ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer)
+	return buildPostgresStack(
+		ctx, cfg.dsn, cfg.autoCloseDays, cfg.autoArchiveDays, cfg.attCfg, cfg.impCfg, sealer, cfg.xidCheck,
+	)
 }
 
 // buildBlobStore constructs the BlobStore for the given config and returns a teardown function.
@@ -233,6 +241,7 @@ func buildPostgresStack(
 	attCfg attachmentConfig,
 	impCfg importConfig,
 	sealer outbound.KeySealer,
+	xidCheck xidCheckMode,
 ) (*stack, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -254,6 +263,17 @@ func buildPostgresStack(
 
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
+		return nil, err
+	}
+
+	// Before anything that reads or writes events, and before the projector can rebuild a read model.
+	if xidCheck == "" {
+		xidCheck = xidCheckWarn
+	}
+
+	if err := checkEventOrder(ctx, pool, xidCheck); err != nil {
+		pool.Close()
+
 		return nil, err
 	}
 

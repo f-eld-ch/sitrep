@@ -68,6 +68,12 @@ var serveConfigOptions = []configOption{
 		"Enable GraphQL introspection and playground (dev only)",
 		"GRAPHQL_INTROSPECTION",
 	),
+	stringOptionF(
+		"event-store.xid-check",
+		"event-store-xid-check",
+		"warn",
+		"What to do at startup when the event store holds events the projector cannot read (after a restore into a cluster with a lower transaction counter): fail (do not start) | warn (log an error and start) | off",
+	),
 	boolOption("migrate-on-startup", false, "Run database migrations before starting the server", "MIGRATE_ON_STARTUP"),
 	boolOption(
 		"insecure-local-auth",
@@ -245,12 +251,18 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		}
 	}
 
+	xidMode, err := parseXIDCheckMode(v.GetString("event-store.xid-check"))
+	if err != nil {
+		return err
+	}
+
 	s, err := buildStack(
 		ctx,
 		withDSN(v.GetString("database-url")),
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
 		withKeyEncryption(v.GetString("signing-key-encryption-key")),
+		withXIDCheck(xidMode),
 		withKeyDiscoveryAllowPrivate(v.GetBool("key-discovery-allow-private")),
 		withImportConfig(importConfig{
 			dir:      v.GetString("import.staging-dir"),
