@@ -64,8 +64,8 @@ All databases of a cluster share one counter, so after a cluster-wide restore ev
 
 This change only detects and refuses. It does not edit events. A database that is already affected needs its
 xids set to a value below the new counter, in `seq` order, and its cursors moved, by an operator, after a
-backup. The plan for a safer design (a stored offset so the counter cannot go backwards, and a repair command)
-is in [plans/event-order-after-restore.md](../../plans/event-order-after-restore.md).
+backup. Preventing it by design (a stored offset so the counter cannot go backwards) and a repair command are
+not part of this change.
 
 ## When restoring a database
 
