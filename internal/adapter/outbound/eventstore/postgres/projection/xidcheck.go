@@ -29,6 +29,8 @@ import (
 type XIDReport struct {
 	// Xmin is the oldest transaction in flight and Xmax the next xid to be assigned.
 	Xmin, Xmax uint64
+	// MaxXID is the highest xid of any stored event, 0 when there are none. It belongs below Xmax.
+	MaxXID uint64
 	// Unreadable counts the events with an xid at or above Xmax; MinSeq and MaxSeq bound them.
 	Unreadable     int64
 	MinSeq, MaxSeq int64
@@ -67,6 +69,7 @@ func (r XIDReport) Attrs() []slog.Attr {
 	return []slog.Attr{
 		slog.Uint64("xmin", r.Xmin),
 		slog.Uint64("xmax", r.Xmax),
+		slog.Uint64("max_event_xid", r.MaxXID),
 		slog.Int64("unreadable_events", r.Unreadable),
 		slog.Int64("unreadable_min_seq", r.MinSeq),
 		slog.Int64("unreadable_max_seq", r.MaxSeq),
@@ -78,9 +81,9 @@ func (r XIDReport) Attrs() []slog.Attr {
 // queries are range scans on events_xid_seq_idx and return at once on a healthy database.
 func CheckXIDs(ctx context.Context, pool *pgxpool.Pool) (XIDReport, error) {
 	var (
-		report         XIDReport
-		xmin, xmax     pgtype.Uint64
-		minSeq, maxSeq pgtype.Int8
+		report             XIDReport
+		xmin, xmax, maxXID pgtype.Uint64
+		minSeq, maxSeq     pgtype.Int8
 	)
 
 	// One statement, so the counts and the counter come from the same snapshot.
@@ -89,13 +92,15 @@ func CheckXIDs(ctx context.Context, pool *pgxpool.Pool) (XIDReport, error) {
 		       pg_snapshot_xmax(pg_current_snapshot()),
 		       (SELECT count(*) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())),
 		       (SELECT min(seq) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())),
-		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot()))`,
-	).Scan(&xmin, &xmax, &report.Unreadable, &minSeq, &maxSeq)
+		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= pg_snapshot_xmax(pg_current_snapshot())),
+		       (SELECT max(xid) FROM eventsourcing.events)`,
+	).Scan(&xmin, &xmax, &report.Unreadable, &minSeq, &maxSeq, &maxXID)
 	if err != nil {
 		return XIDReport{}, fmt.Errorf("check event transaction ids: %w", err)
 	}
 
 	report.Xmin, report.Xmax = xmin.Uint64, xmax.Uint64
+	report.MaxXID = maxXID.Uint64
 	report.MinSeq, report.MaxSeq = minSeq.Int64, maxSeq.Int64
 
 	rows, err := pool.Query(ctx,

@@ -56,6 +56,11 @@ func (p *Projector) refuseRebuild(ctx context.Context, handler string, report XI
 // logs and in the gauges without a restart, and so that handlers whose rebuild was refused catch up once
 // the order is repaired. A failing check never stops the projector: it is a diagnosis, not a dependency.
 func (p *Projector) reviewXIDs(ctx context.Context) error {
+	// Without handlers nothing is projected, so no event can be hidden from a read model.
+	if len(p.handlers) == 0 {
+		return nil
+	}
+
 	if time.Since(p.lastXIDCheck) < p.xidCheckEvery {
 		return nil
 	}
@@ -93,7 +98,8 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		p.log.InfoContext(ctx, "the event order is intact again")
 	case !p.xidReported:
 		p.log.InfoContext(ctx, "event order checked: every event is readable by this projector",
-			slog.Uint64("xmin", report.Xmin), slog.Uint64("xmax", report.Xmax))
+			slog.Uint64("xmin", report.Xmin), slog.Uint64("xmax", report.Xmax),
+			slog.Uint64("max_event_xid", report.MaxXID), slog.Int64("unreadable_events", report.Unreadable))
 	}
 
 	// Handlers that wait for a rebuild get it as soon as the order is repaired.

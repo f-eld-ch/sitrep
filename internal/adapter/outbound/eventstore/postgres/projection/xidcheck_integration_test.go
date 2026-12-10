@@ -65,6 +65,8 @@ func TestCheckXIDs_HealthyDatabaseIsOK(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, report.OK(), report.Summary())
+	assert.Positive(t, report.MaxXID, "events exist")
+	assert.Less(t, report.MaxXID, report.Xmax, "every stored xid is one this cluster has issued")
 	assert.Zero(t, report.Unreadable)
 	assert.Empty(t, report.AheadCursors)
 	assert.Empty(t, report.Summary())
@@ -251,6 +253,8 @@ func TestProjector_LogsTheResultOfTheEventOrderCheckWhenItStartsLeading(t *testi
 
 		require.Eventually(t, func() bool { return e.incidentRows(t) == 1 }, patience, 20*time.Millisecond)
 		require.Contains(t, logs.String(), "every event is readable by this projector")
+		require.Contains(t, logs.String(), "max_event_xid=")
+		require.Contains(t, logs.String(), "unreadable_events=0")
 		assert.NotContains(t, logs.String(), "cannot read")
 
 		require.ErrorIs(t, stop(), context.Canceled)
