@@ -31,9 +31,9 @@ Postgres 18 to 19: `readmodel.access` was rebuilt from 4 of 9635 events, and the
 An event or a cursor at or above it cannot come from this cluster's lifetime. That holds whatever transactions
 are in flight, so the check needs no time window.
 
-- **At startup** (Postgres only, before the projector starts) the server runs the check. The option
-  `event-store.xid-check` decides what happens when it fails: `warn` (the default) logs an error and starts,
-  `fail` refuses to start, `off` skips the check.
+- **When it starts leading** the projector runs the check before its first catch-up and logs the problem at
+  ERROR level. It never stops the server: the damage is limited by refusing the rebuild below, and the problem
+  stays visible in the logs and the metrics.
 - **Before a rebuild** the projector runs the check again. If it fails, the handler is **not** reset: its read
   model is kept as it is, nothing is applied to it, and the error `refusing to rebuild the read model` is logged.
   This is always on. The handler is rebuilt automatically, within a minute, once the check passes again.
@@ -44,9 +44,9 @@ are in flight, so the check needs no time window.
 
 ## Finding out where it applies
 
-Look for the error log lines `the event store holds events this cluster cannot read` (at startup) and
-`the event store holds events this projector cannot read` (while the projector leads), and alert on the two
-gauges. By hand, per database:
+Look for the error log line `the event store holds events this projector cannot read` (when the projector starts
+leading, and then at most hourly) and for `refusing to rebuild the read model`, and alert on the two gauges. By
+hand, per database:
 
 ```sql
 SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin, pg_snapshot_xmax(pg_current_snapshot()) AS xmax;

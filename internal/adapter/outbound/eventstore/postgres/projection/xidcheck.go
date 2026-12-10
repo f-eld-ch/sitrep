@@ -3,7 +3,6 @@ package projection
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -11,10 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// ErrUnreadableEvents is returned when the event store holds events, or a projector holds a cursor,
-// whose transaction id this cluster has never issued. See XIDReport.
-var ErrUnreadableEvents = errors.New("the event store holds transaction ids this cluster has not issued")
 
 // XIDReport is the result of CheckXIDs.
 //

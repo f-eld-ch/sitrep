@@ -61,14 +61,14 @@ event written after the restore, which have lower xids.
 
 What the application does:
 
-- On startup, before the projector starts and before the server takes writes, it runs both checks. If either is not
-  empty it stops with an error that names the counts, the boundary `seq` and the runbook. A new setting
-  `event-store.xid-check` (`fail` by default, `warn`, `off`) lets an operator override it.
+- When the projector starts leading it runs both checks before its first catch-up and logs an error that names the
+  counts, the boundary `seq` and the runbook. It does not stop the server and has no setting: the check is cheap,
+  and the damage a broken order can do is stopped by the next point.
 - Before any handler `Reset`, the projector runs the first check again. If it fails, the handler is not reset and
   keeps serving its current read model; the rebuild is parked with an error, so a release does not empty a read
   model it cannot refill.
 - A gauge `eventstore.unreadable_events` and a counter for refused rebuilds (OTel, next to the projector metrics),
-  so it shows up in monitoring even with the check set to `warn`.
+  so it shows up in monitoring.
 
 ### 2. A stored offset, so the counter cannot go backwards (`feat(eventstore)`)
 
@@ -147,7 +147,8 @@ All Postgres-only, `-tags integration`, with `pgtest.Pool(t)`:
 
 - Should the offset be raised automatically at startup (proposed, it only changes a number), or should startup fail
   and ask for `sitrep eventstore bump-xid-epoch`? Automatic is less work for operators; manual means no hidden change.
-- `fail` as the default of `event-store.xid-check`: a restored database then does not start until it is dealt with.
-  I think that is right, since the alternative is silent data loss in the read models, but it is a behaviour change.
+- Should a broken order stop the server from starting (an `event-store.xid-check: fail` setting)? Part 1 does not:
+  it logs, exposes metrics and refuses the rebuilds, which is what limits the damage. Starting is still safe for
+  reads, and a server that does not start is its own outage.
 - Does anything else read `events.xid` (federation, export)? The first look found only `eventstore.go` and
   `retention.go`, to be confirmed in part 2.
