@@ -8229,9 +8229,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"maplibre-gl@npm:6.21.0":
-  version: 6.21.0
-  resolution: "maplibre-gl@npm:6.21.0"
+"maplibre-gl@npm:6.22.0":
+  version: 6.22.0
+  resolution: "maplibre-gl@npm:6.22.0"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
     "@mapbox/tiny-sdf": "npm:^2.3.0"
@@ -8252,7 +8252,7 @@ __metadata:
     quickselect: "npm:^3.0.0"
     tinyqueue: "npm:^3.0.0"
     zustand: "npm:^5.1.0"
-  checksum: 10/81ff5d890ba8b77a9554ecbad3c0f1db5135f49a7cd58af4d98a518d9e0ec0e42970894da669fa8f140dfe730d655a0d3ece7c9baeb0d2f72f150b780814ec0c
+  checksum: 10/d3442c7640bf0e033cddd3ba9446904c9462f581e81ebfe823036e9a328cdacf923240069108fec6e6dcda3e221e047cd2d5b813c95134035427f9a4985b502a
   languageName: node
   linkType: hard
 
@@ -10828,7 +10828,7 @@ __metadata:
     jsdom: "npm:^31.0.1"
     jspdf: "npm:^4.2.1"
     lodash: "npm:^4.18.1"
-    maplibre-gl: "npm:6.21.0"
+    maplibre-gl: "npm:6.22.0"
     ol: "npm:^10.11.0"
     oxfmt: "npm:^0.82.0"
     oxlint: "npm:^1.97.0"
