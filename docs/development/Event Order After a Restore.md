@@ -102,6 +102,26 @@ until the counter passes the old maximum, then renumber only the post-restore ev
 
 Metric: `eventstore.xid_offset` (gauge). The log lines carry `xid_offset`.
 
+## Known limits of the offset
+
+Telling events written after a restore from events of the old cluster is a heuristic: `EnsureXIDEpoch` takes the
+last event (or cursor) at or above the next xid as the end of the old cluster's evidence, and counts events with a
+higher `seq` and an xid below it as written after the restore. Two cases are not exact:
+
+- Events that are already unreadable can be out of order among themselves (two restores with writes in between).
+  The offset is raised above all of them, but the stored order between those events stays what it was.
+- A backup taken while transactions were interleaving inserts can hold an event with a lower xid and a higher
+  `seq` than an unreadable one. That reads as "written after the restore": the offset is not raised (`Blocked`), an
+  ERROR is logged, and the #2253 checks keep refusing rebuilds. It fails safe: nothing is hidden, the operator
+  has to look.
+
+A persisted boundary (for example the system identifier of the cluster and the highest `seq` seen, recorded at
+each startup) would replace the heuristic, but only for restores that follow a start of this version, and it
+needs state and a migration for a rare case. It is not built; revisit it if `Blocked` shows up in practice.
+
+Restore, then start the application before anything else writes events. The offset is checked at startup only,
+so restart the application after a restore under a running instance.
+
 ## When restoring a database
 
 1. Prefer `pg_upgrade` for major upgrades (or restore and start the application before anything writes events, so the offset can be raised).
