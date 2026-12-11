@@ -384,12 +384,10 @@ func TestProjector_RetriesARefusedRetentionRebuildOnceRepaired_EvenAfterARestart
 
 	handler := projection.NewIncidentHandler(e.pool)
 
-	require.Equal(
-		t,
-		0,
-		e.storedVersion(t, handler.Name()),
-		"the obligation is stored: the version is below every build's",
-	)
+	built := e.storedVersion(t, handler.Name())
+
+	require.True(t, e.rebuildRequired(t, handler.Name()), "the obligation is stored")
+	require.Equal(t, handler.Version(), built, "next to the version that was last built")
 	require.Equal(t, 2, e.incidentRows(t), "and the read model is kept while events are unreadable")
 
 	// The leader goes away, another one starts: it must know without having seen the archive.
@@ -397,13 +395,50 @@ func TestProjector_RetriesARefusedRetentionRebuildOnceRepaired_EvenAfterARestart
 
 	stop = run(t, e.projector(projection.WithXIDCheckInterval(fast)))
 
-	require.Never(t, func() bool { return e.storedVersion(t, handler.Name()) != 0 },
+	require.Never(t, func() bool { return !e.rebuildRequired(t, handler.Name()) },
 		300*time.Millisecond, 20*time.Millisecond, "nothing is rebuilt while events are unreadable")
 
 	e.repaired(t, old.String())
 
-	require.Eventually(t, func() bool { return e.storedVersion(t, handler.Name()) == handler.Version() },
+	require.Eventually(t, func() bool { return !e.rebuildRequired(t, handler.Name()) },
 		patience, 20*time.Millisecond, "the refused rebuild is done after the repair, by the new leader")
+	assert.Equal(t, built, e.storedVersion(t, handler.Name()))
 
 	require.ErrorIs(t, stop(), context.Canceled)
+}
+
+func (e *env) rebuildRequired(t *testing.T, name string) bool {
+	t.Helper()
+
+	var required bool
+
+	require.NoError(t, e.pool.QueryRow(t.Context(),
+		`SELECT rebuild_required FROM eventsourcing.projection_checkpoint WHERE name = $1`, name).Scan(&required))
+
+	return required
+}
+
+// A rebuild that waits for the event order to be repaired must not open the door to a rolling deploy
+// going backwards: a replica with older handler code still sees the projection as ahead of it.
+func TestProjector_OlderBuildYieldsWhileARebuildIsRequired(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+
+	handler := projection.NewIncidentHandler(e.pool)
+
+	stop := run(t, e.projectorWith([]projection.Handler{bumped{handler}}))
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 1 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	_, err := e.pool.Exec(t.Context(),
+		`UPDATE eventsourcing.projection_checkpoint SET rebuild_required = true WHERE name = $1`, handler.Name())
+	require.NoError(t, err)
+
+	err = e.projector().CatchUp(t.Context())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ahead of this build")
+	assert.True(t, e.rebuildRequired(t, handler.Name()), "the older build left the obligation alone")
+	assert.Equal(t, 1, e.incidentRows(t), "and the read model")
 }

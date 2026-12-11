@@ -453,8 +453,9 @@ func (p *Projector) rebuildAfterArchive(ctx context.Context) (err error) {
 	}()
 
 	// Retention has committed: the archived incidents must leave every read model. Store that obligation
-	// first, as a version no build has, so that it survives a restart or another leader (initCheckpoints
-	// rebuilds handlers whose stored version is lower) and so that nothing is applied meanwhile.
+	// first, so that it survives a restart or another leader (initCheckpoints rebuilds handlers that are
+	// flagged) and so that nothing is applied meanwhile. The stored version is kept: a replica running
+	// older code must still see the projection as ahead of it.
 	if err := p.markForRebuild(ctx); err != nil {
 		return err
 	}
@@ -485,8 +486,8 @@ func (p *Projector) rebuildAfterArchive(ctx context.Context) (err error) {
 	return p.catchUp(ctx)
 }
 
-// markForRebuild stores that every handler has to be rebuilt: version 0 is lower than any build's, so
-// initCheckpoints does it, on this instance or any other, as soon as the event order allows. The handlers
+// markForRebuild stores that every handler has to be rebuilt: initCheckpoints does it, on this instance or
+// any other, as soon as the event order allows. The handlers
 // are parked here until then.
 func (p *Projector) markForRebuild(ctx context.Context) error {
 	names := make([]string, 0, len(p.handlers))
@@ -496,7 +497,7 @@ func (p *Projector) markForRebuild(ctx context.Context) error {
 	}
 
 	if _, err := p.pool.Exec(ctx,
-		`UPDATE eventsourcing.projection_checkpoint SET version = 0 WHERE name = ANY($1)`, names,
+		`UPDATE eventsourcing.projection_checkpoint SET rebuild_required = true WHERE name = ANY($1)`, names,
 	); err != nil {
 		return fmt.Errorf("mark read models for rebuild: %w", err)
 	}
@@ -734,12 +735,15 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 	var xids *XIDReport
 
 	for _, h := range p.handlers {
-		var storedVersion int
+		var (
+			storedVersion int
+			required      bool
+		)
 
 		err := p.pool.QueryRow(ctx,
-			`SELECT version FROM eventsourcing.projection_checkpoint WHERE name = $1`,
+			`SELECT version, rebuild_required FROM eventsourcing.projection_checkpoint WHERE name = $1`,
 			h.Name(),
-		).Scan(&storedVersion)
+		).Scan(&storedVersion, &required)
 		if err != nil {
 			// Not found — insert fresh checkpoint at zero.
 			_, err = p.pool.Exec(ctx,
@@ -765,11 +769,12 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 
 			return fmt.Errorf("%w: %s at v%d, build has v%d",
 				errProjectionAhead, h.Name(), storedVersion, h.Version())
-		case storedVersion < h.Version():
-			p.log.InfoContext(ctx, "projection version changed, rebuilding",
+		case storedVersion < h.Version() || required:
+			p.log.InfoContext(ctx, "projection has to be rebuilt",
 				slog.String("handler", h.Name()),
 				slog.Int("was", storedVersion),
-				slog.Int("now", h.Version()))
+				slog.Int("now", h.Version()),
+				slog.Bool("rebuild_required", required))
 
 			// A rebuild empties the read model and refills it from the events. Where the projector
 			// cannot read all of them, that loses data: keep the read model and say why.
@@ -831,7 +836,7 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 	}
 
 	_, err = p.pool.Exec(ctx,
-		`UPDATE eventsourcing.projection_checkpoint SET version = $1 WHERE name = $2`,
+		`UPDATE eventsourcing.projection_checkpoint SET version = $1, rebuild_required = false WHERE name = $2`,
 		h.Version(), h.Name())
 
 	return err
@@ -898,17 +903,20 @@ func (p *Projector) Applied(ctx context.Context, cursor outbound.Cursor) (bool, 
 		// A handler whose rebuild was refused keeps a cursor of the old version, which may be ahead of
 		// events it has not seen: it has applied nothing until its version is stored.
 		var (
-			have    []byte
-			version int
+			have     []byte
+			version  int
+			required bool
 		)
 
-		if err := p.pool.QueryRow(ctx,
-			`SELECT cursor, version FROM eventsourcing.projection_checkpoint WHERE name = $1`, h.Name(),
-		).Scan(&have, &version); err != nil {
+		if err := p.pool.QueryRow(
+			ctx,
+			`SELECT cursor, version, rebuild_required FROM eventsourcing.projection_checkpoint WHERE name = $1`,
+			h.Name(),
+		).Scan(&have, &version, &required); err != nil {
 			return false, fmt.Errorf("load checkpoint %s: %w", h.Name(), err)
 		}
 
-		if version < h.Version() {
+		if version < h.Version() || required {
 			return false, nil
 		}
 

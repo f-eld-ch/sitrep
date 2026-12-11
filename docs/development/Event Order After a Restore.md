@@ -43,6 +43,15 @@ are in flight, so the check needs no time window.
 - **Metrics** (OTel): `eventstore.unreadable_events` and `eventstore.cursors_ahead` (gauges, reported by the
   leader), `projector.rebuilds.refused` (counter, by handler).
 
+## What a refused rebuild means for access
+
+A parked handler applies nothing until the order is repaired, **including `readmodel.access`**. Role
+revocations and group-member removals that commit meanwhile reach the event store but not `access_policy`, so
+the access checkers keep authorizing from the rows they have: a revoked user keeps access until the repair. The
+alternative, failing closed, would deny every user for as long as events are unreadable, which is the outage
+this guard exists to prevent. The window is bounded by the repair and announced by the ERROR log and the gauges,
+so treat a refused rebuild as urgent, and repair before anyone is revoked.
+
 ## Finding out where it applies
 
 Look for the error log line `the event store holds events this projector cannot read` (when the projector starts
