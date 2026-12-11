@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -526,4 +527,34 @@ func (e *env) rebuildRequiredNow(ctx context.Context, name string) bool {
 		`SELECT rebuild_required FROM eventsourcing.projection_checkpoint WHERE name = $1`, name).Scan(&required)
 
 	return required
+}
+
+// An error can hide an archive that did commit (the acknowledgement was lost). Only a confirmed "nothing
+// archived" may clear the flags; after an error the next leader rebuilds.
+func TestProjector_RetentionThatFailsKeepsTheRebuildFlag(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+
+	handler := projection.NewIncidentHandler(e.pool)
+
+	failed := make(chan struct{})
+
+	stop := run(t, e.projector(projection.WithRetention(func(context.Context) (bool, error) {
+		defer close(failed)
+
+		return false, errors.New("commit acknowledgement lost")
+	})))
+
+	<-failed
+
+	require.Error(t, stop())
+	require.True(t, e.rebuildRequired(t, handler.Name()), "the outcome is unknown, so the rebuild stays required")
+
+	stop = run(t, e.projector())
+
+	require.Eventually(t, func() bool { return !e.rebuildRequired(t, handler.Name()) },
+		patience, 20*time.Millisecond, "the next leader rebuilds")
+
+	require.ErrorIs(t, stop(), context.Canceled)
 }

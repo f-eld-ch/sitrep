@@ -435,7 +435,10 @@ func (p *Projector) runRetentionOnce(ctx context.Context) (err error) {
 	archived, err := p.runRetention(ctx)
 	span.SetAttributes(attribute.Bool("projector.retention.archived", archived))
 
-	if !archived {
+	// Only a confirmed no-op clears the flags. An error can hide an archive whose commit went through (the
+	// acknowledgement lost or cancelled): then the rebuild is needed, and a flag left behind costs at worst one
+	// that was not.
+	if !archived && err == nil {
 		// Survives a shutdown: a flag left behind costs a rebuild that nothing needs.
 		clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
