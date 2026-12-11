@@ -157,6 +157,9 @@ type Projector struct {
 	lastXIDCheck time.Time
 	lastXIDLog   time.Time
 	xidBroken    bool
+	// retentionPending is set when archived incidents were not removed from the read models because the
+	// rebuild was refused; it is retried once the check passes.
+	retentionPending bool
 	// xidReported is set once the first check of a leadership has been logged, healthy or not.
 	xidReported bool
 	// xidChecked is set after the first check, so the gauges report nothing before they know.
@@ -292,8 +295,11 @@ func (p *Projector) acquireLock(ctx context.Context) (release func(), err error)
 func (p *Projector) lead(ctx context.Context, release func()) error {
 	defer release()
 
-	// Every leadership starts with a check that is logged, whatever it finds.
-	p.lastXIDCheck, p.xidReported = time.Time{}, false
+	// A standby reports nothing: the gauges belong to the leader.
+	defer p.xidChecked.Store(false)
+
+	// Every leadership starts with a check that is logged, whatever it finds, and with a clean slate.
+	p.lastXIDCheck, p.lastXIDLog, p.xidReported, p.xidBroken = time.Time{}, time.Time{}, false, false
 
 	// initCheckpoints runs on every election: a newly elected leader must
 	// re-check handler versions, and the check is idempotent.
@@ -449,11 +455,15 @@ func (p *Projector) rebuildAfterArchive(ctx context.Context) (err error) {
 		return err
 	}
 
+	p.retentionPending = true
+
 	if !report.OK() {
 		p.refuseRebuild(ctx, "all", report)
 
 		return nil
 	}
+
+	p.retentionPending = false
 
 	p.log.InfoContext(ctx, "retention archived incidents, rebuilding read models")
 
@@ -851,6 +861,20 @@ func (p *Projector) Applied(ctx context.Context, cursor outbound.Cursor) (bool, 
 		have, err := p.loadCheckpoint(ctx, h.Name())
 		if err != nil {
 			return false, err
+		}
+
+		// A handler whose rebuild was refused keeps a cursor of the old version, which may be ahead of
+		// events it has not seen: it has not applied anything until its version is stored.
+		var version int
+
+		if err := p.pool.QueryRow(ctx,
+			`SELECT version FROM eventsourcing.projection_checkpoint WHERE name = $1`, h.Name(),
+		).Scan(&version); err != nil {
+			return false, fmt.Errorf("load checkpoint version %s: %w", h.Name(), err)
+		}
+
+		if version < h.Version() {
+			return false, nil
 		}
 
 		if !order.CursorReached(have, cursor) {

@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/binary"
 	"log/slog"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -274,4 +276,118 @@ func TestProjector_LogsTheResultOfTheEventOrderCheckWhenItStartsLeading(t *testi
 
 		require.ErrorIs(t, stop(), context.Canceled)
 	})
+}
+
+// A deployment that bumps a handler version checks the event order while it initialises the checkpoints.
+// That check must not hide the startup result from the log.
+func TestProjector_LogsTheStartupResultWhenAHandlerIsRebuilt(t *testing.T) {
+	logs := captureLogs(t)
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+
+	stop := run(t, e.projector())
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 1 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	before := strings.Count(logs.String(), "every event is readable by this projector")
+
+	handler := projection.NewIncidentHandler(e.pool)
+	stop = run(t, e.projectorWith([]projection.Handler{bumped{handler}}))
+
+	require.Eventually(t, func() bool {
+		return strings.Count(logs.String(), "every event is readable by this projector") > before
+	}, patience, 20*time.Millisecond)
+
+	require.ErrorIs(t, stop(), context.Canceled)
+}
+
+// A handler whose rebuild was refused still holds the cursor of the old version. It has not caught up with
+// anything, so a progress check must not say it has.
+func TestProjector_AppliedIsFalseForAHandlerWhoseRebuildWasRefused(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "stays readable")
+	old := e.appendIncident(t, "written before the restore")
+
+	stop := run(t, e.projector())
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	handler := projection.NewIncidentHandler(e.pool)
+
+	var cursor []byte
+
+	require.NoError(t, e.pool.QueryRow(t.Context(),
+		`SELECT cursor FROM eventsourcing.projection_checkpoint WHERE name = $1`, handler.Name()).Scan(&cursor))
+	require.NotEmpty(t, cursor)
+
+	e.fromAnotherCluster(t, old.String())
+
+	p := e.projectorWith([]projection.Handler{bumped{handler}}, projection.WithXIDCheckInterval(fast))
+	stop = run(t, p)
+
+	require.Never(t, func() bool {
+		done, err := p.Applied(t.Context(), cursor)
+
+		return err != nil || done
+	}, 500*time.Millisecond, 20*time.Millisecond, "the handler is parked, so nothing is applied")
+
+	e.repaired(t, old.String())
+
+	require.Eventually(t, func() bool {
+		// The repair moved the old events, so the cursor of the rebuilt projection is another one.
+		var now []byte
+
+		if err := e.pool.QueryRow(
+			t.Context(),
+			`SELECT cursor FROM eventsourcing.projection_checkpoint WHERE name = $1`,
+			handler.Name(),
+		).Scan(&now); err != nil || len(now) == 0 {
+			return false
+		}
+
+		done, err := p.Applied(t.Context(), now)
+
+		return err == nil && done
+	}, patience, 20*time.Millisecond, "after the rebuild it has caught up")
+
+	require.ErrorIs(t, stop(), context.Canceled)
+}
+
+// Retention archived incidents but the rebuild that removes them from the read models was refused. It is
+// done once the order is repaired, without another archive or a version bump.
+func TestProjector_RetriesARefusedRetentionRebuildOnceRepaired(t *testing.T) {
+	logs := captureLogs(t)
+	e := newEnv(t)
+
+	e.appendIncident(t, "stays readable")
+	old := e.appendIncident(t, "written before the restore")
+
+	stop := run(t, e.projector())
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	e.fromAnotherCluster(t, old.String())
+
+	var calls atomic.Int32
+
+	archive := func(context.Context) (bool, error) { return calls.Add(1) == 1, nil }
+
+	stop = run(t, e.projector(projection.WithRetention(archive), projection.WithXIDCheckInterval(fast)))
+
+	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "refusing to rebuild") },
+		patience, 20*time.Millisecond)
+	require.Never(t, func() bool { return strings.Contains(logs.String(), "retention archived incidents") },
+		300*time.Millisecond, 20*time.Millisecond, "nothing is rebuilt while events are unreadable")
+
+	e.repaired(t, old.String())
+
+	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "retention archived incidents") },
+		patience, 20*time.Millisecond, "the refused rebuild is done after the repair")
+
+	require.ErrorIs(t, stop(), context.Canceled)
 }

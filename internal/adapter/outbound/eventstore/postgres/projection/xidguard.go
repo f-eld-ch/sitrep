@@ -61,7 +61,8 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		return nil
 	}
 
-	if time.Since(p.lastXIDCheck) < p.xidCheckEvery {
+	// The first review of a leadership always reports, even though initCheckpoints may have just checked.
+	if p.xidReported && time.Since(p.lastXIDCheck) < p.xidCheckEvery {
 		return nil
 	}
 
@@ -106,6 +107,13 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 	if report.OK() && len(p.parked) > 0 {
 		if err := p.initCheckpoints(ctx); err != nil {
 			return fmt.Errorf("projector: rebuild waiting handlers: %w", err)
+		}
+	}
+
+	// So does the rebuild after an archive that was refused.
+	if report.OK() && p.retentionPending {
+		if err := p.rebuildAfterArchive(ctx); err != nil {
+			return fmt.Errorf("projector: rebuild after archive: %w", err)
 		}
 	}
 
@@ -155,7 +163,7 @@ func WithXIDCheckInterval(d time.Duration) Option {
 // no event arrives: while a problem exists or a handler waits for a rebuild, so that a repair is noticed
 // without a restart. It is nil while everything is fine, and the projector then waits for notifications only.
 func (p *Projector) recheckXIDs() <-chan time.Time {
-	if !p.xidBroken && len(p.parked) == 0 {
+	if !p.xidBroken && len(p.parked) == 0 && !p.retentionPending {
 		return nil
 	}
 
