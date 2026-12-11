@@ -558,3 +558,74 @@ func TestProjector_RetentionThatFailsKeepsTheRebuildFlag(t *testing.T) {
 
 	require.ErrorIs(t, stop(), context.Canceled)
 }
+
+// misorder adds an event to an incident stream with a lower xid than the first: a change written after
+// a restore, behind the events that were restored. Every xid is below the counter, so only the order shows it.
+func (e *env) misorder(t *testing.T, id string) {
+	t.Helper()
+
+	_, err := e.pool.Exec(t.Context(), `
+		INSERT INTO eventsourcing.events (stream_type, stream_id, version, event_type, data, metadata, occurred_at, xid)
+		SELECT 'Incident', stream_id, max(version) + 1, 'Renamed', '{}', '{}', now(), '3'::xid8
+		  FROM eventsourcing.events WHERE stream_id = $1 GROUP BY stream_id`, id)
+	require.NoError(t, err)
+}
+
+func (e *env) unmisorder(t *testing.T, id string) {
+	t.Helper()
+
+	_, err := e.pool.Exec(t.Context(),
+		`DELETE FROM eventsourcing.events WHERE stream_id = $1 AND event_type = 'Renamed'`, id)
+	require.NoError(t, err)
+}
+
+// The counter catching up does not repair the order: a rename with a lower xid than the creation of its
+// incident would be replayed before the incident exists.
+func TestCheckXIDs_FindsAStreamWhoseEventsAreOutOfOrder(t *testing.T) {
+	e := newEnv(t)
+
+	id := e.appendIncident(t, "one").String()
+
+	report, err := projection.CheckXIDs(t.Context(), e.pool)
+	require.NoError(t, err)
+	require.True(t, report.OK())
+
+	e.misorder(t, id)
+
+	report, err = projection.CheckXIDs(t.Context(), e.pool)
+	require.NoError(t, err)
+
+	assert.False(t, report.OK())
+	assert.Zero(t, report.Unreadable, "the counter is fine")
+	assert.EqualValues(t, 1, report.MisorderedStreams)
+	assert.Contains(t, report.Example, id)
+	assert.Contains(t, report.Summary(), "out of order")
+}
+
+func TestProjector_RefusesARebuildWhileAStreamIsOutOfOrder_EvenWhenTheCounterIsFine(t *testing.T) {
+	e := newEnv(t)
+
+	id := e.appendIncident(t, "one").String()
+
+	stop := run(t, e.projector())
+
+	require.Eventually(t, func() bool { return e.incidentRows(t) == 1 }, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	handler := projection.NewIncidentHandler(e.pool)
+	before := e.storedVersion(t, handler.Name())
+
+	e.misorder(t, id)
+
+	stop = run(t, e.projectorWith([]projection.Handler{bumped{handler}}, projection.WithXIDCheckInterval(fast)))
+
+	require.Never(t, func() bool { return e.storedVersion(t, handler.Name()) != before },
+		500*time.Millisecond, 20*time.Millisecond, "the rebuild is refused until the order is repaired")
+
+	e.unmisorder(t, id)
+
+	require.Eventually(t, func() bool { return e.storedVersion(t, handler.Name()) == before+1 },
+		patience, 20*time.Millisecond, "and done once it is")
+
+	require.ErrorIs(t, stop(), context.Canceled)
+}

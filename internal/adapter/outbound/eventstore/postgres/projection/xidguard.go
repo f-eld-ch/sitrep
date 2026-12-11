@@ -18,8 +18,8 @@ const (
 )
 
 // checkXIDs runs CheckXIDs and remembers the result for the gauges.
-func (p *Projector) checkXIDs(ctx context.Context) (XIDReport, error) {
-	report, err := CheckXIDs(ctx, p.pool)
+func (p *Projector) checkXIDs(ctx context.Context, streams bool) (XIDReport, error) {
+	report, err := checkOrder(ctx, p.pool, streams)
 	if err != nil {
 		return XIDReport{}, err
 	}
@@ -27,6 +27,12 @@ func (p *Projector) checkXIDs(ctx context.Context) (XIDReport, error) {
 	p.lastXIDCheck = time.Now()
 	p.xidUnreadable.Store(report.Unreadable)
 	p.xidAhead.Store(int64(len(report.AheadCursors)))
+
+	// Only a full check counts the streams; a quick one must not reset what the last full one found.
+	if streams {
+		p.xidMisordered.Store(report.MisorderedStreams)
+	}
+
 	p.xidChecked.Store(true)
 
 	return report, nil
@@ -66,7 +72,10 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		return nil
 	}
 
-	report, err := p.checkXIDs(ctx)
+	// The pass over every stream is for the first look of a leadership and while there is a problem or a
+	// handler waits: a repaired counter alone does not mean the order is repaired. A healthy database is not
+	// walked again every minute.
+	report, err := p.checkXIDs(ctx, !p.xidReported || p.xidBroken || len(p.parked) > 0)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -125,6 +134,20 @@ func (p *Projector) registerXIDGauges(meter metric.Meter) {
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
 			if p.xidChecked.Load() {
 				o.Observe(p.xidUnreadable.Load())
+			}
+
+			return nil
+		}),
+	)
+	_, _ = meter.Int64ObservableGauge(
+		"eventstore.misordered_streams",
+		metric.WithDescription(
+			"Streams in which an event has a higher transaction id than the next version; a replay would apply them out of order",
+		),
+		metric.WithUnit("{stream}"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			if p.xidChecked.Load() {
+				o.Observe(p.xidMisordered.Load())
 			}
 
 			return nil

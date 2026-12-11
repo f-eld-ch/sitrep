@@ -35,12 +35,18 @@ are in flight, so the check needs no time window.
   ERROR level. When everything is fine it logs `event order checked: every event is readable by this projector`
   (INFO) instead, so a healthy start is visible too. It never stops the server: the damage is limited by refusing
   the rebuild below, and the problem stays visible in the logs and the metrics.
+- **Order within a stream.** The counter catching up does not repair the order: a restored `Opened` at xid 1000
+  and a later `Renamed` at xid 901 look fine once the counter passes 1000, but a replay applies the rename first and
+  loses it. The check therefore also looks for streams in which an event has a higher xid than the event with the
+  next version (`misordered_streams`, with an example stream). This pass visits every event once, so it runs when
+  a leadership starts, before a rebuild, and while a problem exists or a handler waits, not every minute on a
+  healthy database. It does not see order problems across different streams.
 - **Before a rebuild** the projector runs the check again. If it fails, the handler is **not** reset: its read
   model is kept as it is, nothing is applied to it, and the error `refusing to rebuild the read model` is logged.
   This is always on. The handler is rebuilt automatically, within a minute, once the check passes again.
 - **While it leads** the projector looks again every minute as long as a problem exists or a handler waits, and
   logs the problem at most once an hour.
-- **Metrics** (OTel): `eventstore.unreadable_events` and `eventstore.cursors_ahead` (gauges, reported by the
+- **Metrics** (OTel): `eventstore.unreadable_events`, `eventstore.cursors_ahead` and `eventstore.misordered_streams` (gauges, reported by the
   leader), `projector.rebuilds.refused` (counter, by handler).
 
 ## What a refused rebuild means for access
@@ -55,7 +61,7 @@ so treat a refused rebuild as urgent, and repair before anyone is revoked.
 ## Finding out where it applies
 
 Look for the error log line `the event store holds events this projector cannot read` (when the projector starts
-leading, and then at most hourly) and for `refusing to rebuild the read model`, and alert on the two gauges. By
+leading, and then at most hourly) and for `refusing to rebuild the read model`, and alert on the gauges (`eventstore.unreadable_events`, `eventstore.cursors_ahead`, `eventstore.misordered_streams`). By
 hand, per database:
 
 ```sql
@@ -63,6 +69,11 @@ SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin, pg_snapshot_xmax(pg_curr
 
 SELECT count(*), min(seq), max(seq) FROM eventsourcing.events
  WHERE xid >= pg_snapshot_xmax(pg_current_snapshot());
+
+SELECT count(DISTINCT (a.stream_type, a.stream_id)) AS misordered_streams
+  FROM eventsourcing.events a
+  JOIN eventsourcing.events b ON b.stream_type = a.stream_type AND b.stream_id = a.stream_id AND b.version = a.version + 1
+ WHERE a.xid > b.xid;
 
 SELECT name, ('x' || encode(substring(cursor FROM 1 FOR 8), 'hex'))::bit(64)::bigint AS cursor_xid
   FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL;

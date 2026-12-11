@@ -163,6 +163,7 @@ type Projector struct {
 	xidChecked    atomic.Bool
 	xidUnreadable atomic.Int64
 	xidAhead      atomic.Int64
+	xidMisordered atomic.Int64
 }
 
 func NewProjector(
@@ -484,7 +485,7 @@ func (p *Projector) rebuildAfterArchive(ctx context.Context) (err error) {
 
 	// A rebuild from events the projector cannot read would lose data: until the order is repaired the
 	// read models stay as they are, and reviewXIDs rebuilds the parked handlers afterwards.
-	report, err := p.checkXIDs(ctx)
+	report, err := p.checkXIDs(ctx, true)
 	if err != nil {
 		return err
 	}
@@ -820,7 +821,7 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 			// A rebuild empties the read model and refills it from the events. Where the projector
 			// cannot read all of them, that loses data: keep the read model and say why.
 			if xids == nil {
-				report, err := p.checkXIDs(ctx)
+				report, err := p.checkXIDs(ctx, true)
 				if err != nil {
 					return err
 				}

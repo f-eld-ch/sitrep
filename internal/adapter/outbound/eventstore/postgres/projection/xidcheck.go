@@ -36,10 +36,17 @@ type XIDReport struct {
 	MinSeq, MaxSeq int64
 	// AheadCursors names the projections whose cursor is at or above Xmax.
 	AheadCursors []string
+	// MisorderedStreams counts the streams in which an event has a higher xid than the event with the next
+	// version: replayed in (xid, seq) order, the later change is applied before the earlier one. Example names
+	// one of them. Only a full check looks for these.
+	MisorderedStreams int64
+	Example           string
 }
 
 // OK reports whether the event order is intact.
-func (r XIDReport) OK() bool { return r.Unreadable == 0 && len(r.AheadCursors) == 0 }
+func (r XIDReport) OK() bool {
+	return r.Unreadable == 0 && len(r.AheadCursors) == 0 && r.MisorderedStreams == 0
+}
 
 // Summary describes the problem in one sentence for an operator; empty when OK.
 func (r XIDReport) Summary() string {
@@ -61,6 +68,13 @@ func (r XIDReport) Summary() string {
 			strings.Join(r.AheadCursors, ", "), r.Xmax))
 	}
 
+	if r.MisorderedStreams > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"%d streams (for example %s) hold an event with a higher transaction id than the next version, "+
+				"so a replay applies their changes out of order",
+			r.MisorderedStreams, r.Example))
+	}
+
 	return strings.Join(parts, "; ")
 }
 
@@ -74,12 +88,21 @@ func (r XIDReport) Attrs() []slog.Attr {
 		slog.Int64("unreadable_min_seq", r.MinSeq),
 		slog.Int64("unreadable_max_seq", r.MaxSeq),
 		slog.String("ahead_cursors", strings.Join(r.AheadCursors, ",")),
+		slog.Int64("misordered_streams", r.MisorderedStreams),
+		slog.String("misordered_example", r.Example),
 	}
 }
 
-// CheckXIDs looks for events and projector cursors the projector can never reach, see XIDReport. Both
-// queries are range scans on events_xid_seq_idx and return at once on a healthy database.
+// CheckXIDs looks for events and projector cursors the projector can never reach, and for streams whose events
+// are out of order, see XIDReport.
 func CheckXIDs(ctx context.Context, pool *pgxpool.Pool) (XIDReport, error) {
+	return checkOrder(ctx, pool, true)
+}
+
+// checkOrder is CheckXIDs, with the pass over every stream optional. Without it the queries are range scans on
+// events_xid_seq_idx and return at once on a healthy database; with it every event is visited once (a join on
+// the primary key), which is right when a rebuild is decided and when a leadership starts, not once a minute.
+func checkOrder(ctx context.Context, pool *pgxpool.Pool, streams bool) (XIDReport, error) {
 	var (
 		report             XIDReport
 		xmin, xmax, maxXID pgtype.Uint64
@@ -102,6 +125,24 @@ func CheckXIDs(ctx context.Context, pool *pgxpool.Pool) (XIDReport, error) {
 	report.Xmin, report.Xmax = xmin.Uint64, xmax.Uint64
 	report.MaxXID = maxXID.Uint64
 	report.MinSeq, report.MaxSeq = minSeq.Int64, maxSeq.Int64
+
+	if streams {
+		var example pgtype.Text
+
+		err := pool.QueryRow(ctx, `
+			SELECT count(DISTINCT (a.stream_type, a.stream_id)),
+			       (array_agg(a.stream_type || '/' || a.stream_id::text ORDER BY a.seq))[1]
+			  FROM eventsourcing.events a
+			  JOIN eventsourcing.events b
+			    ON b.stream_type = a.stream_type AND b.stream_id = a.stream_id AND b.version = a.version + 1
+			 WHERE a.xid > b.xid`,
+		).Scan(&report.MisorderedStreams, &example)
+		if err != nil {
+			return XIDReport{}, fmt.Errorf("check event order within streams: %w", err)
+		}
+
+		report.Example = example.String
+	}
 
 	rows, err := pool.Query(ctx,
 		`SELECT name, cursor FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL ORDER BY name`)
