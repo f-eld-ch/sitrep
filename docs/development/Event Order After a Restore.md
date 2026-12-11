@@ -62,14 +62,16 @@ so treat a refused rebuild as urgent, and repair before anyone is revoked.
 ## Finding out where it applies
 
 Look for the error log line `the event store holds events this projector cannot read` (when the projector starts
-leading, and then at most hourly) and for `refusing to rebuild the read model`, and alert on the gauges (`eventstore.unreadable_events`, `eventstore.cursors_ahead`, `eventstore.misordered_streams`). By
-hand, per database:
+leading, and then at most hourly) and for `refusing to rebuild the read model`, and alert on the gauges
+(`eventstore.unreadable_events`, `eventstore.cursors_ahead`, `eventstore.misordered_streams`). The gauge
+`eventstore.xid_offset` shows the offset in use. By hand, per database:
 
 ```sql
-SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin, pg_snapshot_xmax(pg_current_snapshot()) AS xmax;
+SELECT xid_offset, eventsourcing.xid_watermark() AS watermark, eventsourcing.xid_horizon() AS horizon
+  FROM eventsourcing.xid_epoch;
 
 SELECT count(*), min(seq), max(seq) FROM eventsourcing.events
- WHERE xid >= pg_snapshot_xmax(pg_current_snapshot());
+ WHERE xid >= eventsourcing.xid_horizon();
 
 SELECT count(DISTINCT (a.stream_type, a.stream_id)) AS misordered_streams
   FROM eventsourcing.events a
@@ -79,6 +81,10 @@ SELECT count(DISTINCT (a.stream_type, a.stream_id)) AS misordered_streams
 SELECT name, ('x' || encode(substring(cursor FROM 1 FOR 8), 'hex'))::bit(64)::bigint AS cursor_xid
   FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL;
 ```
+
+The queries use the effective xid (the transaction id plus the stored offset, see below), the same numbers the
+projector compares. Raw `pg_snapshot_xmax` would call healthy events unreadable once the offset was raised. The
+cursor xids are effective too.
 
 All databases of a cluster share one counter, so after a cluster-wide restore every database can be affected.
 

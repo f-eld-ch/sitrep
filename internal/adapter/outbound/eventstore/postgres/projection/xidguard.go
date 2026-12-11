@@ -168,6 +168,20 @@ func (p *Projector) registerXIDGauges(meter metric.Meter) {
 			return nil
 		}),
 	)
+	_, _ = meter.Int64ObservableGauge(
+		"eventstore.xid_offset",
+		metric.WithDescription(
+			"Offset added to the transaction ids of new events; it grows after a restore from a cluster with a higher counter",
+		),
+		metric.WithUnit("{xid}"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			if p.xidChecked.Load() {
+				o.Observe(p.xidOffset.Load())
+			}
+
+			return nil
+		}),
+	)
 }
 
 // WithXIDCheckInterval overrides how often the leader checks the event order (default: one minute).
