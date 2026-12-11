@@ -216,8 +216,8 @@ github.com/vektah/gqlparser/v2 v2.5.64 h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa8
 github.com/vektah/gqlparser/v2 v2.5.64/go.mod h1:nILRSUbsWDTuf8hSmAgFxuYh0SaMZdkvl6JSEbkJX8g=
 github.com/yusufpapurcu/wmi v1.2.4 h1:zFUKzehAFReQwLys1b/iSMl+JQGSCSjtVqQn9bBrPo0=
 github.com/yusufpapurcu/wmi v1.2.4/go.mod h1:SBZ9tNy3G9/m5Oi98Zks0QjeHVDvuK0qfxQmPyzfmi0=
-github.com/zitadel/oidc/v3 v3.53.2 h1:aEupf9luUW6p19GRRG6ZapKo7LBMvV3pFRF7C4OWZHE=
-github.com/zitadel/oidc/v3 v3.53.2/go.mod h1:689MuYsEUwLI8SWNTyfM/4aKOUNRROtZd9OW8YWfO8c=
+github.com/zitadel/oidc/v3 v3.55.0 h1:p55xj2b6DOScQ/EQ0QBe4gi9swnjijvobHVz/IySF/g=
+github.com/zitadel/oidc/v3 v3.55.0/go.mod h1:689MuYsEUwLI8SWNTyfM/4aKOUNRROtZd9OW8YWfO8c=
 github.com/zitadel/schema v1.3.2 h1:gfJvt7dOMfTmxzhscZ9KkapKo3Nei3B6cAxjav+lyjI=
 github.com/zitadel/schema v1.3.2/go.mod h1:IZmdfF9Wu62Zu6tJJTH3UsArevs3Y4smfJIj3L8fzxw=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
