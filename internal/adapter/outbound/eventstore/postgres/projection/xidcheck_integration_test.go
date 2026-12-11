@@ -359,7 +359,7 @@ func TestProjector_AppliedIsFalseForAHandlerWhoseRebuildWasRefused(t *testing.T)
 
 // Retention archived incidents but the rebuild that removes them from the read models was refused. It is
 // done once the order is repaired, without another archive or a version bump.
-func TestProjector_RetriesARefusedRetentionRebuildOnceRepaired(t *testing.T) {
+func TestProjector_RetriesARefusedRetentionRebuildOnceRepaired_EvenAfterARestart(t *testing.T) {
 	logs := captureLogs(t)
 	e := newEnv(t)
 
@@ -381,13 +381,29 @@ func TestProjector_RetriesARefusedRetentionRebuildOnceRepaired(t *testing.T) {
 
 	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "refusing to rebuild") },
 		patience, 20*time.Millisecond)
-	require.Never(t, func() bool { return strings.Contains(logs.String(), "retention archived incidents") },
+
+	handler := projection.NewIncidentHandler(e.pool)
+
+	require.Equal(
+		t,
+		0,
+		e.storedVersion(t, handler.Name()),
+		"the obligation is stored: the version is below every build's",
+	)
+	require.Equal(t, 2, e.incidentRows(t), "and the read model is kept while events are unreadable")
+
+	// The leader goes away, another one starts: it must know without having seen the archive.
+	require.ErrorIs(t, stop(), context.Canceled)
+
+	stop = run(t, e.projector(projection.WithXIDCheckInterval(fast)))
+
+	require.Never(t, func() bool { return e.storedVersion(t, handler.Name()) != 0 },
 		300*time.Millisecond, 20*time.Millisecond, "nothing is rebuilt while events are unreadable")
 
 	e.repaired(t, old.String())
 
-	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "retention archived incidents") },
-		patience, 20*time.Millisecond, "the refused rebuild is done after the repair")
+	require.Eventually(t, func() bool { return e.storedVersion(t, handler.Name()) == handler.Version() },
+		patience, 20*time.Millisecond, "the refused rebuild is done after the repair, by the new leader")
 
 	require.ErrorIs(t, stop(), context.Canceled)
 }

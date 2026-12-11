@@ -110,13 +110,6 @@ func (p *Projector) reviewXIDs(ctx context.Context) error {
 		}
 	}
 
-	// So does the rebuild after an archive that was refused.
-	if report.OK() && p.retentionPending {
-		if err := p.rebuildAfterArchive(ctx); err != nil {
-			return fmt.Errorf("projector: rebuild after archive: %w", err)
-		}
-	}
-
 	return nil
 }
 
@@ -163,7 +156,7 @@ func WithXIDCheckInterval(d time.Duration) Option {
 // no event arrives: while a problem exists or a handler waits for a rebuild, so that a repair is noticed
 // without a restart. It is nil while everything is fine, and the projector then waits for notifications only.
 func (p *Projector) recheckXIDs() <-chan time.Time {
-	if !p.xidBroken && len(p.parked) == 0 && !p.retentionPending {
+	if !p.xidBroken && len(p.parked) == 0 {
 		return nil
 	}
 
