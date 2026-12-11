@@ -442,3 +442,88 @@ func TestProjector_OlderBuildYieldsWhileARebuildIsRequired(t *testing.T) {
 	assert.True(t, e.rebuildRequired(t, handler.Name()), "the older build left the obligation alone")
 	assert.Equal(t, 1, e.incidentRows(t), "and the read model")
 }
+
+// The archive commits before the rebuild it needs. A leader that stops in between must leave the obligation
+// behind, so the next one rebuilds.
+func TestProjector_RetentionRecordsTheRebuildBeforeItArchives(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+
+	handler := projection.NewIncidentHandler(e.pool)
+
+	var sawFlag atomic.Bool
+
+	archived := make(chan struct{})
+
+	// Archives, then the leader goes away before the rebuild can start.
+	archive := func(ctx context.Context) (bool, error) {
+		sawFlag.Store(e.rebuildRequiredNow(ctx, handler.Name()))
+		close(archived)
+
+		<-ctx.Done()
+
+		return true, nil
+	}
+
+	stop := run(t, e.projector(projection.WithRetention(archive)))
+
+	<-archived
+
+	require.True(t, sawFlag.Load(), "the flag is stored before the archive runs")
+	require.Error(t, stop())
+	require.True(t, e.rebuildRequired(t, handler.Name()), "and is still there when the rebuild never happened")
+
+	built := e.storedVersion(t, handler.Name())
+
+	stop = run(t, e.projector())
+
+	require.Eventually(t, func() bool { return !e.rebuildRequired(t, handler.Name()) },
+		patience, 20*time.Millisecond, "the next leader rebuilds")
+	assert.Equal(t, built, e.storedVersion(t, handler.Name()))
+
+	require.ErrorIs(t, stop(), context.Canceled)
+}
+
+// When retention archives nothing, nothing has to be rebuilt: the flags are cleared again, also when the
+// leader is being shut down.
+func TestProjector_RetentionThatArchivesNothingLeavesNoFlag(t *testing.T) {
+	e := newEnv(t)
+
+	e.appendIncident(t, "one")
+
+	handler := projection.NewIncidentHandler(e.pool)
+
+	archive := func(ctx context.Context) (bool, error) {
+		<-ctx.Done() // shut down while retention runs
+
+		return false, nil
+	}
+
+	started := make(chan struct{})
+
+	stop := run(t, e.projector(projection.WithRetention(func(ctx context.Context) (bool, error) {
+		close(started)
+
+		return archive(ctx)
+	})))
+
+	<-started
+
+	require.Error(t, stop())
+	assert.False(
+		t,
+		e.rebuildRequired(t, handler.Name()),
+		"no rebuild is left behind for an archive that did not happen",
+	)
+}
+
+// rebuildRequiredNow is for callbacks that run on the projector goroutine and have no test context.
+func (e *env) rebuildRequiredNow(ctx context.Context, name string) bool {
+	var required bool
+
+	_ = e.pool.QueryRow(ctx,
+		`SELECT rebuild_required FROM eventsourcing.projection_checkpoint WHERE name = $1`, name).Scan(&required)
+
+	return required
+}

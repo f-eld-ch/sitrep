@@ -424,8 +424,27 @@ func (p *Projector) runRetentionOnce(ctx context.Context) (err error) {
 		return nil
 	}
 
+	// The archive commits inside runRetention, and the rebuild it makes necessary comes after. Record the
+	// obligation first, or a process that stops in between would leave archived incidents in the read models
+	// with nothing that says so. Nothing else can hold a flag at this point: retention is skipped while a
+	// handler is parked, so clearing them all below drops no obligation.
+	if err := p.setRebuildRequired(ctx, true); err != nil {
+		return err
+	}
+
 	archived, err := p.runRetention(ctx)
 	span.SetAttributes(attribute.Bool("projector.retention.archived", archived))
+
+	if !archived {
+		// Survives a shutdown: a flag left behind costs a rebuild that nothing needs.
+		clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+
+		if clearErr := p.setRebuildRequired(clearCtx, false); clearErr != nil {
+			p.log.WarnContext(ctx, "could not clear the rebuild flags after retention archived nothing",
+				slog.String("error", clearErr.Error()))
+		}
+	}
 
 	return handleRetentionResult(archived, err, func() error { return p.rebuildAfterArchive(ctx) })
 }
@@ -489,7 +508,12 @@ func (p *Projector) rebuildAfterArchive(ctx context.Context) (err error) {
 // markForRebuild stores that every handler has to be rebuilt: initCheckpoints does it, on this instance or
 // any other, as soon as the event order allows. The handlers
 // are parked here until then.
-func (p *Projector) markForRebuild(ctx context.Context) error {
+// setRebuildRequired sets or clears the rebuild flag of every handler.
+func (p *Projector) setRebuildRequired(ctx context.Context, required bool) error {
+	if len(p.handlers) == 0 {
+		return nil // nothing is projected, so nothing is rebuilt
+	}
+
 	names := make([]string, 0, len(p.handlers))
 
 	for _, h := range p.handlers {
@@ -497,9 +521,23 @@ func (p *Projector) markForRebuild(ctx context.Context) error {
 	}
 
 	if _, err := p.pool.Exec(ctx,
-		`UPDATE eventsourcing.projection_checkpoint SET rebuild_required = true WHERE name = ANY($1)`, names,
+		`UPDATE eventsourcing.projection_checkpoint SET rebuild_required = $1 WHERE name = ANY($2)`, required, names,
 	); err != nil {
-		return fmt.Errorf("mark read models for rebuild: %w", err)
+		return fmt.Errorf("set rebuild_required=%t: %w", required, err)
+	}
+
+	return nil
+}
+
+func (p *Projector) markForRebuild(ctx context.Context) error {
+	names := make([]string, 0, len(p.handlers))
+
+	for _, h := range p.handlers {
+		names = append(names, h.Name())
+	}
+
+	if err := p.setRebuildRequired(ctx, true); err != nil {
+		return err
 	}
 
 	if p.parked == nil {
