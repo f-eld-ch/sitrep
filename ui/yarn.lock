@@ -25,15 +25,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/client@npm:^4.3.9":
-  version: 4.3.9
-  resolution: "@apollo/client@npm:4.3.9"
+"@apollo/client@npm:^4.3.10":
+  version: 4.3.10
+  resolution: "@apollo/client@npm:4.3.10"
   dependencies:
     "@graphql-typed-document-node/core": "npm:^3.1.1"
     "@wry/caches": "npm:^1.0.0"
     "@wry/equality": "npm:^0.5.6"
     "@wry/trie": "npm:^0.5.0"
-    graphql-tag: "npm:^2.12.6"
+    graphql-tag: "npm:^2.13.0"
     optimism: "npm:^0.18.0"
     tslib: "npm:^2.3.0"
   peerDependencies:
@@ -52,7 +52,7 @@ __metadata:
       optional: true
     subscriptions-transport-ws:
       optional: true
-  checksum: 10/e4be8ec84373718f44c99064c22f617bb5c50178c7efe2a13164c680793e4527315b71abf3077b37636e819cbf37c7e9210177d093791d3c28f69cad134c0a53
+  checksum: 10/039727855a8382797b95b58793c215b5d842d845ecd9d5bc1d0bbd82feff8d6fd3005812e993d6b03cb2de51b81364862fa12b407e35b5eaa2335e2a1977773c
   languageName: node
   linkType: hard
 
@@ -6772,7 +6772,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"graphql-tag@npm:^2.12.6, graphql-tag@npm:^2.12.7":
+"graphql-tag@npm:^2.12.7":
   version: 2.12.7
   resolution: "graphql-tag@npm:2.12.7"
   dependencies:
@@ -6780,6 +6780,17 @@ __metadata:
   peerDependencies:
     graphql: ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
   checksum: 10/ae2e3cb416ac519da361cf329adca32817ecf627c9b579dc4828d649b3fdb1a3f12a464130c65dd35e8435de12778f026b2c5f98d9bd173dea6a996f953fed28
+  languageName: node
+  linkType: hard
+
+"graphql-tag@npm:^2.13.0":
+  version: 2.13.0
+  resolution: "graphql-tag@npm:2.13.0"
+  dependencies:
+    tslib: "npm:^2.1.0"
+  peerDependencies:
+    graphql: ^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0
+  checksum: 10/ddcd0431ea215cfc4b80c293e65c983040b9e46d2e7cd619de62c044e36b37fd2c2a1c235144f42bb9690b7146218969f41890face50dcd61be2f9c01ff02fa2
   languageName: node
   linkType: hard
 
@@ -10789,7 +10800,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "sitrep@workspace:."
   dependencies:
-    "@apollo/client": "npm:^4.3.9"
+    "@apollo/client": "npm:^4.3.10"
     "@f-eld-ch/babs-core": "npm:^1.0.0"
     "@f-eld-ch/babs-react": "npm:^1.0.0"
     "@f-eld-ch/babs-sprites": "npm:^1.0.0"
