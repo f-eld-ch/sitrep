@@ -46,7 +46,7 @@ func TestProjector_WaitForNotificationOrRetentionWaitsForNotify(t *testing.T) {
 	retentionC := make(chan time.Time)
 
 	done := make(chan error, 1)
-	go func() { done <- p.waitForNotificationOrRetention(context.Background(), retentionC) }()
+	go func() { done <- p.waitForNotificationOrRetention(context.Background(), retentionC, nil) }()
 
 	<-notifier.entered
 
@@ -75,7 +75,7 @@ func TestProjector_WaitForNotificationOrRetentionRunsRetention(t *testing.T) {
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- p.waitForNotificationOrRetention(context.Background(), retentionC) }()
+	go func() { done <- p.waitForNotificationOrRetention(context.Background(), retentionC, nil) }()
 
 	<-notifier.entered
 
@@ -91,7 +91,7 @@ func TestProjector_WaitForNotificationOrRetentionReturnsNotifierErrors(t *testin
 	wantErr := errors.New("listen failed")
 
 	done := make(chan error, 1)
-	go func() { done <- p.waitForNotificationOrRetention(context.Background(), make(chan time.Time)) }()
+	go func() { done <- p.waitForNotificationOrRetention(context.Background(), make(chan time.Time), nil) }()
 
 	<-notifier.entered
 

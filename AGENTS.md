@@ -614,6 +614,10 @@ migrations in the matching `postgres.go` and `sqlite.go`, and test both migratio
 respective migration tests. Do not assume a squashed SQLite schema makes a later Postgres
 migration unnecessary: existing SQLite databases still need an upgrade migration.
 
+**Deliberate exception:** `00032_projection_rebuild_required.sql` (Postgres only). The column marks a projection
+whose rebuild was refused by the event order check, which only the Postgres projector has: SQLite reads every
+event it wrote and has no such state.
+
 Migrations run automatically on `go run . migrate up`. Never apply schema changes by hand against
 the dev database — they will be lost on the next `migrate up` run.
 

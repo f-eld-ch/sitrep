@@ -1,0 +1,95 @@
+# Event order after a database restore
+
+The Postgres event store orders events by `(xid, seq)`. The projector reads them in that order and only those
+whose `xid` is below the `xmin` of the current snapshot, so it never skips a transaction that has not committed
+yet (`internal/adapter/outbound/eventstore/postgres/eventstore.go`, `Read`).
+
+The `xid` is the id of the Postgres transaction that wrote the event. It is stored in
+`eventsourcing.events.xid`, but the counter that issues it belongs to the **cluster**, not to the data.
+
+## What goes wrong
+
+A dump and restore into a new cluster (a major upgrade done with `pg_dump`, a move to a new host) copies the
+stored `xid` values and restarts the counter at a low number. Afterwards:
+
+- Events written before the restore carry xids above anything this cluster has issued. To the projector they
+  come from transactions that have not committed yet, so it never reads them.
+- A projector cursor restored with the data (`eventsourcing.projection_checkpoint.cursor`) can point beyond every
+  event written after the restore, so those are never read either.
+
+Nothing fails at that moment: the read models were restored with the data. The damage shows up at the next
+projection rebuild (a `Version()` bump of a handler, or retention archiving incidents). The rebuild truncates the
+read model and replays only the events it can read. This happened in release 26.12.1 after an upgrade from
+Postgres 18 to 19: `readmodel.access` was rebuilt from 4 of 9635 events, and the incidents without a row in
+`readmodel.incident_access_mode` returned `NOT_FOUND` for their messages and resources.
+
+`pg_upgrade` keeps the counter and does not cause this.
+
+## What the application does
+
+`projection.CheckXIDs` compares the stored xids with `pg_snapshot_xmax`, the next xid the cluster will assign.
+An event or a cursor at or above it cannot come from this cluster's lifetime. That holds whatever transactions
+are in flight, so the check needs no time window.
+
+- **When it starts leading** the projector runs the check before its first catch-up and logs the problem at
+  ERROR level. When everything is fine it logs `event order checked: every event is readable by this projector`
+  (INFO) instead, so a healthy start is visible too. It never stops the server: the damage is limited by refusing
+  the rebuild below, and the problem stays visible in the logs and the metrics.
+- **Order within a stream.** The counter catching up does not repair the order: a restored `Opened` at xid 1000
+  and a later `Renamed` at xid 901 look fine once the counter passes 1000, but a replay applies the rename first and
+  loses it. The check therefore also looks for streams in which an event has a higher xid than the event with the
+  next version (`misordered_streams`, with an example stream). This pass visits every event once, so it runs when
+  a leadership starts, before a rebuild, and while a problem exists or a handler waits, not every minute on a
+  healthy database. It does not see order problems across different streams.
+- **Before a rebuild** the projector runs the check again. If it fails, the handler is **not** reset: its read
+  model is kept as it is, nothing is applied to it, and the error `refusing to rebuild the read model` is logged.
+  This is always on. The handler is rebuilt automatically, within a minute, once the check passes again.
+- **While it leads** the projector looks again every minute as long as a problem exists or a handler waits, and
+  logs the problem at most once an hour.
+- **Metrics** (OTel): `eventstore.unreadable_events`, `eventstore.cursors_ahead` and `eventstore.misordered_streams` (gauges, reported by the
+  leader), `projector.rebuilds.refused` (counter, by handler).
+
+## What a refused rebuild means for access
+
+A parked handler applies nothing until the order is repaired, **including `readmodel.access`**. Role
+revocations and group-member removals that commit meanwhile reach the event store but not `access_policy`, so
+the access checkers keep authorizing from the rows they have: a revoked user keeps access until the repair. The
+alternative, failing closed, would deny every user for as long as events are unreadable, which is the outage
+this guard exists to prevent. The window is bounded by the repair and announced by the ERROR log and the gauges,
+so treat a refused rebuild as urgent, and repair before anyone is revoked.
+
+## Finding out where it applies
+
+Look for the error log line `the event store holds events this projector cannot read` (when the projector starts
+leading, and then at most hourly) and for `refusing to rebuild the read model`, and alert on the gauges (`eventstore.unreadable_events`, `eventstore.cursors_ahead`, `eventstore.misordered_streams`). By
+hand, per database:
+
+```sql
+SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin, pg_snapshot_xmax(pg_current_snapshot()) AS xmax;
+
+SELECT count(*), min(seq), max(seq) FROM eventsourcing.events
+ WHERE xid >= pg_snapshot_xmax(pg_current_snapshot());
+
+SELECT count(DISTINCT (a.stream_type, a.stream_id)) AS misordered_streams
+  FROM eventsourcing.events a
+  JOIN eventsourcing.events b ON b.stream_type = a.stream_type AND b.stream_id = a.stream_id AND b.version = a.version + 1
+ WHERE a.xid > b.xid;
+
+SELECT name, ('x' || encode(substring(cursor FROM 1 FOR 8), 'hex'))::bit(64)::bigint AS cursor_xid
+  FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL;
+```
+
+All databases of a cluster share one counter, so after a cluster-wide restore every database can be affected.
+
+## Repairing it
+
+This change only detects and refuses. It does not edit events. A database that is already affected needs its
+xids set to a value below the new counter, in `seq` order, and its cursors moved, by an operator, after a
+backup. Preventing it by design (a stored offset so the counter cannot go backwards) and a repair command are
+not part of this change.
+
+## When restoring a database
+
+1. Prefer `pg_upgrade` for major upgrades.
+2. After a dump and restore, look for those log lines after the first start, or run the queries above.
+3. If it reports a problem, do not release a handler version bump until it is repaired.
