@@ -41,7 +41,18 @@ CREATE FUNCTION eventsourcing.xid_horizon() RETURNS xid8
 ALTER TABLE eventsourcing.events ALTER COLUMN xid SET DEFAULT eventsourcing.effective_xid();
 
 -- +goose Down
--- With an offset above zero the stored xids no longer match the counter: going down is only right while it is 0.
+-- With an offset above zero the stored xids and the projector cursors no longer match the counter: going down
+-- would make the events unreadable and let new ones sort behind the cursors. Only right while it is 0.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM eventsourcing.xid_epoch WHERE xid_offset > 0) THEN
+        RAISE EXCEPTION 'eventsourcing.xid_epoch holds an offset above 0: stored event xids include it; rolling back would hide events from the projector';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+
 ALTER TABLE eventsourcing.events ALTER COLUMN xid SET DEFAULT pg_current_xact_id();
 
 DROP FUNCTION IF EXISTS eventsourcing.xid_horizon();
