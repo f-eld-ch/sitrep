@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -292,4 +293,75 @@ func TestXIDEpoch_AnInsertThatNamesNoXIDGetsTheEffectiveOne(t *testing.T) {
 
 	assert.Zero(t, e.unreadable(t))
 	assert.Len(t, e.readAll(t), 3)
+}
+
+// A replica that still serves while another one starts can have an insert in flight. Its xid was taken with
+// the old offset, so raising the offset around it would hide an event that sorts behind the restored cursors.
+func TestXIDEpoch_WaitsForAnInFlightWriterAndSeesItsEvent(t *testing.T) {
+	e := newEpochEnv(t)
+
+	e.write(t)
+	e.restored(t)
+
+	writer, err := e.pool.Begin(t.Context())
+	require.NoError(t, err)
+
+	defer func() { _ = writer.Rollback(t.Context()) }()
+
+	_, err = writer.Exec(t.Context(), `
+		INSERT INTO eventsourcing.events (stream_type, stream_id, version, event_type, data, metadata, occurred_at)
+		VALUES ('Incident', $1, 1, 'Opened', '{}', '{}', now())`, uuid.New())
+	require.NoError(t, err)
+
+	type outcome struct {
+		res postgres.XIDEpoch
+		err error
+	}
+
+	done := make(chan outcome, 1)
+
+	go func() {
+		res, err := postgres.EnsureXIDEpoch(context.Background(), e.pool)
+		done <- outcome{res, err}
+	}()
+
+	select {
+	case <-done:
+		require.FailNow(t, "the offset was decided while a writer was still in flight")
+	case <-time.After(500 * time.Millisecond):
+	}
+
+	require.NoError(t, writer.Commit(t.Context()))
+
+	got := <-done
+	require.NoError(t, got.err)
+
+	assert.False(t, got.res.Bumped, "raising the offset would hide the event the writer committed")
+	assert.True(t, got.res.Blocked)
+	assert.EqualValues(t, 1, got.res.LateEvents)
+	assert.Zero(t, e.offset(t))
+}
+
+// A healthy start must not take a lock that makes writers wait.
+func TestXIDEpoch_ADatabaseWithNothingToDoDoesNotBlockWriters(t *testing.T) {
+	e := newEpochEnv(t)
+
+	e.write(t)
+
+	writer, err := e.pool.Begin(t.Context())
+	require.NoError(t, err)
+
+	defer func() { _ = writer.Rollback(t.Context()) }()
+
+	_, err = writer.Exec(t.Context(), `
+		INSERT INTO eventsourcing.events (stream_type, stream_id, version, event_type, data, metadata, occurred_at)
+		VALUES ('Incident', $1, 1, 'Opened', '{}', '{}', now())`, uuid.New())
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	res, err := postgres.EnsureXIDEpoch(ctx, e.pool)
+	require.NoError(t, err, "it returns while the insert is still open")
+	assert.False(t, res.Bumped)
 }

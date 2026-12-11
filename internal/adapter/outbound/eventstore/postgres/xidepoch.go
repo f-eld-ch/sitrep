@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -42,7 +43,10 @@ type XIDEpoch struct {
 // repairing it: a cursor that sits at an old xid would never read them. They have to be renumbered by
 // hand first. The result then has Blocked set and the problem stays visible.
 //
-// Replicas that start together are serialised by a row lock; the second finds nothing left to do.
+// Replicas that start together are serialised by a row lock; the second finds nothing left to do. A healthy
+// start never locks the events. When it finds something to do, it locks the events against writers first
+// (which waits for transactions that are inserting), so an event that is still in flight is seen, and no
+// writer reads the old offset between the check and the update.
 func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -60,66 +64,32 @@ func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 
 	res.Offset = res.Previous
 
-	var (
-		xmax, maxEventXID pgtype.Uint64
-		unreadableMaxSeq  pgtype.Int8
-	)
-
-	// Horizon is the xmax of the cluster in effective terms; an event at or above it is from another cluster.
-	err = tx.QueryRow(ctx, `
-		SELECT pg_snapshot_xmax(pg_current_snapshot()),
-		       (SELECT max(xid) FROM eventsourcing.events),
-		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon())`,
-	).Scan(&xmax, &maxEventXID, &unreadableMaxSeq)
+	_, _, err = inspectXIDs(ctx, tx, &res)
 	if err != nil {
-		return XIDEpoch{}, fmt.Errorf("xid epoch: look at the events: %w", err)
-	}
-
-	res.Horizon = int64(xmax.Uint64) + res.Offset //nolint:gosec // xids stay far below 2^63
-	res.Highest = int64(maxEventXID.Uint64)       //nolint:gosec // see above
-
-	// The cursors count too: one restored with the data can be ahead of every event that is left, for
-	// example after retention moved the events it pointed at to the archive.
-	rows, err := tx.Query(ctx, `SELECT cursor FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL`)
-	if err != nil {
-		return XIDEpoch{}, fmt.Errorf("xid epoch: read the cursors: %w", err)
-	}
-
-	// Where in the event log the evidence of an old cluster ends: the last event, or the position of the cursor.
-	evidenceSeq := unreadableMaxSeq.Int64
-
-	for rows.Next() {
-		var cursor []byte
-		if err := rows.Scan(&cursor); err != nil {
-			rows.Close()
-
-			return XIDEpoch{}, fmt.Errorf("xid epoch: read the cursors: %w", err)
-		}
-
-		if len(cursor) < 16 {
-			continue
-		}
-
-		xid := int64(binary.BigEndian.Uint64(cursor[:8])) //nolint:gosec // see above
-		seq := int64(binary.BigEndian.Uint64(cursor[8:])) //nolint:gosec // see above
-
-		if xid > res.Highest {
-			res.Highest = xid
-		}
-
-		if xid >= res.Horizon && seq > evidenceSeq {
-			evidenceSeq = seq
-		}
-	}
-
-	rows.Close()
-
-	if err := rows.Err(); err != nil {
-		return XIDEpoch{}, fmt.Errorf("xid epoch: read the cursors: %w", err)
+		return XIDEpoch{}, err
 	}
 
 	if res.Highest < res.Horizon {
 		return res, nil // every stored xid is one this cluster has issued
+	}
+
+	// SHARE ROW EXCLUSIVE conflicts with the ROW EXCLUSIVE of an insert and with itself, not with reads.
+	// Look again under it: an insert that was in flight is now committed, and later ones wait for the update.
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '30s'`); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `LOCK TABLE eventsourcing.events IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return XIDEpoch{}, fmt.Errorf("xid epoch: lock the events: %w", err)
+	}
+
+	xmax, evidenceSeq, err := inspectXIDs(ctx, tx, &res)
+	if err != nil {
+		return XIDEpoch{}, err
+	}
+
+	if res.Highest < res.Horizon {
+		return res, nil
 	}
 
 	// Events written after the evidence of the old cluster, with xids below the horizon: written after the restore.
@@ -146,7 +116,7 @@ func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 	}
 
 	// The next effective xid is xmax + offset: it has to be above Highest.
-	res.Offset = res.Highest - int64(xmax.Uint64) + 1 + xidEpochMargin //nolint:gosec // see above
+	res.Offset = res.Highest - int64(xmax) + 1 + xidEpochMargin //nolint:gosec // see above
 
 	if _, err := tx.Exec(ctx, `UPDATE eventsourcing.xid_epoch SET xid_offset = $1`, res.Offset); err != nil {
 		return XIDEpoch{}, fmt.Errorf("xid epoch: raise the offset: %w", err)
@@ -168,4 +138,68 @@ func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 	)
 
 	return res, nil
+}
+
+// inspectXIDs reads what the events and the projector cursors say about the cluster and fills res.Highest and
+// res.Horizon. It returns the xmax of the cluster and the position in the event log where the evidence of
+// another cluster ends: the last such event, or the position of a cursor that is ahead of the counter.
+func inspectXIDs(ctx context.Context, tx pgx.Tx, res *XIDEpoch) (uint64, int64, error) {
+	var (
+		xmax, maxEventXID pgtype.Uint64
+		unreadableMaxSeq  pgtype.Int8
+	)
+
+	// Horizon is the xmax of the cluster in effective terms; an event at or above it is from another cluster.
+	err := tx.QueryRow(ctx, `
+		SELECT pg_snapshot_xmax(pg_current_snapshot()),
+		       (SELECT max(xid) FROM eventsourcing.events),
+		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon())`,
+	).Scan(&xmax, &maxEventXID, &unreadableMaxSeq)
+	if err != nil {
+		return 0, 0, fmt.Errorf("xid epoch: look at the events: %w", err)
+	}
+
+	res.Horizon = int64(xmax.Uint64) + res.Offset //nolint:gosec // xids stay far below 2^63
+	res.Highest = int64(maxEventXID.Uint64)       //nolint:gosec // see above
+
+	// The cursors count too: one restored with the data can be ahead of every event that is left, for
+	// example after retention moved the events it pointed at to the archive.
+	rows, err := tx.Query(ctx, `SELECT cursor FROM eventsourcing.projection_checkpoint WHERE cursor IS NOT NULL`)
+	if err != nil {
+		return 0, 0, fmt.Errorf("xid epoch: read the cursors: %w", err)
+	}
+
+	evidenceSeq := unreadableMaxSeq.Int64
+
+	for rows.Next() {
+		var cursor []byte
+		if err := rows.Scan(&cursor); err != nil {
+			rows.Close()
+
+			return 0, 0, fmt.Errorf("xid epoch: read the cursors: %w", err)
+		}
+
+		if len(cursor) < 16 {
+			continue
+		}
+
+		xid := int64(binary.BigEndian.Uint64(cursor[:8])) //nolint:gosec // see above
+		seq := int64(binary.BigEndian.Uint64(cursor[8:])) //nolint:gosec // see above
+
+		if xid > res.Highest {
+			res.Highest = xid
+		}
+
+		if xid >= res.Horizon && seq > evidenceSeq {
+			evidenceSeq = seq
+		}
+	}
+
+	rows.Close()
+
+	if err := rows.Err(); err != nil {
+		return 0, 0, fmt.Errorf("xid epoch: read the cursors: %w", err)
+	}
+
+	return xmax.Uint64, evidenceSeq, nil
 }
