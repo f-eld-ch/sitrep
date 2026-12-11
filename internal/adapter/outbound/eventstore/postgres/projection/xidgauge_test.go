@@ -46,10 +46,12 @@ func TestXIDGauges_ReportTheOffsetOnceTheOrderWasChecked(t *testing.T) {
 	p.xidOffset.Store(1017486)
 	p.xidUnreadable.Store(3)
 	p.xidAhead.Store(1)
+	p.xidMisordered.Store(2)
 
 	assert.Equal(t, map[string]int64{
-		"eventstore.xid_offset":        1017486,
-		"eventstore.unreadable_events": 3,
-		"eventstore.cursors_ahead":     1,
+		"eventstore.xid_offset":         1017486,
+		"eventstore.unreadable_events":  3,
+		"eventstore.cursors_ahead":      1,
+		"eventstore.misordered_streams": 2,
 	}, collectGauges(t, p))
 }

@@ -126,6 +126,12 @@ A persisted boundary (for example the system identifier of the cluster and the h
 each startup) would replace the heuristic, but only for restores that follow a start of this version, and it
 needs state and a migration for a rare case. It is not built; revisit it if `Blocked` shows up in practice.
 
+Migrations run before the offset is checked, and `00026_nachrichtenkarte` writes events. A backup older than that
+schema, restored into a cluster with a lower counter, therefore gets those events with low xids: the offset is
+`Blocked` and they have to be renumbered by hand. Restore such a backup with the release it was taken with (or
+one that has this migration applied), start it once, then upgrade. A bootstrap step is not worth it for a backup
+that old.
+
 Restore, then start the application before anything else writes events. The offset is checked at startup only,
 so restart the application after a restore under a running instance.
 
