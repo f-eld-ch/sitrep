@@ -1,3 +1,19 @@
+## [26.12.2](https://github.com/f-eld-ch/sitrep/compare/v26.12.1..v26.12.2) - 2026-12-11
+
+### ⛰️  Features
+
+- *(projection)* Keep event xids ordered across a restore with a stored offset ([#2254](https://github.com/f-eld-ch/sitrep/issues/2254)) - ([284b2a7](https://github.com/f-eld-ch/sitrep/commit/284b2a7d4fec340d1fc13f0f547a85eae2204dea))
+
+### 🐛 Bug Fixes
+
+- *(projection)* Refuse to rebuild when events are unreadable ([#2253](https://github.com/f-eld-ch/sitrep/issues/2253)) - ([eba1728](https://github.com/f-eld-ch/sitrep/commit/eba172879422d56e91a73124fc51acc3433ddd98))
+
+### ⚙️  Other
+
+- *(deps)* Bump react-router from 8.5.3 to 8.5.4 in /ui ([#2256](https://github.com/f-eld-ch/sitrep/issues/2256)) - ([5217a6c](https://github.com/f-eld-ch/sitrep/commit/5217a6c702fce218b4623e59d45961c6cf6fd482))
+- *(deps)* Bump maplibre-gl from 6.21.0 to 6.22.0 in /ui ([#2257](https://github.com/f-eld-ch/sitrep/issues/2257)) - ([41e20f2](https://github.com/f-eld-ch/sitrep/commit/41e20f2455a31d7d923f287f5430add154e1079a))
+
+
 ## [26.12.1](https://github.com/f-eld-ch/sitrep/compare/v26.12.0..v26.12.1) - 2026-12-09
 
 ### ⛰️  Features
