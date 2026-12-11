@@ -257,6 +257,14 @@ func buildPostgresStack(
 		return nil, err
 	}
 
+	// Before anything writes events: after a restore into a cluster with a lower transaction counter the
+	// offset of the event xids is raised, so new events sort after the old ones.
+	if _, err := pgstore.EnsureXIDEpoch(ctx, pool); err != nil {
+		pool.Close()
+
+		return nil, err
+	}
+
 	store := pgstore.NewEventStore(pool)
 	tx := pgstore.NewTransactor(pool)
 	notifier := pgstore.NewNotifier(pool, "events")

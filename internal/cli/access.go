@@ -308,6 +308,13 @@ func openAccessPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 
+	// These commands write events too: after a restore they must not do it with the old offset.
+	if _, err := pgstore.EnsureXIDEpoch(ctx, pool); err != nil {
+		pool.Close()
+
+		return nil, err
+	}
+
 	return pool, nil
 }
 
