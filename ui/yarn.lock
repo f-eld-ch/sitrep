@@ -7158,15 +7158,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next@npm:^27.2.11":
-  version: 27.2.11
-  resolution: "i18next@npm:27.2.11"
+"i18next@npm:^27.2.12":
+  version: 27.2.12
+  resolution: "i18next@npm:27.2.12"
   peerDependencies:
     typescript: ^5 || ^6 || ^7
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10/1986d1d94d01946cf205b51524ecdaeeda5362dd6d707c1685c92d858e985a365adf8b1b948b0a0b8494e1310ac9df019fa710126e5fcfc7ccef853448fc7b3a
+  checksum: 10/813c867055cd4a4988f926938816446c51bf43f5d6b0dd6d7e1ba3533658b95f507aed8bfb24b1a39d604060884c8a4ef7cecd676a27cefef5c70ef1ea861c0c
   languageName: node
   linkType: hard
 
@@ -10837,7 +10837,7 @@ __metadata:
     clsx: "npm:^2.1.1"
     dayjs: "npm:^1.11.23"
     graphql: "npm:^17.1.0"
-    i18next: "npm:^27.2.11"
+    i18next: "npm:^27.2.12"
     i18next-browser-languagedetector: "npm:^8.3.1"
     jsdom: "npm:^31.1.0"
     jspdf: "npm:^4.2.1"
