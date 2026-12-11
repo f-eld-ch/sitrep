@@ -11,9 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// xidEpochMargin is added when the offset is raised, so transactions that were already running with a
-// lower xid still store an xid above every existing event. bigint has room for it many times over.
-const xidEpochMargin int64 = 1_000_000
+// xidEpochMargin is added when the offset is raised, on top of the room the oldest running transaction needs.
+// It is a variable only so that a test can show the offset does not depend on it. bigint has room for it many times over.
+var xidEpochMargin int64 = 1_000_000
 
 // XIDEpoch is what EnsureXIDEpoch found and did.
 type XIDEpoch struct {
@@ -83,7 +83,7 @@ func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 		return XIDEpoch{}, fmt.Errorf("xid epoch: lock the events: %w", err)
 	}
 
-	xmax, evidenceSeq, err := inspectXIDs(ctx, tx, &res)
+	xmin, evidenceSeq, err := inspectXIDs(ctx, tx, &res)
 	if err != nil {
 		return XIDEpoch{}, err
 	}
@@ -115,8 +115,9 @@ func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 		return res, nil
 	}
 
-	// The next effective xid is xmax + offset: it has to be above Highest.
-	res.Offset = res.Highest - int64(xmax) + 1 + xidEpochMargin //nolint:gosec // see above
+	// A transaction that is running now has a raw xid of at least xmin, and takes the new offset when it inserts:
+	// with the offset based on xmin even the oldest of them gets an xid above Highest. Newer ones are above anyway.
+	res.Offset = res.Highest - int64(xmin) + 1 + xidEpochMargin //nolint:gosec // see above
 
 	if _, err := tx.Exec(ctx, `UPDATE eventsourcing.xid_epoch SET xid_offset = $1`, res.Offset); err != nil {
 		return XIDEpoch{}, fmt.Errorf("xid epoch: raise the offset: %w", err)
@@ -141,20 +142,20 @@ func EnsureXIDEpoch(ctx context.Context, pool *pgxpool.Pool) (XIDEpoch, error) {
 }
 
 // inspectXIDs reads what the events and the projector cursors say about the cluster and fills res.Highest and
-// res.Horizon. It returns the xmax of the cluster and the position in the event log where the evidence of
+// res.Horizon. It returns the xmin of the cluster (the oldest transaction still running) and the position in the event log where the evidence of
 // another cluster ends: the last such event, or the position of a cursor that is ahead of the counter.
 func inspectXIDs(ctx context.Context, tx pgx.Tx, res *XIDEpoch) (uint64, int64, error) {
 	var (
-		xmax, maxEventXID pgtype.Uint64
-		unreadableMaxSeq  pgtype.Int8
+		xmin, xmax, maxEventXID pgtype.Uint64
+		unreadableMaxSeq        pgtype.Int8
 	)
 
 	// Horizon is the xmax of the cluster in effective terms; an event at or above it is from another cluster.
 	err := tx.QueryRow(ctx, `
-		SELECT pg_snapshot_xmax(pg_current_snapshot()),
+		SELECT pg_snapshot_xmax(pg_current_snapshot()), pg_snapshot_xmin(pg_current_snapshot()),
 		       (SELECT max(xid) FROM eventsourcing.events),
 		       (SELECT max(seq) FROM eventsourcing.events WHERE xid >= eventsourcing.xid_horizon())`,
-	).Scan(&xmax, &maxEventXID, &unreadableMaxSeq)
+	).Scan(&xmax, &xmin, &maxEventXID, &unreadableMaxSeq)
 	if err != nil {
 		return 0, 0, fmt.Errorf("xid epoch: look at the events: %w", err)
 	}
@@ -201,5 +202,5 @@ func inspectXIDs(ctx context.Context, tx pgx.Tx, res *XIDEpoch) (uint64, int64, 
 		return 0, 0, fmt.Errorf("xid epoch: read the cursors: %w", err)
 	}
 
-	return xmax.Uint64, evidenceSeq, nil
+	return xmin.Uint64, evidenceSeq, nil
 }

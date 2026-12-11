@@ -365,3 +365,47 @@ func TestXIDEpoch_ADatabaseWithNothingToDoDoesNotBlockWriters(t *testing.T) {
 	require.NoError(t, err, "it returns while the insert is still open")
 	assert.False(t, res.Bumped)
 }
+
+// A transaction that took its xid long ago and inserts only after the offset was raised stores its raw xid
+// plus the new offset. The offset rests on the oldest running transaction, not on a fixed margin, so even such
+// a writer sorts after the restored events. The margin is set to 0 to show that it is not what carries this.
+func TestXIDEpoch_AWriterThatTookItsXIDBeforeTheBumpStillSortsAfterTheRestoredEvents(t *testing.T) {
+	defer postgres.SetXIDEpochMargin(0)()
+
+	e := newEpochEnv(t)
+
+	e.write(t)
+	e.restored(t)
+
+	writer, err := e.pool.Begin(t.Context())
+	require.NoError(t, err)
+
+	defer func() { _ = writer.Rollback(t.Context()) }()
+
+	// The transaction has its xid, and has not touched the events yet (the message counter does this).
+	_, err = writer.Exec(t.Context(), `SELECT pg_current_xact_id()`)
+	require.NoError(t, err)
+
+	// The cluster moves on, so that the xid of the writer is far below the xmax.
+	for range 2000 {
+		_, err = e.pool.Exec(t.Context(), `SELECT pg_current_xact_id()`)
+		require.NoError(t, err)
+	}
+
+	res, err := postgres.EnsureXIDEpoch(t.Context(), e.pool)
+	require.NoError(t, err)
+	require.True(t, res.Bumped)
+
+	_, err = writer.Exec(t.Context(), `
+		INSERT INTO eventsourcing.events (stream_type, stream_id, version, event_type, data, metadata, occurred_at)
+		VALUES ('Incident', $1, 1, 'Opened', '{}', '{}', now())`, uuid.New())
+	require.NoError(t, err)
+	require.NoError(t, writer.Commit(t.Context()))
+
+	var after bool
+
+	require.NoError(t, e.pool.QueryRow(t.Context(), `
+		SELECT xid > $1::text::xid8 FROM eventsourcing.events ORDER BY seq DESC LIMIT 1`, oldCluster).Scan(&after))
+	assert.True(t, after, "the late writer is not behind the events of the old cluster")
+	assert.Zero(t, e.unreadable(t))
+}

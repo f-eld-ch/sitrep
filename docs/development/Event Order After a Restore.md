@@ -91,7 +91,7 @@ the offset to the snapshot `xmin` the same way.
 
 At startup `postgres.EnsureXIDEpoch` (called from the stack builder, under a row lock so replicas starting
 together raise it once) looks for events and cursors at or above the next effective xid. If it finds some, it
-raises the offset to `highest - xmax + 1 + 1,000,000`, so everything written from then on sorts after what the
+raises the offset to `highest - xmin + 1 + 1,000,000`, where `xmin` is the oldest transaction still running: a transaction that already has its xid takes the new offset when it inserts, so it still sorts after the old events, so everything written from then on sorts after what the
 restore brought along. It logs a WARN with the old and the new offset. The offset only grows.
 
 It does **not** raise the offset when events were written after the restore and before the first start with this
