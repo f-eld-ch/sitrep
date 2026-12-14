@@ -1,3 +1,12 @@
+## [unreleased]
+
+### ⚙️  Other
+
+- *(deps)* Bump i18next from 27.2.11 to 27.2.12 in /ui ([#2262](https://github.com/f-eld-ch/sitrep/issues/2262)) - ([eaa9fc1](https://github.com/f-eld-ch/sitrep/commit/eaa9fc12ddd5e7a024a7848c6f7b96ef494f2ffa))
+- *(deps)* Bump @apollo/client from 4.3.9 to 4.3.10 in /ui ([#2261](https://github.com/f-eld-ch/sitrep/issues/2261)) - ([406e5e9](https://github.com/f-eld-ch/sitrep/commit/406e5e94658939774071a0705202047bc960d35e))
+- *(deps)* Bump github.com/zitadel/oidc/v3 from 3.53.2 to 3.55.0 ([#2259](https://github.com/f-eld-ch/sitrep/issues/2259)) - ([da93e3b](https://github.com/f-eld-ch/sitrep/commit/da93e3b3ae7ffcbf90473656a15ef93f2e45aaf0))
+
+
 ## [26.12.2](https://github.com/f-eld-ch/sitrep/compare/v26.12.1..v26.12.2) - 2026-12-11
 
 ### ⛰️  Features
