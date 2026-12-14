@@ -27,7 +27,7 @@
     "codegen:check": "graphql-codegen --config codegen.ts --check"
   },
   "dependencies": {
-    "@apollo/client": "^4.3.9",
+    "@apollo/client": "^4.3.10",
     "@f-eld-ch/babs-core": "^1.0.0",
     "@f-eld-ch/babs-react": "^1.0.0",
     "@f-eld-ch/babs-sprites": "^1.0.0",
