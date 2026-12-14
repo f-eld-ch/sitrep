@@ -242,3 +242,18 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=ApiKey <your-api-key>"
 
 Using [direnv](https://direnv.net/) with an `.envrc` file in the repository root is the recommended way to
 manage these. Without `OTEL_EXPORTER_OTLP_ENDPOINT` the SDK is skipped and nothing is exported.
+
+Each signal can be switched off on its own with the standard exporter variables. Only `none` is supported
+(the exporter is always OTLP/HTTP otherwise); the other signals keep the same resource (`service.name`,
+`service.version`, ...):
+
+```sh
+export OTEL_LOGS_EXPORTER=none      # keep traces and metrics, drop logs
+export OTEL_TRACES_EXPORTER=none
+export OTEL_METRICS_EXPORTER=none
+```
+
+Release builds fall back to the project telemetry server (`https://telemetry.sitrep.ch`) when neither
+`OTEL_EXPORTER_OTLP_ENDPOINT` nor a signal specific `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT` is set.
+Local builds have no such default. `OTEL_SDK_DISABLED=true`
+turns all three signals off.
