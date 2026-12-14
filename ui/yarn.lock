@@ -4754,9 +4754,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@uiw/react-md-editor@npm:^4.2.6":
-  version: 4.2.6
-  resolution: "@uiw/react-md-editor@npm:4.2.6"
+"@uiw/react-md-editor@npm:^4.2.7":
+  version: 4.2.7
+  resolution: "@uiw/react-md-editor@npm:4.2.7"
   dependencies:
     "@babel/runtime": "npm:^7.14.6"
     "@uiw/react-markdown-preview": "npm:^5.2.0"
@@ -4765,7 +4765,7 @@ __metadata:
   peerDependencies:
     react: ">=16.8.0"
     react-dom: ">=16.8.0"
-  checksum: 10/ef5ba26cb27c54ecbfe3b044e0c37d212191250c64068e000ec50385a67b17e5fde7ebee4e75163a1c11b99755857b98beb69327a95b819945499f2188d7c33a
+  checksum: 10/f87643386b3229578b70d7646197b73df04bd1e32719ef2e3282c1661e326901dc4be3c4b7f4fe06a634a81c71c8001b730c905772080d642ce5d3376890f4cb
   languageName: node
   linkType: hard
 
@@ -10840,7 +10840,7 @@ __metadata:
     "@types/node": "npm:^26.6.6"
     "@types/react": "npm:^19.3.0"
     "@types/react-dom": "npm:^19.3.0"
-    "@uiw/react-md-editor": "npm:^4.2.6"
+    "@uiw/react-md-editor": "npm:^4.2.7"
     "@vite-pwa/assets-generator": "npm:^2.0.0"
     "@vitejs/plugin-react": "npm:^6.3.1"
     "@vitest/coverage-v8": "npm:^5.1.2"
