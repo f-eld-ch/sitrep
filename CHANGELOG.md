@@ -1,7 +1,19 @@
 ## [unreleased]
 
+### ⛰️  Features
+
+- *(cli)* Disable OTel signals via OTEL_*_EXPORTER=none and honour endpoint variables ([#2263](https://github.com/f-eld-ch/sitrep/issues/2263)) - ([740ac7c](https://github.com/f-eld-ch/sitrep/commit/740ac7ca646eacbdcb07bac2b4859fbebd9e1e56))
+- *(tour)* Add the framework for guided tours of the UI ([#2245](https://github.com/f-eld-ch/sitrep/issues/2245)) - ([48f5421](https://github.com/f-eld-ch/sitrep/commit/48f54212c31993733336d3e09c3aa657951ea8b5))
+- *(ui)* Add a feature flag for the UI tour ([#2272](https://github.com/f-eld-ch/sitrep/issues/2272)) - ([cd4001e](https://github.com/f-eld-ch/sitrep/commit/cd4001e1263bdddd5702ca0e9e01744d6bd4f99c))
+
 ### ⚙️  Other
 
+- *(deps)* Bump github.com/vektah/gqlparser/v2 from 2.5.64 to 2.5.65 ([#2265](https://github.com/f-eld-ch/sitrep/issues/2265)) - ([a7d0746](https://github.com/f-eld-ch/sitrep/commit/a7d074643034c4f84526cb227619bda30ea5af27))
+- *(deps)* Bump @apollo/client from 4.3.10 to 4.3.11 in /ui ([#2270](https://github.com/f-eld-ch/sitrep/issues/2270)) - ([40fda09](https://github.com/f-eld-ch/sitrep/commit/40fda0910c1397c36bd2576457b8383cc0636596))
+- *(deps)* Bump golang.org/x/crypto from 0.60.0 to 0.61.0 ([#2266](https://github.com/f-eld-ch/sitrep/issues/2266)) - ([b15b6d5](https://github.com/f-eld-ch/sitrep/commit/b15b6d5b9ccabb22bbe4d13ba8477a4df3d0dbfe))
+- *(deps)* Bump @uiw/react-md-editor from 4.2.6 to 4.2.7 in /ui ([#2269](https://github.com/f-eld-ch/sitrep/issues/2269)) - ([ca05ad2](https://github.com/f-eld-ch/sitrep/commit/ca05ad21dbe018bf027553f20ac8db7b454c0bd5))
+- *(deps)* Bump react-dropzone from 20.2.1 to 20.2.3 in /ui ([#2268](https://github.com/f-eld-ch/sitrep/issues/2268)) - ([af99842](https://github.com/f-eld-ch/sitrep/commit/af99842d0f224adec8298856bce25cf8ab20841c))
+- *(deps)* Bump github.com/zitadel/oidc/v3 from 3.55.0 to 3.55.1 ([#2264](https://github.com/f-eld-ch/sitrep/issues/2264)) - ([90bf3bb](https://github.com/f-eld-ch/sitrep/commit/90bf3bbfe0e8bb6fe871f1252db8175b02a85238))
 - *(deps)* Bump i18next from 27.2.11 to 27.2.12 in /ui ([#2262](https://github.com/f-eld-ch/sitrep/issues/2262)) - ([eaa9fc1](https://github.com/f-eld-ch/sitrep/commit/eaa9fc12ddd5e7a024a7848c6f7b96ef494f2ffa))
 - *(deps)* Bump @apollo/client from 4.3.9 to 4.3.10 in /ui ([#2261](https://github.com/f-eld-ch/sitrep/issues/2261)) - ([406e5e9](https://github.com/f-eld-ch/sitrep/commit/406e5e94658939774071a0705202047bc960d35e))
 - *(deps)* Bump github.com/zitadel/oidc/v3 from 3.53.2 to 3.55.0 ([#2259](https://github.com/f-eld-ch/sitrep/issues/2259)) - ([da93e3b](https://github.com/f-eld-ch/sitrep/commit/da93e3b3ae7ffcbf90473656a15ef93f2e45aaf0))
