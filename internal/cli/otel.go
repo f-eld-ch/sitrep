@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	slogmulti "github.com/samber/slog-multi"
@@ -31,8 +32,13 @@ func setupOpenTelemetry(ctx context.Context, disabled bool) (shutdown func(conte
 		return noop, nil
 	}
 
-	endpoint := firstNonEmpty(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"), OtelEndpoint)
-	if endpoint == "" {
+	// A signal is exported when the user configured an endpoint for it (OTEL_EXPORTER_OTLP_ENDPOINT or the
+	// signal specific variant) or when the build carries a default (telemetry.sitrep.ch in releases).
+	tracesURL, tracesOn := resolveEndpoint(signalTraces)
+	metricsURL, metricsOn := resolveEndpoint(signalMetrics)
+	logsURL, logsOn := resolveEndpoint(signalLogs)
+
+	if !tracesOn && !metricsOn && !logsOn {
 		slog.InfoContext(ctx, "no OTLP endpoint configured, skipping OpenTelemetry setup")
 		return noop, nil
 	}
@@ -81,46 +87,150 @@ func setupOpenTelemetry(ctx context.Context, disabled bool) (shutdown func(conte
 	}
 
 	slog.DebugContext(ctx, "opentelemetry configured",
-		slog.String("endpoint", endpoint),
+		slog.String("endpoint", firstNonEmpty(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"), OtelEndpoint)),
 		slog.String("environment", environment),
 	)
 
 	prop := newPropagator()
 	otel.SetTextMapPropagator(prop)
 
-	tracerProvider, err := newTracerProvider(ctx, res, endpoint)
-	if err != nil {
-		return shutdown, err
+	// Each signal can be switched off with the standard OTEL_{TRACES,METRICS,LOGS}_EXPORTER=none.
+	// All enabled signals share the same resource (service.name, service.version, ...).
+	if !tracesOn || signalDisabled(ctx, signalTraces) {
+		slog.InfoContext(ctx, "traces exporter disabled", slog.String("env", signalTraces.exporterEnv()))
+	} else {
+		tracerProvider, err := newTracerProvider(ctx, res, tracesURL)
+		if err != nil {
+			return shutdown, err
+		}
+
+		shutdownFuncs = append(shutdownFuncs, tracerProvider.Shutdown)
+		otel.SetTracerProvider(tracerProvider)
 	}
 
-	shutdownFuncs = append(shutdownFuncs, tracerProvider.Shutdown)
-	otel.SetTracerProvider(tracerProvider)
+	if !metricsOn || signalDisabled(ctx, signalMetrics) {
+		slog.InfoContext(ctx, "metrics exporter disabled", slog.String("env", signalMetrics.exporterEnv()))
+	} else {
+		meterProvider, err := newMeterProvider(ctx, res, metricsURL)
+		if err != nil {
+			return shutdown, err
+		}
 
-	meterProvider, err := newMeterProvider(ctx, res, endpoint)
-	if err != nil {
-		return shutdown, err
+		shutdownFuncs = append(shutdownFuncs, meterProvider.Shutdown)
+		otel.SetMeterProvider(meterProvider)
+
+		err = runtime.Start(
+			runtime.WithMinimumRefreshInterval(5*time.Second),
+			runtime.WithMeterProvider(meterProvider),
+		)
+		if err != nil {
+			return shutdown, err
+		}
 	}
 
-	shutdownFuncs = append(shutdownFuncs, meterProvider.Shutdown)
-	otel.SetMeterProvider(meterProvider)
+	if !logsOn || signalDisabled(ctx, signalLogs) {
+		slog.InfoContext(ctx, "logs exporter disabled", slog.String("env", signalLogs.exporterEnv()))
+	} else {
+		loggerProvider, err := newLoggerProvider(ctx, res, logsURL)
+		if err != nil {
+			return shutdown, err
+		}
 
-	loggerProvider, err := newLoggerProvider(ctx, res, endpoint)
-	if err != nil {
-		return shutdown, err
-	}
-
-	shutdownFuncs = append(shutdownFuncs, loggerProvider.Shutdown)
-	otel.SetLoggerProvider(loggerProvider)
-
-	err = runtime.Start(
-		runtime.WithMinimumRefreshInterval(5*time.Second),
-		runtime.WithMeterProvider(meterProvider),
-	)
-	if err != nil {
-		return shutdown, err
+		shutdownFuncs = append(shutdownFuncs, loggerProvider.Shutdown)
+		otel.SetLoggerProvider(loggerProvider)
 	}
 
 	return
+}
+
+// signal is one of the three OpenTelemetry signals sitrep exports.
+type signal int
+
+const (
+	signalTraces signal = iota
+	signalMetrics
+	signalLogs
+)
+
+// path is the OTLP/HTTP URL path of the signal.
+func (s signal) path() string {
+	switch s {
+	case signalTraces:
+		return "/v1/traces"
+	case signalMetrics:
+		return "/v1/metrics"
+	case signalLogs:
+		return "/v1/logs"
+	}
+
+	return ""
+}
+
+// endpointEnv is the signal specific OTLP endpoint variable.
+func (s signal) endpointEnv() string {
+	switch s {
+	case signalTraces:
+		return "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+	case signalMetrics:
+		return "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
+	case signalLogs:
+		return "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"
+	}
+
+	return ""
+}
+
+// exporterEnv is the variable that selects the exporter of the signal (OTEL_*_EXPORTER).
+func (s signal) exporterEnv() string {
+	switch s {
+	case signalTraces:
+		return "OTEL_TRACES_EXPORTER"
+	case signalMetrics:
+		return "OTEL_METRICS_EXPORTER"
+	case signalLogs:
+		return "OTEL_LOGS_EXPORTER"
+	}
+
+	return ""
+}
+
+// resolveEndpoint decides where a signal is exported.
+//
+// When the user set OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT, the exporter reads
+// the variable itself (including the /v1/<signal> path handling), so the returned URL is empty. Otherwise the
+// build-time default (OtelEndpoint, telemetry.sitrep.ch in releases) is used. The bool reports whether the
+// signal has any endpoint at all.
+func resolveEndpoint(s signal) (url string, configured bool) {
+	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" || os.Getenv(s.endpointEnv()) != "" {
+		return "", true
+	}
+
+	if OtelEndpoint == "" {
+		return "", false
+	}
+
+	return strings.TrimRight(OtelEndpoint, "/") + s.path(), true
+}
+
+// signalDisabled reports whether the given standard OTEL_*_EXPORTER variable is set to "none".
+// Other values (otlp, console, ...) are not supported and keep the OTLP/HTTP exporter.
+func signalDisabled(ctx context.Context, s signal) bool {
+	env := s.exporterEnv()
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(env)))
+
+	switch v {
+	case "":
+		return false
+	case "none":
+		return true
+	case "otlp":
+		return false
+	default:
+		slog.WarnContext(ctx, "unsupported exporter, using otlp",
+			slog.String("env", env), slog.String("value", v))
+
+		return false
+	}
 }
 
 func newPropagator() propagation.TextMapPropagator {
@@ -130,8 +240,13 @@ func newPropagator() propagation.TextMapPropagator {
 	)
 }
 
-func newTracerProvider(ctx context.Context, res *resource.Resource, endpoint string) (*trace.TracerProvider, error) {
-	traceExporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(endpoint+"/v1/traces"))
+func newTracerProvider(ctx context.Context, res *resource.Resource, endpointURL string) (*trace.TracerProvider, error) {
+	var opts []otlptracehttp.Option
+	if endpointURL != "" {
+		opts = append(opts, otlptracehttp.WithEndpointURL(endpointURL))
+	}
+
+	traceExporter, err := otlptracehttp.New(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -142,8 +257,13 @@ func newTracerProvider(ctx context.Context, res *resource.Resource, endpoint str
 	), nil
 }
 
-func newMeterProvider(ctx context.Context, res *resource.Resource, endpoint string) (*metric.MeterProvider, error) {
-	metricExporter, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(endpoint+"/v1/metrics"))
+func newMeterProvider(ctx context.Context, res *resource.Resource, endpointURL string) (*metric.MeterProvider, error) {
+	var opts []otlpmetrichttp.Option
+	if endpointURL != "" {
+		opts = append(opts, otlpmetrichttp.WithEndpointURL(endpointURL))
+	}
+
+	metricExporter, err := otlpmetrichttp.New(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -154,8 +274,13 @@ func newMeterProvider(ctx context.Context, res *resource.Resource, endpoint stri
 	), nil
 }
 
-func newLoggerProvider(ctx context.Context, res *resource.Resource, endpoint string) (*log.LoggerProvider, error) {
-	logExporter, err := otlploghttp.New(ctx, otlploghttp.WithEndpointURL(endpoint+"/v1/logs"))
+func newLoggerProvider(ctx context.Context, res *resource.Resource, endpointURL string) (*log.LoggerProvider, error) {
+	var opts []otlploghttp.Option
+	if endpointURL != "" {
+		opts = append(opts, otlploghttp.WithEndpointURL(endpointURL))
+	}
+
+	logExporter, err := otlploghttp.New(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
