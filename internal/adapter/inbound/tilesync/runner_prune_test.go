@@ -100,7 +100,7 @@ func TestRunner_RunOnce(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logs := captureDefaultLog(t)
-			runner := New(tt.svc, time.Hour, 0)
+			runner := New(tt.svc, WithInterval(time.Hour))
 
 			runner.runOnce(t.Context())
 
@@ -124,7 +124,7 @@ func TestRunner_AfterSyncRunsEvenWhenTheSyncFails(t *testing.T) {
 
 	var after int
 
-	runner := New(svc, time.Hour, 0).AfterSync(func(context.Context) { after++ })
+	runner := New(svc, WithInterval(time.Hour), WithAfterSync(func(context.Context) { after++ }))
 	runner.runOnce(t.Context())
 
 	require.Equal(t, 1, after)

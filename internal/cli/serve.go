@@ -309,14 +309,17 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	logTilesAtStartup(ctx, tileSvc, tilesCfg)
 
 	if tilesCfg.autoDownload {
-		runner := tilesync.New(newTileSyncService(tilesCfg), tilesCfg.interval, updaterJitter(tileSvc.LocalStatus(ctx))).
-			AfterSync(tileSvc.Refresh)
-
-		if tilesCfg.leaderOnly && s.TileLock != nil {
-			runner.Leader(s.TileLock, tilesync.DefaultLeaderRetry)
+		runnerOpts := []tilesync.Option{
+			tilesync.WithInterval(tilesCfg.interval),
+			tilesync.WithJitter(updaterJitter(tileSvc.LocalStatus(ctx))),
+			tilesync.WithAfterSync(tileSvc.Refresh),
 		}
 
-		go runner.Run(ctx)
+		if tilesCfg.leaderOnly && s.TileLock != nil {
+			runnerOpts = append(runnerOpts, tilesync.WithLeader(s.TileLock, tilesync.DefaultLeaderRetry))
+		}
+
+		go tilesync.New(newTileSyncService(tilesCfg), runnerOpts...).Run(ctx)
 	}
 
 	apiOpts := []server.APIV2Option{}

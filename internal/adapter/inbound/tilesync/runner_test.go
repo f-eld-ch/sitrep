@@ -45,7 +45,7 @@ func runFor(t *testing.T, svc inbound.TileSyncService, interval, jitter, d time.
 	done := make(chan struct{})
 
 	go func() {
-		New(svc, interval, jitter).Run(ctx)
+		New(svc, WithInterval(interval), WithJitter(jitter)).Run(ctx)
 		close(done)
 	}()
 
@@ -107,7 +107,7 @@ func TestRunner_CallsAfterSyncAfterEveryRun(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
-	New(svc, 20*time.Millisecond, 0).AfterSync(func(context.Context) { after.Add(1) }).Run(ctx)
+	New(svc, WithInterval(20*time.Millisecond), WithAfterSync(func(context.Context) { after.Add(1) })).Run(ctx)
 
 	assert.Equal(t, svc.syncs.Load(), after.Load(), "once per run, whatever its outcome")
 	assert.GreaterOrEqual(t, after.Load(), int32(2))
@@ -136,10 +136,11 @@ func runLeaderCandidates(
 
 	for i, svc := range svcs {
 		go func() {
-			New(svc, 20*time.Millisecond, 0).
-				AfterSync(func(context.Context) { afters[i].Add(1) }).
-				Leader(lock, 10*time.Millisecond).
-				Run(ctx)
+			New(svc,
+				WithInterval(20*time.Millisecond),
+				WithAfterSync(func(context.Context) { afters[i].Add(1) }),
+				WithLeader(lock, 10*time.Millisecond),
+			).Run(ctx)
 
 			done <- struct{}{}
 		}()
@@ -198,7 +199,7 @@ func TestRunner_FollowerTakesOverWhenTheLeaderGoesAway(t *testing.T) {
 
 	defer cancel()
 
-	go New(svc, 20*time.Millisecond, 0).Leader(lock, 10*time.Millisecond).Run(ctx)
+	go New(svc, WithInterval(20*time.Millisecond), WithLeader(lock, 10*time.Millisecond)).Run(ctx)
 
 	time.Sleep(100 * time.Millisecond)
 	assert.Zero(t, svc.syncs.Load(), "no download while another instance leads")
