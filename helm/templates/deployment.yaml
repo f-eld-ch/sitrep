@@ -159,6 +159,11 @@ spec:
               value: {{ .Values.mapTiles.autoDownload | quote }}
             - name: SITREP_MAP_TILES_UPDATE_INTERVAL
               value: {{ .Values.mapTiles.updateInterval | quote }}
+            {{- if and (eq (include "sitrep.tilesVolumeKind" .) "data") (include "sitrep.multiReplica" .) }}
+            # One directory for all pods: only the pod that holds the leader lock downloads.
+            - name: SITREP_MAP_TILES_LEADER_ONLY
+              value: "true"
+            {{- end }}
             {{- end }}
             {{- if .Values.telemetry.disabled }}
             - name: SITREP_TELEMETRY_DISABLED

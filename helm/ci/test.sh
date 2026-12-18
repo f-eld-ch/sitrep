@@ -131,7 +131,10 @@ expect_absent  "tiles data: no PVC is created"             'kind: PersistentVolu
 expect_render  "tiles data: import staging shares the volume" 'value: "/var/lib/sitrep/import"' "${PG[@]}" "${TILESDATA[@]}"
 expect_render  "tiles data: a PVC is made without a claim" 'name: t-sitrep-data' "${PG[@]}" "${TILESDATA[@]}" --set persistence.existingClaim=
 expect_fail    "tiles data: needs the main volume"         'enable persistence' "${PG[@]}" "${TILESDATA[@]}" --set persistence.enabled=false
-expect_fail    "tiles data: rejected when scaled out"      'cannot be used with more than one replica' "${HPA[@]}" "${TILESDATA[@]}"
+expect_fail    "tiles data: scaled out needs ReadWriteMany"  'persistence.accessMode=ReadWriteMany' "${HPA[@]}" "${TILESDATA[@]}"
+expect_render  "tiles data: scaled out, only the leader downloads" 'SITREP_MAP_TILES_LEADER_ONLY' "${HPA[@]}" "${TILESDATA[@]}" --set persistence.accessMode=ReadWriteMany
+expect_absent  "tiles data: one replica has no election"   'SITREP_MAP_TILES_LEADER_ONLY' "${PG[@]}" "${TILESDATA[@]}"
+expect_absent  "tiles ephemeral: every pod downloads"      'SITREP_MAP_TILES_LEADER_ONLY' "${HPA[@]}" "${TILES[@]}"
 expect_fail    "tiles data: no own claim"                  'does not apply to type' "${PG[@]}" "${TILESDATA[@]}" --set mapTiles.persistence.existingClaim=x
 expect_render  "tiles data: ReadWriteMany keeps rolling updates" 'type: RollingUpdate' "${PG[@]}" "${TILESDATA[@]}" --set persistence.accessMode=ReadWriteMany
 expect_render  "tiles data: ReadWriteOnce rollout is Recreate"   'type: Recreate' "${PG[@]}" "${TILESDATA[@]}" --set persistence.accessMode=ReadWriteOnce

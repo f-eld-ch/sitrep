@@ -163,8 +163,8 @@ IfNotPresent
 {{- if not .Values.persistence.enabled -}}
 {{- fail "mapTiles.persistence.type=data keeps the tiles in the directory 'tiles' of the main volume: enable persistence (persistence.enabled=true, with a storageClass or an existingClaim)." -}}
 {{- end -}}
-{{- if include "sitrep.multiReplica" . -}}
-{{- fail "mapTiles.persistence.type=data cannot be used with more than one replica: every pod would download into the same directory. Use 'ephemeral' (the default for several replicas)." -}}
+{{- if and (include "sitrep.multiReplica" .) (ne .Values.persistence.accessMode "ReadWriteMany") -}}
+{{- fail "mapTiles.persistence.type=data with more than one replica needs a main volume that every pod can mount: set persistence.accessMode=ReadWriteMany (only one pod downloads the tiles, the others use them). Or use 'ephemeral': every pod then downloads its own copy." -}}
 {{- end -}}
 {{- if .Values.mapTiles.persistence.existingClaim -}}
 {{- fail "mapTiles.persistence.existingClaim does not apply to type 'data': the tiles use the main volume (persistence.existingClaim)." -}}

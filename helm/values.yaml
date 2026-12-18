@@ -203,7 +203,8 @@ mapTiles:
     # ephemeral: a volume created with each pod and deleted with it (every new pod downloads again).
     #            Keeps the zero-downtime rolling update.
     # data:      no volume of its own: the directory `tiles` of the main volume (`persistence`, which must be
-    #            enabled; with an existingClaim nothing new is requested). One replica only. mountPath, size,
+    #            enabled; with an existingClaim nothing new is requested). Several replicas need a ReadWriteMany main
+    #            volume (persistence.accessMode): one of them downloads, the others use the same files. mountPath, size,
     #            storageClass and existingClaim below do not apply. The rollout strategy follows the main volume.
     type: auto
     # Use a PVC that exists already (type pvc only).
