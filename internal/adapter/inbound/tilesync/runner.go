@@ -23,7 +23,7 @@ type Runner struct {
 	log      *slog.Logger
 	after    func(context.Context)
 
-	// lock, when set, makes the runner a leader-only updater: see Leader.
+	// lock, when set, makes the runner a leader-only updater: see WithLeader.
 	lock  outbound.ProjectorLock
 	retry time.Duration
 }
@@ -34,32 +34,52 @@ const LeaderLockName = "tiles"
 // DefaultLeaderRetry is how often an instance that is not the leader checks whether it can take over.
 const DefaultLeaderRetry = time.Minute
 
-// Leader makes the runner download only while it holds lock, which is shared by every replica
+// DefaultInterval is how often the runner syncs unless WithInterval says otherwise.
+const DefaultInterval = 24 * time.Hour
+
+// Option configures a Runner.
+type Option func(*Runner)
+
+// WithInterval sets how often the runner syncs (default DefaultInterval).
+func WithInterval(d time.Duration) Option {
+	return func(r *Runner) { r.interval = d }
+}
+
+// WithJitter delays the first run by a random time of up to d, so many instances starting
+// together do not hit swisstopo at the same moment (default: no delay).
+func WithJitter(d time.Duration) Option {
+	return func(r *Runner) { r.jitter = d }
+}
+
+// WithAfterSync sets a function that runs after every sync run (whatever its outcome). The server
+// uses it to switch to a freshly downloaded archive right away.
+func WithAfterSync(f func(context.Context)) Option {
+	return func(r *Runner) { r.after = f }
+}
+
+// WithLeader makes the runner download only while it holds lock, which is shared by every replica
 // that uses the same tile directory. The other replicas do not download or prune: they only call
-// the AfterSync function every retry, to switch to the archive the leader has installed, and take
+// the WithAfterSync function every retry, to switch to the archive the leader has installed, and take
 // over when the leader goes away. Use it when the directory is shared (a ReadWriteMany volume);
 // with a directory per instance every instance has to download for itself.
-func (r *Runner) Leader(lock outbound.ProjectorLock, retry time.Duration) *Runner {
+func WithLeader(lock outbound.ProjectorLock, retry time.Duration) Option {
 	if retry <= 0 {
 		retry = DefaultLeaderRetry
 	}
 
-	r.lock = lock
-	r.retry = retry
-
-	return r
+	return func(r *Runner) {
+		r.lock = lock
+		r.retry = retry
+	}
 }
 
-// New returns a Runner that syncs every interval. The first run starts after a random delay
-// of up to jitter, so many instances starting together do not hit swisstopo at the same moment.
-func New(svc inbound.TileSyncService, interval, jitter time.Duration) *Runner {
-	return &Runner{svc: svc, interval: interval, jitter: jitter, log: slog.Default().WithGroup("tilesync")}
-}
+// New returns a Runner for svc that syncs once at start and then every interval.
+func New(svc inbound.TileSyncService, opts ...Option) *Runner {
+	r := &Runner{svc: svc, interval: DefaultInterval, log: slog.Default().WithGroup("tilesync")}
 
-// AfterSync sets a function that runs after every sync run (whatever its outcome). The server
-// uses it to switch to a freshly downloaded archive right away.
-func (r *Runner) AfterSync(f func(context.Context)) *Runner {
-	r.after = f
+	for _, o := range opts {
+		o(r)
+	}
 
 	return r
 }
