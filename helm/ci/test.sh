@@ -122,6 +122,22 @@ expect_fail    "tiles: mount must not contain data"    'must not be the same as,
 expect_fail    "tiles: same mount as data rejected"    'must not be the same as, or inside' "${PG[@]}" "${TILES[@]}" --set mapTiles.mountPath=/var/lib/sitrep
 expect_render  "tiles: coexists with sqlite data"      'name: t-sitrep-tiles' "${SQ[@]}" "${TILES[@]}"
 
+# type=data: the tiles live in the directory "tiles" of the main volume (no volume of their own)
+TILESDATA=(--set mapTiles.enabled=true --set mapTiles.persistence.type=data --set persistence.enabled=true --set persistence.existingClaim=shared)
+expect_render  "tiles data: directory on the main volume"  'value: "/var/lib/sitrep/tiles"' "${PG[@]}" "${TILESDATA[@]}"
+expect_absent  "tiles data: no volume of its own"          'name: tiles|-tiles|/var/lib/sitrep-tiles' "${PG[@]}" "${TILESDATA[@]}"
+expect_render  "tiles data: main volume is the claim"      'claimName: shared' "${PG[@]}" "${TILESDATA[@]}"
+expect_absent  "tiles data: no PVC is created"             'kind: PersistentVolumeClaim' "${PG[@]}" "${TILESDATA[@]}"
+expect_render  "tiles data: import staging shares the volume" 'value: "/var/lib/sitrep/import"' "${PG[@]}" "${TILESDATA[@]}"
+expect_render  "tiles data: a PVC is made without a claim" 'name: t-sitrep-data' "${PG[@]}" "${TILESDATA[@]}" --set persistence.existingClaim=
+expect_fail    "tiles data: needs the main volume"         'enable persistence' "${PG[@]}" "${TILESDATA[@]}" --set persistence.enabled=false
+expect_fail    "tiles data: rejected when scaled out"      'cannot be used with more than one replica' "${HPA[@]}" "${TILESDATA[@]}"
+expect_fail    "tiles data: no own claim"                  'does not apply to type' "${PG[@]}" "${TILESDATA[@]}" --set mapTiles.persistence.existingClaim=x
+expect_render  "tiles data: ReadWriteMany keeps rolling updates" 'type: RollingUpdate' "${PG[@]}" "${TILESDATA[@]}" --set persistence.accessMode=ReadWriteMany
+expect_render  "tiles data: ReadWriteOnce rollout is Recreate"   'type: Recreate' "${PG[@]}" "${TILESDATA[@]}" --set persistence.accessMode=ReadWriteOnce
+expect_absent  "main volume alone keeps its rollout (no tiles)"  'type: Recreate' "${PG[@]}" --set persistence.enabled=true
+expect_render  "tiles data: custom data mount path"        'value: "/data/tiles"' "${PG[@]}" "${TILESDATA[@]}" --set persistence.mountPath=/data
+
 # --- incident import staging -----------------------------------------------
 IMPORT=(--set incidentImport.staging.persistence.enabled=true)
 expect_absent  "import: default staging is the pod temp dir" 'SITREP_IMPORT_STAGING_DIR|-import' "${PG[@]}"

@@ -16,8 +16,12 @@ WARNING: insecureLocalAuth is enabled. Every request is accepted without authent
 {{- end }}
 {{- if .Values.mapTiles.enabled }}
 
-Map tiles: the swisstopo vector tiles are served from {{ .Values.mapTiles.mountPath }}
+Map tiles: the swisstopo vector tiles are served from {{ include "sitrep.tilesDir" . }}
+{{- if eq (include "sitrep.tilesVolumeKind" .) "data" }}
+(a directory on the main volume).
+{{- else }}
 ({{ include "sitrep.tilesVolumeKind" . }} volume, {{ .Values.mapTiles.persistence.size }}).
+{{- end }}
 {{- if .Values.mapTiles.autoDownload }}
 Each pod downloads the archives (about 2.5 GB) on first start and checks for updates every {{ .Values.mapTiles.updateInterval }};
 until a download is complete the map uses swisstopo online. Watch it with:

@@ -122,7 +122,7 @@ IfNotPresent
 {{- include "sitrep.validateImportStaging" . -}}
 {{- end }}
 
-{{/* How the map tile volume is provided: "" (tiles off), "pvc" or "ephemeral". */}}
+{{/* How the map tile volume is provided: "" (tiles off), "pvc", "ephemeral" or "data" (a directory on the main volume). */}}
 {{- define "sitrep.tilesVolumeKind" -}}
 {{- if .Values.mapTiles.enabled -}}
 {{- $type := .Values.mapTiles.persistence.type | default "auto" -}}
@@ -134,11 +134,20 @@ IfNotPresent
 {{- end -}}
 {{- end }}
 
+{{/* The directory the server is told to keep the tiles in. */}}
+{{- define "sitrep.tilesDir" -}}
+{{- if eq (include "sitrep.tilesVolumeKind" .) "data" -}}
+{{- printf "%s/tiles" (.Values.persistence.mountPath | trimSuffix "/") -}}
+{{- else -}}
+{{- .Values.mapTiles.mountPath | trimSuffix "/" -}}
+{{- end -}}
+{{- end }}
+
 {{/* Validation of the mapTiles values. Included by sitrep.validate. */}}
 {{- define "sitrep.validateMapTiles" -}}
 {{- if .Values.mapTiles.enabled -}}
-{{- if not (has (.Values.mapTiles.persistence.type | default "auto") (list "auto" "pvc" "ephemeral")) -}}
-{{- fail "mapTiles.persistence.type must be 'auto', 'pvc' or 'ephemeral'" -}}
+{{- if not (has (.Values.mapTiles.persistence.type | default "auto") (list "auto" "pvc" "ephemeral" "data")) -}}
+{{- fail "mapTiles.persistence.type must be 'auto', 'pvc', 'ephemeral' or 'data'" -}}
 {{- end -}}
 {{- $kind := include "sitrep.tilesVolumeKind" . -}}
 {{- if and (eq $kind "pvc") (include "sitrep.multiReplica" .) -}}
@@ -150,10 +159,22 @@ IfNotPresent
 {{- if and (eq $kind "ephemeral") (not .Values.mapTiles.autoDownload) -}}
 {{- fail "mapTiles.autoDownload=false leaves the per-pod tile volumes empty forever. Enable autoDownload, or run a single replica with a PVC that you fill yourself." -}}
 {{- end -}}
+{{- if eq $kind "data" -}}
+{{- if not .Values.persistence.enabled -}}
+{{- fail "mapTiles.persistence.type=data keeps the tiles in the directory 'tiles' of the main volume: enable persistence (persistence.enabled=true, with a storageClass or an existingClaim)." -}}
+{{- end -}}
+{{- if include "sitrep.multiReplica" . -}}
+{{- fail "mapTiles.persistence.type=data cannot be used with more than one replica: every pod would download into the same directory. Use 'ephemeral' (the default for several replicas)." -}}
+{{- end -}}
+{{- if .Values.mapTiles.persistence.existingClaim -}}
+{{- fail "mapTiles.persistence.existingClaim does not apply to type 'data': the tiles use the main volume (persistence.existingClaim)." -}}
+{{- end -}}
+{{- else -}}
 {{- $tiles := .Values.mapTiles.mountPath | trimSuffix "/" -}}
 {{- $data := .Values.persistence.mountPath | trimSuffix "/" -}}
 {{- if or (eq $tiles $data) (hasPrefix (printf "%s/" $data) $tiles) (hasPrefix (printf "%s/" $tiles) $data) -}}
 {{- fail "mapTiles.mountPath must not be the same as, or inside, persistence.mountPath (or the other way round): the two volumes would overlap." -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
