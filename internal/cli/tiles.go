@@ -23,6 +23,7 @@ const minTilesUpdateInterval = time.Minute
 type tilesConfig struct {
 	dir          string
 	autoDownload bool
+	leaderOnly   bool
 	interval     time.Duration
 	partMaxAge   time.Duration
 }
@@ -31,6 +32,7 @@ func readTilesConfig(v *viper.Viper) (tilesConfig, error) {
 	cfg := tilesConfig{
 		dir:          v.GetString("map.tiles.dir"),
 		autoDownload: v.GetBool("map.tiles.auto-download"),
+		leaderOnly:   v.GetBool("map.tiles.leader-only"),
 		interval:     v.GetDuration("map.tiles.update-interval"),
 		partMaxAge:   v.GetDuration("map.tiles.part-max-age"),
 	}

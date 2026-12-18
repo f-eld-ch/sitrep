@@ -78,6 +78,8 @@ type stack struct {
 	// Ping reports whether the backing database is reachable; nil when there is nothing to probe
 	// (in-memory and SQLite, which live inside the process).
 	Ping func(ctx context.Context) error
+	// TileLock elects the instance that downloads the map tiles when several share a directory.
+	TileLock outbound.ProjectorLock
 	// Teardown stops the projector and releases infrastructure resources.
 	Teardown func()
 }
@@ -383,6 +385,7 @@ func buildPostgresStack(
 
 	return &stack{
 		Ping:                  pool.Ping,
+		TileLock:              pgstore.NewProjectorLock(pool),
 		IncidentSvc:           incidentSvcPg,
 		MessageSvc:            factory.MessageService(messages, repos),
 		LayerSvc:              factory.LayerService(layers, repos),

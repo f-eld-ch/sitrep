@@ -152,6 +152,12 @@ var serveConfigOptions = []configOption{
 		false,
 		"Download the swisstopo tile archives (about 2.5 GB) into map.tiles.dir and keep them up to date",
 	),
+	boolOptionF(
+		"map.tiles.leader-only",
+		"tiles-leader-only",
+		false,
+		"Several instances share map.tiles.dir (a shared volume): only the one that holds the leader lock downloads and prunes, the others pick up what it installs. Leave off when every instance has a directory of its own",
+	),
 	stringOptionF(
 		"map.tiles.update-interval",
 		"tiles-update-interval",
@@ -303,9 +309,32 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	logTilesAtStartup(ctx, tileSvc, tilesCfg)
 
 	if tilesCfg.autoDownload {
-		go tilesync.New(newTileSyncService(tilesCfg), tilesCfg.interval, updaterJitter(tileSvc.LocalStatus(ctx))).
-			AfterSync(tileSvc.Refresh).
-			Run(ctx)
+		runnerOpts := []tilesync.Option{
+			tilesync.WithInterval(tilesCfg.interval),
+			tilesync.WithJitter(updaterJitter(tileSvc.LocalStatus(ctx))),
+			tilesync.WithAfterSync(tileSvc.Refresh),
+		}
+
+		if tilesCfg.leaderOnly && s.TileLock != nil {
+			runnerOpts = append(runnerOpts, tilesync.WithLeader(s.TileLock, tilesync.DefaultLeaderRetry))
+		}
+
+		// The runner may hold the leader lock on a pooled connection, so it has to be stopped, and
+		// waited for, before the stack is torn down: ListenAndServe handles the shutdown signal
+		// with a context of its own, which does not end ctx. Deferred after Teardown, it runs first.
+		runnerCtx, stopRunner := context.WithCancel(ctx)
+		runnerDone := make(chan struct{})
+
+		go func() {
+			defer close(runnerDone)
+
+			tilesync.New(newTileSyncService(tilesCfg), runnerOpts...).Run(runnerCtx)
+		}()
+
+		defer func() {
+			stopRunner()
+			<-runnerDone
+		}()
 	}
 
 	apiOpts := []server.APIV2Option{}
