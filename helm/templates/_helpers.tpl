@@ -182,7 +182,7 @@ IfNotPresent
 {{/* Where import staging lives: "pvc" (its own volume), "data" (a directory on the main volume) or "tmp". */}}
 {{- define "sitrep.importStagingKind" -}}
 {{- if .Values.incidentImport.staging.persistence.enabled -}}pvc
-{{- else if and .Values.persistence.enabled (not (include "sitrep.multiReplica" .)) -}}data
+{{- else if and .Values.persistence.enabled (or (not (include "sitrep.multiReplica" .)) (eq .Values.persistence.accessMode "ReadWriteMany")) -}}data
 {{- else -}}tmp
 {{- end -}}
 {{- end }}

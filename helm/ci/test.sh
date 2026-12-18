@@ -160,7 +160,11 @@ expect_render  "import: ReadWriteOnce rollout is Recreate"   'type: Recreate' "$
 expect_render  "import: scaled out without a volume still renders" 'kind: HorizontalPodAutoscaler' "${HPA[@]}"
 expect_fail    "import: several replicas need ReadWriteMany" 'must be ReadWriteMany' "${HPA[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=ReadWriteOnce
 expect_render  "import: several replicas run with a shared volume" 'claimName: t-sitrep-import' "${HPA[@]}" "${IMPORT[@]}"
-expect_fail    "import: unknown access mode rejected"        'accessMode must be' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=Foo
+expect_render  "import: main volume holds the staging"       'value: "/var/lib/sitrep/import"' "${PG[@]}" --set persistence.enabled=true
+expect_absent  "import: several replicas on a ReadWriteOnce main volume do not stage there" 'SITREP_IMPORT_STAGING_DIR' "${HPA[@]}" --set persistence.enabled=true
+expect_render  "import: several replicas on a ReadWriteMany main volume stage there" 'value: "/var/lib/sitrep/import"' "${HPA[@]}" --set persistence.enabled=true --set persistence.accessMode=ReadWriteMany
+expect_render  "import: an own volume wins over the main volume" 'value: "/var/lib/sitrep-import"' "${HPA[@]}" "${IMPORT[@]}" --set persistence.enabled=true --set persistence.accessMode=ReadWriteMany
+expect_fail    "import: unknown access mode rejected"       'accessMode must be' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=Foo
 expect_fail    "import: mount must not overlap data"         'must not be the same as, or inside' "${SQ[@]}" "${IMPORT[@]}" --set incidentImport.staging.mountPath=/var/lib/sitrep/import
 
 exit $fail
