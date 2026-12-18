@@ -22,7 +22,7 @@
         "autoDownload": { "type": "boolean" },
         "persistence": {
           "type": "object",
-          "properties": { "type": { "enum": ["auto", "pvc", "ephemeral"] } }
+          "properties": { "type": { "enum": ["auto", "pvc", "ephemeral", "data"] } }
         }
       }
     },

@@ -19,6 +19,11 @@ spec:
   # rolling update would wait forever. (mapTiles.persistence.type=ephemeral keeps rolling updates.)
   strategy:
     type: Recreate
+  {{- else if and (eq (include "sitrep.tilesVolumeKind" .) "data") (ne .Values.persistence.accessMode "ReadWriteMany") }}
+  # The tiles live on the main volume, which is not ReadWriteMany: the old and the new pod cannot both attach it.
+  # (With ReadWriteMany the rolling update below is kept.)
+  strategy:
+    type: Recreate
   {{- else if and (eq (include "sitrep.importStagingKind" .) "pvc") (ne .Values.incidentImport.staging.persistence.accessMode "ReadWriteMany") }}
   # The import staging volume is ReadWriteOnce: the old and the new pod cannot both attach it.
   strategy:
@@ -149,7 +154,7 @@ spec:
             {{- end }}
             {{- if .Values.mapTiles.enabled }}
             - name: SITREP_MAP_TILES_DIR
-              value: {{ .Values.mapTiles.mountPath | trimSuffix "/" | quote }}
+              value: {{ include "sitrep.tilesDir" . | quote }}
             - name: SITREP_MAP_TILES_AUTO_DOWNLOAD
               value: {{ .Values.mapTiles.autoDownload | quote }}
             - name: SITREP_MAP_TILES_UPDATE_INTERVAL
@@ -200,7 +205,7 @@ spec:
             - name: import
               mountPath: {{ .Values.incidentImport.staging.mountPath }}
             {{- end }}
-            {{- if .Values.mapTiles.enabled }}
+            {{- if and .Values.mapTiles.enabled (ne (include "sitrep.tilesVolumeKind" .) "data") }}
             - name: tiles
               mountPath: {{ .Values.mapTiles.mountPath }}
               {{- if not .Values.mapTiles.autoDownload }}
@@ -223,7 +228,7 @@ spec:
           persistentVolumeClaim:
             claimName: {{ default (printf "%s-import" (include "sitrep.fullname" .)) .Values.incidentImport.staging.persistence.existingClaim }}
         {{- end }}
-        {{- if .Values.mapTiles.enabled }}
+        {{- if and .Values.mapTiles.enabled (ne (include "sitrep.tilesVolumeKind" .) "data") }}
         - name: tiles
           {{- if eq (include "sitrep.tilesVolumeKind" .) "pvc" }}
           persistentVolumeClaim:

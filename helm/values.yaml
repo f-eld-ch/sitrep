@@ -104,7 +104,8 @@ incidentImport:
     #   - persistence.enabled=true below: a volume of its own. With more than one replica this is required,
     #     and it must be ReadWriteMany, because the chunks of one upload (and the later steps) can reach any
     #     pod. The storage must have close-to-open consistency (NFS, CephFS and the cloud file services do).
-    #   - otherwise, with the main `persistence` enabled and one replica: the directory `import` on that volume.
+    #   - otherwise, with the main `persistence` enabled and one replica, or several replicas when it is
+    #     ReadWriteMany (persistence.accessMode): the directory `import` on that volume.
     #   - otherwise: the pod's temporary storage. An upload and the means to continue an interrupted import
     #     are lost when the pod is replaced, and with more than one replica the parts of an upload can reach
     #     different pods, so importing does not work. The chart does not refuse this (it would break the
@@ -201,6 +202,9 @@ mapTiles:
     #            old and the new pod at once, so a rolling update would hang.
     # ephemeral: a volume created with each pod and deleted with it (every new pod downloads again).
     #            Keeps the zero-downtime rolling update.
+    # data:      no volume of its own: the directory `tiles` of the main volume (`persistence`, which must be
+    #            enabled; with an existingClaim nothing new is requested). One replica only. mountPath, size,
+    #            storageClass and existingClaim below do not apply. The rollout strategy follows the main volume.
     type: auto
     # Use a PVC that exists already (type pvc only).
     existingClaim: ""
