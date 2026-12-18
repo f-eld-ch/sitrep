@@ -10,8 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/maptile"
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
+	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 )
 
 type fakeSvc struct {
@@ -109,4 +111,99 @@ func TestRunner_CallsAfterSyncAfterEveryRun(t *testing.T) {
 
 	assert.Equal(t, svc.syncs.Load(), after.Load(), "once per run, whatever its outcome")
 	assert.GreaterOrEqual(t, after.Load(), int32(2))
+}
+
+// lockSet is a lock shared by several runners, like the advisory lock on the database.
+type lockSet struct{ inner *inmem.ProjectorLock }
+
+func (l lockSet) Acquire(ctx context.Context, name string) (func(), error) {
+	return l.inner.Acquire(ctx, name)
+}
+
+func runLeaderCandidates(
+	t *testing.T,
+	lock outbound.ProjectorLock,
+	svcs []*fakeSvc,
+	afters []*atomic.Int32,
+	d time.Duration,
+) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), d)
+	defer cancel()
+
+	done := make(chan struct{}, len(svcs))
+
+	for i, svc := range svcs {
+		go func() {
+			New(svc, 20*time.Millisecond, 0).
+				AfterSync(func(context.Context) { afters[i].Add(1) }).
+				Leader(lock, 10*time.Millisecond).
+				Run(ctx)
+
+			done <- struct{}{}
+		}()
+	}
+
+	for range svcs {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			require.Fail(t, "Run did not stop when the context ended")
+		}
+	}
+}
+
+func TestRunner_LeaderOnlyOneInstanceDownloads(t *testing.T) {
+	lock := lockSet{inner: inmem.NewProjectorLock()}
+	svcs := []*fakeSvc{{}, {}, {}}
+	afters := []*atomic.Int32{{}, {}, {}}
+
+	runLeaderCandidates(t, lock, svcs, afters, 200*time.Millisecond)
+
+	leaders := 0
+
+	for i, svc := range svcs {
+		if svc.syncs.Load() > 0 {
+			leaders++
+
+			assert.Positive(t, svc.prunes.Load(), "the leader prunes")
+		} else {
+			assert.Zero(t, svc.prunes.Load(), "a follower does not prune")
+			assert.Positive(t, afters[i].Load(), "a follower still refreshes to see the leader's archive")
+		}
+	}
+
+	assert.Equal(t, 1, leaders, "exactly one instance downloads")
+}
+
+func TestRunner_LeaderIsReleasedWhenItStops(t *testing.T) {
+	lock := lockSet{inner: inmem.NewProjectorLock()}
+
+	runLeaderCandidates(t, lock, []*fakeSvc{{}}, []*atomic.Int32{{}}, 100*time.Millisecond)
+
+	release, err := lock.Acquire(t.Context(), LeaderLockName)
+	require.NoError(t, err, "the lock is free after the leader stopped")
+	release()
+}
+
+func TestRunner_FollowerTakesOverWhenTheLeaderGoesAway(t *testing.T) {
+	lock := lockSet{inner: inmem.NewProjectorLock()}
+
+	release, err := lock.Acquire(t.Context(), LeaderLockName)
+	require.NoError(t, err)
+
+	svc := &fakeSvc{}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+
+	defer cancel()
+
+	go New(svc, 20*time.Millisecond, 0).Leader(lock, 10*time.Millisecond).Run(ctx)
+
+	time.Sleep(100 * time.Millisecond)
+	assert.Zero(t, svc.syncs.Load(), "no download while another instance leads")
+
+	release()
+
+	assert.Eventually(t, func() bool { return svc.syncs.Load() > 0 }, time.Second, 10*time.Millisecond)
 }

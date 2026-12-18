@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
+	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 )
 
 // Runner runs TileSyncService periodically.
@@ -21,6 +22,32 @@ type Runner struct {
 	jitter   time.Duration
 	log      *slog.Logger
 	after    func(context.Context)
+
+	// lock, when set, makes the runner a leader-only updater: see Leader.
+	lock  outbound.ProjectorLock
+	retry time.Duration
+}
+
+// LeaderLockName is the name of the lock that elects the instance which downloads the tiles.
+const LeaderLockName = "tiles"
+
+// DefaultLeaderRetry is how often an instance that is not the leader checks whether it can take over.
+const DefaultLeaderRetry = time.Minute
+
+// Leader makes the runner download only while it holds lock, which is shared by every replica
+// that uses the same tile directory. The other replicas do not download or prune: they only call
+// the AfterSync function every retry, to switch to the archive the leader has installed, and take
+// over when the leader goes away. Use it when the directory is shared (a ReadWriteMany volume);
+// with a directory per instance every instance has to download for itself.
+func (r *Runner) Leader(lock outbound.ProjectorLock, retry time.Duration) *Runner {
+	if retry <= 0 {
+		retry = DefaultLeaderRetry
+	}
+
+	r.lock = lock
+	r.retry = retry
+
+	return r
 }
 
 // New returns a Runner that syncs every interval. The first run starts after a random delay
@@ -47,6 +74,12 @@ func (r *Runner) Run(ctx context.Context) {
 		}
 	}
 
+	if r.lock != nil {
+		r.runAsCandidate(ctx)
+
+		return
+	}
+
 	for {
 		r.runOnce(ctx)
 
@@ -54,6 +87,65 @@ func (r *Runner) Run(ctx context.Context) {
 			r.log.InfoContext(context.WithoutCancel(ctx), "tile updater stopped")
 
 			return
+		}
+	}
+}
+
+// runAsCandidate competes for the leader lock. The leader syncs every interval and keeps the
+// lock between runs; a follower looks again every retry.
+func (r *Runner) runAsCandidate(ctx context.Context) {
+	defer r.log.InfoContext(context.WithoutCancel(ctx), "tile updater stopped")
+
+	for {
+		release, err := r.lock.Acquire(ctx, LeaderLockName)
+
+		switch {
+		case err == nil:
+			r.log.InfoContext(ctx, "this instance downloads the map tiles")
+
+			if !r.lead(ctx) {
+				release()
+
+				return
+			}
+
+			release()
+		case errors.Is(err, outbound.ErrLockHeld):
+			r.log.DebugContext(ctx, "another instance downloads the map tiles")
+		case errors.Is(err, context.Canceled):
+			return
+		default:
+			r.log.WarnContext(ctx, "tile leader election failed", slog.String("error", err.Error()))
+		}
+
+		// Not the leader: the leader may have installed something new.
+		if r.after != nil {
+			r.after(ctx)
+		}
+
+		if !sleep(ctx, r.retry) {
+			return
+		}
+	}
+}
+
+// lead syncs while the lock is held. It returns true when the lock was lost and the instance
+// should compete again, false when ctx ended.
+func (r *Runner) lead(ctx context.Context) bool {
+	for {
+		r.runOnce(ctx)
+
+		if !sleep(ctx, r.interval) {
+			return false
+		}
+
+		if checker, ok := r.lock.(outbound.LockLivenessChecker); ok {
+			if err := checker.CheckHeld(ctx); err != nil {
+				r.log.WarnContext(ctx, "lost the tile leader lock, standing down",
+					slog.String("error", err.Error()))
+
+				return true
+			}
 		}
 	}
 }

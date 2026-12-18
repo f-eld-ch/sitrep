@@ -152,6 +152,12 @@ var serveConfigOptions = []configOption{
 		false,
 		"Download the swisstopo tile archives (about 2.5 GB) into map.tiles.dir and keep them up to date",
 	),
+	boolOptionF(
+		"map.tiles.leader-only",
+		"tiles-leader-only",
+		false,
+		"Several instances share map.tiles.dir (a shared volume): only the one that holds the leader lock downloads and prunes, the others pick up what it installs. Leave off when every instance has a directory of its own",
+	),
 	stringOptionF(
 		"map.tiles.update-interval",
 		"tiles-update-interval",
@@ -303,9 +309,14 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	logTilesAtStartup(ctx, tileSvc, tilesCfg)
 
 	if tilesCfg.autoDownload {
-		go tilesync.New(newTileSyncService(tilesCfg), tilesCfg.interval, updaterJitter(tileSvc.LocalStatus(ctx))).
-			AfterSync(tileSvc.Refresh).
-			Run(ctx)
+		runner := tilesync.New(newTileSyncService(tilesCfg), tilesCfg.interval, updaterJitter(tileSvc.LocalStatus(ctx))).
+			AfterSync(tileSvc.Refresh)
+
+		if tilesCfg.leaderOnly && s.TileLock != nil {
+			runner.Leader(s.TileLock, tilesync.DefaultLeaderRetry)
+		}
+
+		go runner.Run(ctx)
 	}
 
 	apiOpts := []server.APIV2Option{}
