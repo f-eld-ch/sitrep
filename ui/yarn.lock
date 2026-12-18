@@ -7174,12 +7174,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next-browser-languagedetector@npm:^8.3.1":
-  version: 8.3.1
-  resolution: "i18next-browser-languagedetector@npm:8.3.1"
+"i18next-browser-languagedetector@npm:^8.3.2":
+  version: 8.3.2
+  resolution: "i18next-browser-languagedetector@npm:8.3.2"
   dependencies:
     "@babel/runtime": "npm:^7.29.2"
-  checksum: 10/a05f891b7b69c6980e5c202f2bd42d04685dad073ab879f249790145adbfe7145a06ce7d140d132a5f078c3b87fa37f8a4f5b386818b53a0ad97c385536a2da4
+  checksum: 10/b0cbe67b7cae5a09efc707eca1bd576e8985264c568c8700f637db1ae9627f334e070f01570f8ba2d36032ca123fc3732b04a504029ccefb531b527e5b163928
   languageName: node
   linkType: hard
 
@@ -10865,7 +10865,7 @@ __metadata:
     driver.js: "npm:^1.14.0"
     graphql: "npm:^17.1.0"
     i18next: "npm:^27.2.15"
-    i18next-browser-languagedetector: "npm:^8.3.1"
+    i18next-browser-languagedetector: "npm:^8.3.2"
     jsdom: "npm:^31.3.0"
     jspdf: "npm:^4.2.1"
     lodash: "npm:^4.18.1"
