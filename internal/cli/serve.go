@@ -319,7 +319,22 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			runnerOpts = append(runnerOpts, tilesync.WithLeader(s.TileLock, tilesync.DefaultLeaderRetry))
 		}
 
-		go tilesync.New(newTileSyncService(tilesCfg), runnerOpts...).Run(ctx)
+		// The runner may hold the leader lock on a pooled connection, so it has to be stopped, and
+		// waited for, before the stack is torn down: ListenAndServe handles the shutdown signal
+		// with a context of its own, which does not end ctx. Deferred after Teardown, it runs first.
+		runnerCtx, stopRunner := context.WithCancel(ctx)
+		runnerDone := make(chan struct{})
+
+		go func() {
+			defer close(runnerDone)
+
+			tilesync.New(newTileSyncService(tilesCfg), runnerOpts...).Run(runnerCtx)
+		}()
+
+		defer func() {
+			stopRunner()
+			<-runnerDone
+		}()
 	}
 
 	apiOpts := []server.APIV2Option{}

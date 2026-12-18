@@ -159,8 +159,9 @@ spec:
               value: {{ .Values.mapTiles.autoDownload | quote }}
             - name: SITREP_MAP_TILES_UPDATE_INTERVAL
               value: {{ .Values.mapTiles.updateInterval | quote }}
-            {{- if and (eq (include "sitrep.tilesVolumeKind" .) "data") (include "sitrep.multiReplica" .) }}
-            # One directory for all pods: only the pod that holds the leader lock downloads.
+            {{- if and (eq (include "sitrep.tilesVolumeKind" .) "data") (eq .Values.database.type "postgres") (or (include "sitrep.multiReplica" .) (eq .Values.persistence.accessMode "ReadWriteMany")) }}
+            # One directory for all pods: only the pod that holds the leader lock downloads. Also with one
+            # replica on a ReadWriteMany volume, because a rolling update runs the old and the new pod together.
             - name: SITREP_MAP_TILES_LEADER_ONLY
               value: "true"
             {{- end }}

@@ -208,3 +208,86 @@ func TestRunner_FollowerTakesOverWhenTheLeaderGoesAway(t *testing.T) {
 
 	assert.Eventually(t, func() bool { return svc.syncs.Load() > 0 }, time.Second, 10*time.Millisecond)
 }
+
+// checkedLock is a lock that can be made to report that it was lost, like a dropped database session.
+type checkedLock struct {
+	lockSet
+	lost atomic.Bool
+}
+
+func (l *checkedLock) CheckHeld(context.Context) error {
+	if l.lost.Load() {
+		return errors.New("session reset")
+	}
+
+	return nil
+}
+
+// blockingSvc downloads until its context ends, like a long download.
+type blockingSvc struct {
+	fakeSvc
+	started chan struct{}
+	stopped chan struct{}
+}
+
+func (b *blockingSvc) Sync(ctx context.Context) (inbound.SyncReport, error) {
+	b.syncs.Add(1)
+
+	select {
+	case b.started <- struct{}{}:
+	default:
+	}
+
+	<-ctx.Done()
+
+	select {
+	case b.stopped <- struct{}{}:
+	default:
+	}
+
+	return inbound.SyncReport{}, ctx.Err()
+}
+
+func TestRunner_LosingTheLockStopsTheRunningDownload(t *testing.T) {
+	lock := &checkedLock{lockSet{inner: inmem.NewProjectorLock()}, atomic.Bool{}}
+	svc := &blockingSvc{started: make(chan struct{}, 1), stopped: make(chan struct{}, 1)}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	done := make(chan struct{})
+
+	go func() {
+		// The interval is long: only the lock watch can notice the loss while the download runs.
+		New(svc, WithInterval(time.Hour), WithLeader(lock, 10*time.Millisecond)).Run(ctx)
+		close(done)
+	}()
+
+	select {
+	case <-svc.started:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "the leader did not start downloading")
+	}
+
+	lock.lost.Store(true)
+
+	select {
+	case <-svc.stopped:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "the download kept running after the lock was lost")
+	}
+
+	// The lock is let go before the instance competes again.
+	lock.lost.Store(false)
+
+	assert.Eventually(t, func() bool { return svc.syncs.Load() >= 2 }, 5*time.Second, 10*time.Millisecond,
+		"the instance competes again and, as the only candidate, leads again")
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "Run did not stop when the context ended")
+	}
+}

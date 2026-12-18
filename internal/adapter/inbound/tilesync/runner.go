@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
@@ -151,22 +152,58 @@ func (r *Runner) runAsCandidate(ctx context.Context) {
 
 // lead syncs while the lock is held. It returns true when the lock was lost and the instance
 // should compete again, false when ctx ended.
+//
+// The lock is watched every retry for as long as the instance leads, also while a download is
+// running: on loss the active sync is cancelled and waited for before the next election, so a
+// new leader never writes next to the old one.
 func (r *Runner) lead(ctx context.Context) bool {
+	leadCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	lost := make(chan struct{})
+
+	var wg sync.WaitGroup
+
+	if checker, ok := r.lock.(outbound.LockLivenessChecker); ok {
+		wg.Go(func() { r.watchLock(leadCtx, checker, cancel, lost) })
+	}
+
+	defer wg.Wait()
+
 	for {
-		r.runOnce(ctx)
+		r.runOnce(leadCtx)
 
-		if !sleep(ctx, r.interval) {
-			return false
-		}
-
-		if checker, ok := r.lock.(outbound.LockLivenessChecker); ok {
-			if err := checker.CheckHeld(ctx); err != nil {
-				r.log.WarnContext(ctx, "lost the tile leader lock, standing down",
-					slog.String("error", err.Error()))
-
+		if !sleep(leadCtx, r.interval) {
+			select {
+			case <-lost:
 				return true
+			default:
+				return false
 			}
 		}
+	}
+}
+
+// watchLock checks every retry that the lock is still held. When it is not, it closes lost and
+// cancels the leader's context, which stops the running sync.
+func (r *Runner) watchLock(
+	ctx context.Context,
+	checker outbound.LockLivenessChecker,
+	cancel context.CancelFunc,
+	lost chan<- struct{},
+) {
+	for sleep(ctx, r.retry) {
+		err := checker.CheckHeld(ctx)
+		if err == nil || ctx.Err() != nil {
+			continue
+		}
+
+		r.log.WarnContext(ctx, "lost the tile leader lock, standing down", slog.String("error", err.Error()))
+
+		close(lost)
+		cancel()
+
+		return
 	}
 }
 
