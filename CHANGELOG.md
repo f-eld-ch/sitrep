@@ -1,13 +1,27 @@
-## [unreleased]
+## [26.12.3](https://github.com/f-eld-ch/sitrep/compare/v26.12.2..v26.12.3) - 2026-12-18
 
 ### ⛰️  Features
 
 - *(cli)* Disable OTel signals via OTEL_*_EXPORTER=none and honour endpoint variables ([#2263](https://github.com/f-eld-ch/sitrep/issues/2263)) - ([740ac7c](https://github.com/f-eld-ch/sitrep/commit/740ac7ca646eacbdcb07bac2b4859fbebd9e1e56))
+- *(helm)* Keep the map tiles on the main volume with mapTiles.persistence.type=data ([#2285](https://github.com/f-eld-ch/sitrep/issues/2285)) - ([7b906f5](https://github.com/f-eld-ch/sitrep/commit/7b906f5e50cb1591ededd18be9e70a97421d8646))
+- *(tiles)* Let only the leader download when several replicas share the tile directory ([#2286](https://github.com/f-eld-ch/sitrep/issues/2286)) - ([57cb881](https://github.com/f-eld-ch/sitrep/commit/57cb88163df950a61a23b950ca20b9be287975e0))
 - *(tour)* Add the framework for guided tours of the UI ([#2245](https://github.com/f-eld-ch/sitrep/issues/2245)) - ([48f5421](https://github.com/f-eld-ch/sitrep/commit/48f54212c31993733336d3e09c3aa657951ea8b5))
 - *(ui)* Add a feature flag for the UI tour ([#2272](https://github.com/f-eld-ch/sitrep/issues/2272)) - ([cd4001e](https://github.com/f-eld-ch/sitrep/commit/cd4001e1263bdddd5702ca0e9e01744d6bd4f99c))
 
+### 🐛 Bug Fixes
+
+- *(postgres)* Make the projector lock liveness check work for every lock name ([#2289](https://github.com/f-eld-ch/sitrep/issues/2289)) - ([e0dcdc7](https://github.com/f-eld-ch/sitrep/commit/e0dcdc749d6e47de49b91b5434675c81e6fee856))
+
 ### ⚙️  Other
 
+- *(deps)* Bump i18next-browser-languagedetector in /ui ([#2283](https://github.com/f-eld-ch/sitrep/issues/2283)) - ([7ea1e6b](https://github.com/f-eld-ch/sitrep/commit/7ea1e6be8dc54f10957825be8b2fbc8c5d638a74))
+- *(deps)* Bump i18next from 27.2.12 to 27.2.15 in /ui ([#2282](https://github.com/f-eld-ch/sitrep/issues/2282)) - ([7c3825b](https://github.com/f-eld-ch/sitrep/commit/7c3825b0be80108b43b593dc087a18fb8e2d50f0))
+- *(deps)* Bump react-router from 8.5.4 to 8.5.5 in /ui ([#2278](https://github.com/f-eld-ch/sitrep/issues/2278)) - ([39af136](https://github.com/f-eld-ch/sitrep/commit/39af1361a155e68a138c468baa479c078e565aad))
+- *(deps)* Bump github.com/klauspost/compress from 1.20.5 to 1.21.0 ([#2279](https://github.com/f-eld-ch/sitrep/issues/2279)) - ([bd6880b](https://github.com/f-eld-ch/sitrep/commit/bd6880ba45af64aa6e5b9913f7ffe0c8ef389eda))
+- *(deps)* Bump golang.org/x/crypto from 0.61.0 to 0.62.0 ([#2281](https://github.com/f-eld-ch/sitrep/issues/2281)) - ([df578c2](https://github.com/f-eld-ch/sitrep/commit/df578c2e68e11e2a2ab630f37fdd465d7b94ab2a))
+- *(deps)* Bump semver ([#2277](https://github.com/f-eld-ch/sitrep/issues/2277)) - ([6cc3067](https://github.com/f-eld-ch/sitrep/commit/6cc3067f69dd92bc87f813b6b784136d7fcd0d6e))
+- *(deps)* Bump github.com/vektah/gqlparser/v2 from 2.5.65 to 2.5.66 ([#2274](https://github.com/f-eld-ch/sitrep/issues/2274)) - ([85cdc7f](https://github.com/f-eld-ch/sitrep/commit/85cdc7f1aa67ddbaaa38ce66920c1ae372b2f127))
+- *(deps)* Bump github.com/labstack/echo/v5 from 5.4.7 to 5.5.0 ([#2273](https://github.com/f-eld-ch/sitrep/issues/2273)) - ([766a821](https://github.com/f-eld-ch/sitrep/commit/766a821629d2a452ad010881ffc1d9928c48c581))
 - *(deps)* Bump github.com/vektah/gqlparser/v2 from 2.5.64 to 2.5.65 ([#2265](https://github.com/f-eld-ch/sitrep/issues/2265)) - ([a7d0746](https://github.com/f-eld-ch/sitrep/commit/a7d074643034c4f84526cb227619bda30ea5af27))
 - *(deps)* Bump @apollo/client from 4.3.10 to 4.3.11 in /ui ([#2270](https://github.com/f-eld-ch/sitrep/issues/2270)) - ([40fda09](https://github.com/f-eld-ch/sitrep/commit/40fda0910c1397c36bd2576457b8383cc0636596))
 - *(deps)* Bump golang.org/x/crypto from 0.60.0 to 0.61.0 ([#2266](https://github.com/f-eld-ch/sitrep/issues/2266)) - ([b15b6d5](https://github.com/f-eld-ch/sitrep/commit/b15b6d5b9ccabb22bbe4d13ba8477a4df3d0dbfe))
