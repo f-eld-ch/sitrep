@@ -139,6 +139,9 @@ func (l *ProjectorLock) CheckHeld(ctx context.Context) error {
 		return fmt.Errorf("projector lock: not currently held")
 	}
 
+	// classid and objid are OIDs, which are unsigned: pg_try_advisory_lock(int4, int4) records the two
+	// values as their uint32 bit pattern, so a key with the high bit set (a negative int32, as for
+	// roughly half of all names) must be passed as that pattern, or it cannot be encoded.
 	var count int
 	if err := conn.QueryRow(ctx, `
 		SELECT count(*)
@@ -149,7 +152,7 @@ func (l *ProjectorLock) CheckHeld(ctx context.Context) error {
 		  AND objsubid   = 2
 		  AND pid        = pg_backend_pid()
 		  AND granted`,
-		lockClassID, key,
+		uint32(lockClassID), uint32(key), //nolint:gosec // the bit pattern is what pg_locks stores
 	).Scan(&count); err != nil {
 		return fmt.Errorf("projector lock: liveness check failed: %w", err)
 	}
