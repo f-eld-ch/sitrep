@@ -27,6 +27,9 @@ export function startTour(tour: Tour, t: TFunction, onEnd: () => void): Driver {
     waitForElement: waitForElementMs,
     // A click beside the popover is easily a slip, so it does not end the tour.
     overlayClickBehavior: "none",
+    // Disables active interaction, so the user cannot click the highlighted element, which may leave
+    // the page during the tour.
+    disableActiveInteraction: true,
     popoverClass: "sitrep-tour",
     showProgress: true,
     // driver.js fills in these placeholders itself, so they go through i18next unchanged.
