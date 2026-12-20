@@ -334,7 +334,29 @@
     "previous": "Retour",
     "done": "Terminer",
     "close": "Fermer la visite guidée",
-    "progress": "{{current}} sur {{total}}"
+    "progress": "{{current}} sur {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Événements",
+        "description": "Vous trouvez ici tous les événements auxquels vous avez accès. Choisissez-en un pour y travailler."
+      },
+      "create": {
+        "title": "Créer un événement",
+        "description": "Ouvrez ici un nouvel événement."
+      },
+      "showClosed": {
+        "title": "Événements fermés",
+        "description": "Les événements fermés sont masqués. Affichez-les ici, par exemple pour consulter un événement passé."
+      },
+      "card": {
+        "title": "Un événement",
+        "description": "Chaque carte indique le nom, l'emplacement et l'ouverture d'un événement. Le cadenas indique si l'accès est restreint. Les événements subordonnés figurent en retrait en dessous."
+      },
+      "actions": {
+        "title": "Travailler sur l'événement",
+        "description": "« Entrer » ouvre l'aperçu de l'événement. Selon vos droits, vous pouvez aussi le modifier ou le fermer ici."
+      }
+    }
   },
   "reloadNow": "Recharger maintenant",
   "applyNextVisit": "Appliquer lors de la prochaine visite",

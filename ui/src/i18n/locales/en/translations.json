@@ -334,7 +334,29 @@
     "previous": "Back",
     "done": "Done",
     "close": "Close the tour",
-    "progress": "{{current}} of {{total}}"
+    "progress": "{{current}} of {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Incidents",
+        "description": "Here you find all incidents you have access to. Choose one to work on it."
+      },
+      "create": {
+        "title": "Create an incident",
+        "description": "Open a new incident here."
+      },
+      "showClosed": {
+        "title": "Closed incidents",
+        "description": "Closed incidents are hidden. Show them here, for example to look up a past incident."
+      },
+      "card": {
+        "title": "An incident",
+        "description": "Each card shows an incident's name, location and when it was opened. The lock shows whether access to it is restricted. Incidents that belong to another one are indented below it."
+      },
+      "actions": {
+        "title": "Work on the incident",
+        "description": "\"Enter\" opens the incident's overview. Depending on your rights, you can also edit or close it here."
+      }
+    }
   },
   "reloadNow": "Reload now",
   "applyNextVisit": "Use on your next visit",

@@ -334,7 +334,29 @@
     "previous": "Indietro",
     "done": "Fine",
     "close": "Chiudi la visita guidata",
-    "progress": "{{current}} di {{total}}"
+    "progress": "{{current}} di {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Incidenti",
+        "description": "Qui trova tutti gli incidenti a cui ha accesso. Ne scelga uno per lavorarci."
+      },
+      "create": {
+        "title": "Creare un incidente",
+        "description": "Qui apre un nuovo incidente."
+      },
+      "showClosed": {
+        "title": "Incidenti chiusi",
+        "description": "Gli incidenti chiusi sono nascosti. Qui può mostrarli, ad esempio per consultare un incidente passato."
+      },
+      "card": {
+        "title": "Un incidente",
+        "description": "Ogni scheda mostra il nome, la posizione e l'apertura di un incidente. Il lucchetto indica se l'accesso è limitato. Gli incidenti subordinati sono rientrati sotto di esso."
+      },
+      "actions": {
+        "title": "Lavorare sull'incidente",
+        "description": "«Accedere» apre il quadro dell'incidente. In base ai Suoi diritti, qui può anche modificarlo o chiuderlo."
+      }
+    }
   },
   "reloadNow": "Aggiorna ora",
   "applyNextVisit": "Da utilizzare alla prossima visita",
