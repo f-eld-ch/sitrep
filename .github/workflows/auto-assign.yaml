@@ -10,7 +10,7 @@ jobs:
       issues: write
     steps:
     - name: 'Auto-assign issue'
-      uses: pozil/auto-assign-issue@d6e511896e5f1d2408e74db74416647d8ff80c8c # v4.1.0
+      uses: chainguard-actions/pozil-auto-assign-issue@36c9d4283a1056eeda6ef089e845797317b26705 # v4.1.0
       with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           assignees: nimdanitro

@@ -10,19 +10,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: chainguard-actions/actions-create-github-app-token@cfc9fdc276c7cea3de8b4309c0f8f507a373e769 # v3.4.0
         id: app-token
         with:
           app-id: ${{ vars.CHANGELOG_APP_ID }}
           private-key: ${{ secrets.CHANGELOG_APP_SECRET }}
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: chainguard-actions/actions-checkout@37298d8de412b35988dd165ffae45f45b329d365 # v7.0.1
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
       - name: Generate changelog
-        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        uses: chainguard-actions/orhun-git-cliff-action@1efea33616de46baec3483a92982baac1766df9b # v4.9.1
         with:
           config: cliff.toml
           args: --verbose

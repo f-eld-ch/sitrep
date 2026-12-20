@@ -21,7 +21,7 @@ jobs:
     name: "Build and Push Sitrep Image"
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: chainguard-actions/actions-checkout@37298d8de412b35988dd165ffae45f45b329d365 # v7.0.1
         with:
           # `git describe` below needs the tags and enough history to count commits since
           # the last one. The default shallow fetch has neither, and --always would quietly
@@ -29,15 +29,15 @@ jobs:
           fetch-depth: 0
 
       - name: Download UI build artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: chainguard-actions/actions-download-artifact@d0056a87e7a5e15c79b2dc00f9a66d1aaf86907d # v8.0.2
         with:
           name: ui-build
           path: ui/build/
       
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: chainguard-actions/actions-setup-go@653fb0ad2513758bae09b6d1e1939a17fe9e5e00 # v7.1.0
         with:
           go-version: "stable"
-      - uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445 # v0.10
+      - uses: chainguard-actions/ko-build-setup-ko@f0153eab8be1bd940d8343b1544d1c56f82a86c3 # v0.10
 
       - name: Install Go dependencies
         run: go mod download
@@ -46,7 +46,7 @@ jobs:
       # inside the embedded UI, but they read an SBOM file named *.spdx.json, so ship the UI's.
       # Same file as the release images get (see `before:` in .goreleaser.yaml).
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        uses: chainguard-actions/anchore-sbom-action/download-syft@18f3bff1dee46370082e70cd9e0bdd7e050d8f9c # v0.24.4
 
       - name: Create the UI SBOM for the image
         run: |
@@ -56,7 +56,7 @@ jobs:
 
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        uses: chainguard-actions/docker-metadata-action@f00cce7d85a292451bbab8346cddfdfb3a7b0ea4 # v6.2.0
         with:
           images: ghcr.io/f-eld-ch/sitrep
           tags: |
