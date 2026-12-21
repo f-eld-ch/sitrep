@@ -169,4 +169,11 @@ expect_render  "import: an own volume wins over the main volume" 'value: "/var/l
 expect_fail    "import: unknown access mode rejected"       'accessMode must be' "${PG[@]}" "${IMPORT[@]}" --set incidentImport.staging.persistence.accessMode=Foo
 expect_fail    "import: mount must not overlap data"         'must not be the same as, or inside' "${SQ[@]}" "${IMPORT[@]}" --set incidentImport.staging.mountPath=/var/lib/sitrep/import
 
+# --- OIDC scopes ---------------------------------------------------------
+OIDC=(--set oidc.clientId=sitrep --set oidc.issuer=https://sso.example.org/realms/r --set oidc.redirectUrl=https://sitrep.example.org/oauth2/callback)
+expect_absent  "oidc: scopes unset keeps the app default"     'SITREP_OIDC_SCOPES' "${PG[@]}" "${OIDC[@]}"
+expect_render  "oidc: scopes are passed to the app"           'SITREP_OIDC_SCOPES' "${PG[@]}" "${OIDC[@]}" --set 'oidc.scopes=openid profile email'
+expect_render  "oidc: scopes carry the configured value"      'value: "openid profile email"' "${PG[@]}" "${OIDC[@]}" --set 'oidc.scopes=openid profile email'
+expect_absent  "oidc: scopes are ignored without oidc.clientId" 'SITREP_OIDC_SCOPES' "${PG[@]}" --set oidc.clientId= --set 'oidc.scopes=openid profile email'
+
 exit $fail
