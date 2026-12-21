@@ -329,6 +329,28 @@
   "viewChangelog": "Mostra il log delle modifiche",
   "documentation": "Documentazione",
   "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "Il dashboard mostra la situazione dell'incidente a colpo d'occhio."
+      },
+      "messages": {
+        "title": "Messaggi prioritari",
+        "description": "Qui trova i messaggi triati con priorità alta. Ne scelga uno per vederlo per intero."
+      },
+      "map": {
+        "title": "Aggiornamento grafico",
+        "description": "L'aggiornamento grafico mostra la situazione sulla carta. Scelga un oggetto per vedere i messaggi dell'oggetto."
+      },
+      "timeline": {
+        "title": "Momento nello svolgimento dell'intervento",
+        "description": "Trascini il cursore per vedere tutto il dashboard in un momento precedente. «In diretta» torna al presente."
+      },
+      "figures": {
+        "title": "Persone e mezzi",
+        "description": "Appena sono registrate persone o mezzi, il dashboard ne mostra i numeri."
+      }
+    },
     "start": "Visita guidata di questa pagina",
     "next": "Avanti",
     "previous": "Indietro",

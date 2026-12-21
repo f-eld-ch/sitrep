@@ -329,6 +329,28 @@
   "viewChangelog": "Show changelog",
   "documentation": "Documentation",
   "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "The dashboard shows the situation of the incident at a glance."
+      },
+      "messages": {
+        "title": "High-priority messages",
+        "description": "Here are the triaged messages with high priority. Choose one to see it in full."
+      },
+      "map": {
+        "title": "Situation map",
+        "description": "The situation map shows the situation on the map. Choose an object to see the messages for this object."
+      },
+      "timeline": {
+        "title": "Point in the incident timeline",
+        "description": "Drag the slider to see the whole dashboard at an earlier point in time. \"Live\" returns to the present."
+      },
+      "figures": {
+        "title": "Casualties and resources",
+        "description": "Once casualties or resources are recorded, the dashboard shows their figures."
+      }
+    },
     "start": "Tour of this page",
     "next": "Next",
     "previous": "Back",

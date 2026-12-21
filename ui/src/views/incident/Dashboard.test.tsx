@@ -10,8 +10,10 @@ import { errorResult, loadingResult, readyResult } from "../../api/testing/resul
 import de from "../../i18n/locales/de/translations.json";
 import fr from "../../i18n/locales/fr/translations.json";
 import it_ from "../../i18n/locales/it/translations.json";
+import { TourContext } from "../../components/tour";
 import { IncidentContext } from "../../utils/IncidentContext";
 import Dashboard from "./Dashboard";
+import { dashboardTour } from "./dashboardTour";
 
 // The real locale files, so a missing translation fails the test.
 const locales: Record<string, unknown> = { de, fr, it: it_ };
@@ -554,6 +556,51 @@ describe("Dashboard", () => {
         "i1",
         new Date("2024-05-01T10:00:00Z"),
       );
+    });
+  });
+
+  describe("tour", () => {
+    it("has every element its tour points at while the figures are shown", () => {
+      api.useIncidentResources.mockReturnValue(
+        readyResult({ ...baseResources, hasCasualtyRecords: true }),
+      );
+      renderDashboard();
+
+      const targets = dashboardTour.steps.flatMap((step) => (step.target ? [step.target] : []));
+      const missing = targets.filter(
+        (target) => !document.querySelector(`[data-tour="${target}"]`),
+      );
+      expect(missing).toEqual([]);
+    });
+
+    function renderWithTour() {
+      const register = vi.fn(() => () => {});
+      render(
+        <TourContext.Provider value={{ tour: null, register, start: () => {} }}>
+          <MemoryRouter initialEntries={["/incident/i1/dashboard"]}>
+            <Routes>
+              <Route path="/incident/:incidentId/dashboard" element={<Dashboard />} />
+            </Routes>
+          </MemoryRouter>
+        </TourContext.Provider>,
+      );
+      return register;
+    }
+
+    it("has its tour once the messages and the figures are loaded", () => {
+      const register = renderWithTour();
+
+      expect(register).toHaveBeenCalledWith(dashboardTour);
+    });
+
+    it.each([
+      ["messages", api.useIncidentMessages],
+      ["figures", api.useIncidentResources],
+    ])("has no tour while the %s load", (_, query) => {
+      query.mockReturnValue(loadingResult());
+      const register = renderWithTour();
+
+      expect(register).not.toHaveBeenCalled();
     });
   });
 });

@@ -21,6 +21,7 @@ import { IncidentContext } from "utils";
 import { TimelineSlider } from "views/map/controls/TimelineSlider";
 import { useFeatureMessageIds } from "views/map/useFeatureMessageIds";
 import { deployedPersonnel } from "views/resource/personnel";
+import { DashboardTour } from "./dashboardTour";
 
 const RESOURCE_STATUS_ORDER: ResourceStatus[] = [
   "AUFGEBOTEN",
@@ -361,6 +362,7 @@ export default function Dashboard() {
 
   return (
     <BabsIconProvider lang={i18n.resolvedLanguage ?? i18n.language}>
+      {messagesResult.status === "ready" && resourcesResult.status === "ready" && <DashboardTour />}
       <div className="flex flex-1 flex-col pt-[3.5rem] pr-3 pb-3 xl:min-h-0">
         <PageTitle className="mb-0 shrink-0 pl-3">{title}</PageTitle>
         <div
@@ -372,7 +374,7 @@ export default function Dashboard() {
           )}
         >
           {/* Message stack — last on mobile, first column on desktop */}
-          <div className="order-3 flex min-h-0 flex-col xl:order-1">
+          <div className="order-3 flex min-h-0 flex-col xl:order-1" data-tour="dashboard-messages">
             {messagesResult.status === "loading" ? (
               <Spinner />
             ) : messagesResult.status === "error" ? (
@@ -403,7 +405,10 @@ export default function Dashboard() {
                 />
               </div>
             )}
-            <div className="min-h-[18rem] flex-1 overflow-hidden rounded border border-border bg-bg-elevated">
+            <div
+              className="min-h-[18rem] flex-1 overflow-hidden rounded border border-border bg-bg-elevated"
+              data-tour="dashboard-map"
+            >
               <IncidentMap
                 embedded
                 readOnly
@@ -412,17 +417,19 @@ export default function Dashboard() {
                 deselectToken={deselectToken}
               />
             </div>
-            <TimelineSlider
-              framed={false}
-              asOf={asOf}
-              onAsOfChange={setAsOf}
-              start={timelineStart}
-              tickTimes={tickTimes}
-            />
+            <div data-tour="dashboard-timeline">
+              <TimelineSlider
+                framed={false}
+                asOf={asOf}
+                onAsOfChange={setAsOf}
+                start={timelineStart}
+                tickTimes={tickTimes}
+              />
+            </div>
           </section>
           {/* KPIs — first on mobile, last column on desktop */}
           {showKpiColumn && (
-            <div className="order-1 xl:order-3 xl:pt-[28px]">
+            <div className="order-1 xl:order-3 xl:pt-[28px]" data-tour="dashboard-figures">
               <DashboardKpis resourcesResult={resourcesResult} iconsLoaded={iconsLoaded} />
             </div>
           )}
