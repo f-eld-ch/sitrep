@@ -59,10 +59,10 @@ describe("startTour", () => {
     expect(drive).toHaveBeenCalledTimes(1);
   });
 
-  it("lets a step wait for its element while the page is still loading", () => {
+  it("shows a step without waiting for its element", () => {
     startTour(tour, t, vi.fn());
 
-    expect(config().waitForElement).toBeGreaterThan(0);
+    expect(config().waitForElement ?? 0).toBe(0);
   });
 
   it("labels the buttons and the progress in the user's language", () => {
