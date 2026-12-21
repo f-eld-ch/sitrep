@@ -134,6 +134,10 @@ func (g *AccessGroup) AddMember(subject, actor string, at time.Time) error {
 		return fmt.Errorf("%w: group member subject must not be empty", shared.ErrInvalidInput)
 	}
 
+	if err := checkSubjectFormat(subject, "group member subject"); err != nil {
+		return err
+	}
+
 	if g.members[subject] {
 		return nil
 	}

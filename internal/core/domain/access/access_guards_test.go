@@ -434,3 +434,109 @@ func TestIncidentAccessInitializeHidden(t *testing.T) {
 	require.NoError(t, a.GrantRole(user("importer"), Owner, "importer", guardTime))
 	assert.True(t, a.HasAnyOwner())
 }
+
+// A subject or principal id that the read model cannot store must be refused by the command, so
+// that no event is written that the access projection would then halt on.
+func badSubjects() map[string]string {
+	return map[string]string{
+		"too long":          strings.Repeat("a", maxSubjectLength+1),
+		"far too long":      strings.Repeat("a", 8192),
+		"NUL byte":          "user\x00one",
+		"control character": "user\none",
+		"DEL":               "user\x7fone",
+		"C1 control":        "user\u0085one",
+		"invalid UTF-8":     "user\xffone",
+	}
+}
+
+func TestIncidentAccessGrantRejectsUnstorablePrincipalID(t *testing.T) {
+	for name, id := range badSubjects() {
+		for _, kind := range []PrincipalKind{UserPrincipal, GroupPrincipal} {
+			t.Run(name+"/"+string(kind), func(t *testing.T) {
+				a := NewIncidentAccess(shared.IncidentID(uuid.New()))
+				require.NoError(t, a.Initialize(new("o"), OpenOperational, "o", guardTime))
+				pending := len(a.Root().PendingEvents())
+
+				err := a.GrantRole(Principal{Kind: kind, ID: id}, Viewer, "o", guardTime)
+
+				require.ErrorIs(t, err, shared.ErrInvalidInput)
+				assert.Len(t, a.Root().PendingEvents(), pending)
+				require.ErrorIs(t, ValidateGrant(Grant{Principal: Principal{Kind: kind, ID: id}, Role: Viewer}),
+					shared.ErrInvalidInput)
+			})
+		}
+	}
+}
+
+func TestIncidentAccessGrantAcceptsSubjectAtLimit(t *testing.T) {
+	a := NewIncidentAccess(shared.IncidentID(uuid.New()))
+	require.NoError(t, a.Initialize(new("o"), OpenOperational, "o", guardTime))
+
+	id := strings.Repeat("a", maxSubjectLength)
+	require.NoError(t, a.GrantRole(user(id), Viewer, "o", guardTime))
+	assert.True(t, a.HasRole(user(id), Viewer))
+
+	require.NoError(t, a.GrantRole(user("auth0|64f1a2b3c4d5e6f708192a3b"), Editor, "o", guardTime))
+	require.NoError(t, a.GrantRole(user("alice@example.org"), Editor, "o", guardTime))
+}
+
+func TestIncidentAccessRevokeStaysPossibleForAnExistingLongPrincipalID(t *testing.T) {
+	a := NewIncidentAccess(shared.IncidentID(uuid.New()))
+	require.NoError(t, a.Initialize(new("o"), OpenOperational, "o", guardTime))
+
+	// A grant written before the limit existed is replayed without validation.
+	long := user(strings.Repeat("a", maxSubjectLength+10))
+	eventsourcing.TrackChange(a, RoleGranted{Principal: long, Role: Viewer}, guardTime, meta("o"))
+	require.True(t, a.HasRole(long, Viewer))
+
+	require.NoError(t, a.RevokeRole(long, Viewer, "o", guardTime))
+	assert.False(t, a.HasRole(long, Viewer))
+}
+
+func TestAccessGroupAddMemberRejectsUnstorableSubject(t *testing.T) {
+	for name, subject := range badSubjects() {
+		t.Run(name, func(t *testing.T) {
+			g := NewAccessGroup(uuid.New())
+			require.NoError(t, g.Create("Operations", "", "admin", guardTime))
+			pending := len(g.Root().PendingEvents())
+
+			require.ErrorIs(t, g.AddMember(subject, "admin", guardTime), shared.ErrInvalidInput)
+			assert.Len(t, g.Root().PendingEvents(), pending)
+			assert.False(t, g.HasMember(subject))
+		})
+	}
+}
+
+func TestAccessGroupAddMemberAcceptsSubjectAtLimit(t *testing.T) {
+	g := NewAccessGroup(uuid.New())
+	require.NoError(t, g.Create("Operations", "", "admin", guardTime))
+
+	subject := strings.Repeat("a", maxSubjectLength)
+	require.NoError(t, g.AddMember(subject, "admin", guardTime))
+	assert.True(t, g.HasMember(subject))
+}
+
+func TestGlobalAccessGrantRejectsUnstorableSubject(t *testing.T) {
+	for name, subject := range badSubjects() {
+		for _, role := range []GlobalRole{SystemAdmin, GroupAdmin} {
+			t.Run(name+"/"+string(role), func(t *testing.T) {
+				a := NewGlobalAccess()
+				require.NoError(t, a.Initialize("system:bootstrap", guardTime))
+				pending := len(a.Root().PendingEvents())
+
+				require.ErrorIs(t, a.GrantRole(subject, role, "system:bootstrap", guardTime), shared.ErrInvalidInput)
+				assert.Len(t, a.Root().PendingEvents(), pending)
+				assert.False(t, a.HasRole(subject, role))
+			})
+		}
+	}
+}
+
+func TestGlobalAccessGrantAcceptsSubjectAtLimit(t *testing.T) {
+	a := NewGlobalAccess()
+	require.NoError(t, a.Initialize("system:bootstrap", guardTime))
+
+	subject := strings.Repeat("a", maxSubjectLength)
+	require.NoError(t, a.GrantRole(subject, SystemAdmin, "system:bootstrap", guardTime))
+	assert.True(t, a.HasRole(subject, SystemAdmin))
+}
