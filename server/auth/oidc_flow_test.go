@@ -266,7 +266,7 @@ func TestSignInRedirectsToProviderWithStateAndPKCE(t *testing.T) {
 	assert.Equal(t, "S256", q.Get("code_challenge_method"))
 	assert.NotEmpty(t, q.Get("code_challenge"))
 	assert.NotEmpty(t, q.Get("state"))
-	assert.Contains(t, q.Get("scope"), "offline_access")
+	assert.Equal(t, "openid profile email offline_access", q.Get("scope"))
 
 	for _, name := range []string{"state", "pkce"} {
 		c := cookieNamed(rec, name)

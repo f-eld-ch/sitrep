@@ -72,6 +72,11 @@ oidc:
   clientId: ""
   issuer: ""
   redirectUrl: ""
+  # Scopes requested at login, separated by spaces. Empty = the app default "openid profile email offline_access".
+  # offline_access asks for a refresh token that outlives the SSO session of the provider. Keycloak refuses it
+  # (invalid_scope) unless it is assigned to the client; leave it out ("openid profile email") if the provider cannot
+  # grant it. Then the session ends with the SSO session (Keycloak) or the ID token (ZITADEL needs the scope for refresh).
+  scopes: ""
 
 # DEVELOPMENT ONLY: accept every request as a hard-coded local user.
 insecureLocalAuth: false

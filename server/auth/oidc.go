@@ -7,7 +7,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
 	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
@@ -60,9 +62,69 @@ func deriveSecureCookieKeys(key string) ([]byte, []byte) {
 	return hashKey, blockKey
 }
 
+// DefaultOIDCScopes are requested at login unless the deployment sets its own list (oidc-scopes).
+//
+// offline_access asks for a refresh token that does not depend on the SSO session of the provider. Providers differ:
+// Keycloak refuses a scope that is not assigned to the client (invalid_scope), ZITADEL only issues a refresh token
+// when the scope is requested.
+const DefaultOIDCScopes = "openid profile email offline_access"
+
+// ParseScopes splits a list of OIDC scopes separated by spaces or commas. It drops duplicates and requires the
+// openid scope, without which the request is not an OpenID Connect request. An empty list stands for the default.
+func ParseScopes(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		raw = DefaultOIDCScopes
+	}
+
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	scopes := make([]string, 0, len(fields))
+	seen := make(map[string]bool, len(fields))
+
+	for _, f := range fields {
+		if seen[f] {
+			continue
+		}
+
+		seen[f] = true
+
+		scopes = append(scopes, f)
+	}
+
+	if !seen["openid"] {
+		return nil, errors.New("the OIDC scopes must contain openid")
+	}
+
+	return scopes, nil
+}
+
+// OIDCOption customises NewOIDC.
+type OIDCOption func(*oidcSettings)
+
+type oidcSettings struct {
+	scopes []string
+}
+
+// WithScopes sets the scopes requested at login. Without it, DefaultOIDCScopes are used. An empty list is ignored.
+func WithScopes(scopes []string) OIDCOption {
+	return func(s *oidcSettings) {
+		if len(scopes) > 0 {
+			s.scopes = scopes
+		}
+	}
+}
+
 // NewOIDC returns a new OIDCClient
-func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, redirectURI, key string) (*OIDCClient, error) {
+func NewOIDC(
+	ctx context.Context, issuer, clientID, clientSecret, redirectURI, key string, opts ...OIDCOption,
+) (*OIDCClient, error) {
 	var err error
+
+	defaults, _ := ParseScopes(DefaultOIDCScopes)
+	settings := oidcSettings{scopes: defaults}
+
+	for _, opt := range opts {
+		opt(&settings)
+	}
 
 	hashKey, blockKey := deriveSecureCookieKeys(key)
 	s := securecookie.New(hashKey, blockKey)
@@ -84,8 +146,7 @@ func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, redirectURI, k
 		rp.WithPKCE(cookieHandler),
 	}
 
-	scopes := []string{"openid", "profile", "email", "offline_access"}
-	o.rp, err = rp.NewRelyingPartyOIDC(ctx, issuer, clientID, clientSecret, redirectURI, scopes, options...)
+	o.rp, err = rp.NewRelyingPartyOIDC(ctx, issuer, clientID, clientSecret, redirectURI, settings.scopes, options...)
 
 	return o, err
 }

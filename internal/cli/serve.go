@@ -60,6 +60,13 @@ var serveConfigOptions = []configOption{
 		"Public address of this server, e.g. https://sitrep.example.ch. Names the server in exported incident files",
 		"SITREP_PUBLIC_URL",
 	),
+	stringOption(
+		"oidc-scopes",
+		auth.DefaultOIDCScopes,
+		"OIDC scopes requested at login, separated by spaces. offline_access asks for a refresh token that outlives the "+
+			"SSO session; leave it out if the provider refuses it, the session then ends with the ID token or the SSO session",
+		"OIDC_SCOPES",
+	),
 	stringOption("oidc-redirect-url", "", "OIDC redirect URL", "OIDC_REDIRECT_URL", "OAUTH2_PROXY_REDIRECT_URL"),
 	stringOption("cookie-key", "", "Cookie signing key", "COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY"),
 	boolOption(
@@ -394,12 +401,19 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	}
 
 	if v.GetString("oidc-client-id") != "" {
+		scopes, err := auth.ParseScopes(v.GetString("oidc-scopes"))
+		if err != nil {
+			slog.ErrorContext(ctx, "invalid OIDC configuration", slog.String("error", err.Error()))
+			return err
+		}
+
 		oidcClient, err := auth.NewOIDC(ctx,
 			v.GetString("oidc-issuer"),
 			v.GetString("oidc-client-id"),
 			v.GetString("oidc-client-secret"),
 			v.GetString("oidc-redirect-url"),
 			deriveCookieKey(v.GetString("cookie-key")),
+			auth.WithScopes(scopes),
 		)
 		if err != nil {
 			slog.ErrorContext(ctx, "failed to create OIDC client", slog.String("error", err.Error()))
