@@ -1,4 +1,8 @@
-## [unreleased]
+## [26.12.4](https://github.com/f-eld-ch/sitrep/compare/v26.12.3..v26.12.4) - 2026-12-21
+
+### ⛰️  Features
+
+- *(auth)* Make the OIDC scopes configurable ([#2295](https://github.com/f-eld-ch/sitrep/issues/2295)) - ([98617eb](https://github.com/f-eld-ch/sitrep/commit/98617ebc087870428f8bf262ad9936d4c4c5d113))
 
 ### 🐛 Bug Fixes
 
