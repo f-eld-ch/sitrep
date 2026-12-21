@@ -1,3 +1,19 @@
+## [unreleased]
+
+### 🐛 Bug Fixes
+
+- *(tour)* Keep the highlighted element from being used during a tour ([#2292](https://github.com/f-eld-ch/sitrep/issues/2292)) - ([0908c4d](https://github.com/f-eld-ch/sitrep/commit/0908c4d7f6d7fcf3be6aa86987ac2aa392d558a7))
+
+### ⚙️  Other
+
+- *(cicd)* Migrate GitHub Actions to Chainguard equivalents ([#2290](https://github.com/f-eld-ch/sitrep/issues/2290)) - ([5cf241f](https://github.com/f-eld-ch/sitrep/commit/5cf241f36410a1eb04e25016466b8fbdbe504204))
+- *(deps)* Enable chainguard action - ([07e7d60](https://github.com/f-eld-ch/sitrep/commit/07e7d60788dfc47f2e01c988927c419840d5cdc9))
+- *(deps)* Add chainguard configuration - ([e0f75e3](https://github.com/f-eld-ch/sitrep/commit/e0f75e3938b389f1941af292d9a270aec9adaada))
+
+## New Contributors ❤️
+
+* @chainguard[bot] made their first contribution in [#2290](https://github.com/f-eld-ch/sitrep/pull/2290)
+
 ## [26.12.3](https://github.com/f-eld-ch/sitrep/compare/v26.12.2..v26.12.3) - 2026-12-18
 
 ### ⛰️  Features
