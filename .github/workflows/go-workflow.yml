@@ -36,7 +36,7 @@ jobs:
         run: go mod download
 
       - name: Install Go Linter
-        uses: chainguard-actions/golangci-golangci-lint-action@bf0fdb668078baafb562c59115456a75d1d041d0 # v9.3.0
+        uses: chainguard-actions/golangci-golangci-lint-action@19fd8d70e2a76a006594d47be4671e97acace458 # v10.0.0
         with:
           install-only: true
           version: v2.14.0
@@ -47,7 +47,7 @@ jobs:
         run: golangci-lint fmt --diff ./...
 
       - name: Go Lint
-        uses: chainguard-actions/golangci-golangci-lint-action@bf0fdb668078baafb562c59115456a75d1d041d0 # v9.3.0
+        uses: chainguard-actions/golangci-golangci-lint-action@19fd8d70e2a76a006594d47be4671e97acace458 # v10.0.0
         with:
           version: v2.14.0
           args: --timeout=5m ./...
