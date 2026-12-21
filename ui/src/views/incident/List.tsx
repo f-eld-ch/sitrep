@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { IncidentContext } from "utils";
 import ImportButton from "./ImportButton";
+import { IncidentListTour } from "./tour";
 import type { Incident } from "../../types";
 import { useCloseIncident, useDeleteIncident, useIncidents, useReopenIncident } from "api";
 
@@ -53,6 +54,7 @@ function List() {
       <div className="mb-4 flex gap-2">
         <Button
           type="button"
+          data-tour="incident-create"
           variant="success"
           size="xs"
           rounded
@@ -65,6 +67,7 @@ function List() {
         </Button>
         <Button
           type="button"
+          data-tour="incident-show-closed"
           variant="warning"
           size="xs"
           rounded
@@ -111,9 +114,20 @@ export function IncidentCards(props: {
 
   const isVisible = (incident: Incident) => !hideClosed || incident.closedAt === null;
   const topLevelIncidents = activeIncidents.filter((incident) => !incident.parentId);
+  // Children whose parent is not in the list are shown on their own.
+  const orphans = activeIncidents
+    .filter((incident) => incident.parentId && !incidentIDs.has(incident.parentId))
+    .filter(isVisible);
+  const showsCards =
+    orphans.length > 0 ||
+    topLevelIncidents.some(
+      (incident) =>
+        isVisible(incident) || (childrenByParent.get(incident.id) ?? []).some(isVisible),
+    );
 
   return (
     <div>
+      {showsCards && <IncidentListTour />}
       {topLevelIncidents.map((incident) => {
         const children = childrenByParent.get(incident.id) ?? [];
         const visibleChildren = children.filter(isVisible);
@@ -148,19 +162,16 @@ export function IncidentCards(props: {
           </div>
         );
       })}
-      {activeIncidents
-        .filter((incident) => incident.parentId && !incidentIDs.has(incident.parentId))
-        .filter(isVisible)
-        .map((incident) => (
-          <IncidentCard
-            key={incident.id}
-            incident={incident}
-            closeIncident={closeIncident}
-            reopenIncident={reopenIncident}
-            deleteIncident={deleteIncident}
-            isChild={true}
-          />
-        ))}
+      {orphans.map((incident) => (
+        <IncidentCard
+          key={incident.id}
+          incident={incident}
+          closeIncident={closeIncident}
+          reopenIncident={reopenIncident}
+          deleteIncident={deleteIncident}
+          isChild={true}
+        />
+      ))}
     </div>
   );
 }
@@ -203,7 +214,7 @@ export function IncidentCard(props: {
   );
 
   return (
-    <div className={cardClass}>
+    <div className={cardClass} data-tour="incident-card">
       <div className="p-4">
         <div className="text-sm">
           <h4 className={clsx("mb-2 font-bold", isChild ? "text-lg" : "text-xl")}>
@@ -241,7 +252,10 @@ export function IncidentCard(props: {
         </div>
       </div>
       {!contextOnly && (
-        <footer className="flex flex-wrap divide-x divide-border border-t border-border">
+        <footer
+          className="flex flex-wrap divide-x divide-border border-t border-border"
+          data-tour="incident-actions"
+        >
           <button
             type="button"
             data-testid="enter-button"

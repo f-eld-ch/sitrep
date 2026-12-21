@@ -334,7 +334,29 @@
     "previous": "Zurück",
     "done": "Fertig",
     "close": "Rundgang schliessen",
-    "progress": "{{current}} von {{total}}"
+    "progress": "{{current}} von {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Ereignisse",
+        "description": "Hier finden Sie alle Ereignisse, auf die Sie Zugriff haben. Wählen Sie eines aus, um daran zu arbeiten."
+      },
+      "create": {
+        "title": "Ereignis erstellen",
+        "description": "Hier eröffnen Sie ein neues Ereignis."
+      },
+      "showClosed": {
+        "title": "Geschlossene Ereignisse",
+        "description": "Geschlossene Ereignisse sind ausgeblendet. Hier zeigen Sie sie an, etwa um ein vergangenes Ereignis nachzuschlagen."
+      },
+      "card": {
+        "title": "Ein Ereignis",
+        "description": "Jede Karte zeigt Name, Ort und Eröffnung eines Ereignisses. Das Schloss zeigt, ob der Zugriff eingeschränkt ist. Untergeordnete Ereignisse stehen eingerückt darunter."
+      },
+      "actions": {
+        "title": "Am Ereignis arbeiten",
+        "description": "«Eintreten» öffnet die Übersicht des Ereignisses. Je nach Ihren Rechten können Sie es hier auch bearbeiten oder schliessen."
+      }
+    }
   },
   "reloadNow": "Jetzt neu laden",
   "applyNextVisit": "Beim nächsten Besuch anwenden",
