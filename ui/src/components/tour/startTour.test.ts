@@ -88,6 +88,12 @@ describe("startTour", () => {
     expect(config().overlayClickBehavior).toBe("none");
   });
 
+  it("keeps the highlighted element from being used during the tour", () => {
+    startTour(tour, t, vi.fn());
+
+    expect(config().disableActiveInteraction).toBe(true);
+  });
+
   it.each<DestroyReason>(["done", "close", "escape"])(
     "reports the end when the user ends the tour (%s)",
     (reason) => {
