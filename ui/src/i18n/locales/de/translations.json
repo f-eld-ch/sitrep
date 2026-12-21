@@ -329,6 +329,28 @@
   "viewChangelog": "Changelog anzeigen",
   "documentation": "Benutzerhandbuch",
   "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "Das Dashboard zeigt die Lage des Ereignisses auf einen Blick."
+      },
+      "messages": {
+        "title": "Wichtige Meldungen",
+        "description": "Hier stehen die triagierten Meldungen mit hoher Priorität. Wählen Sie eine aus, um sie vollständig anzuzeigen."
+      },
+      "map": {
+        "title": "Lagebild",
+        "description": "Das Lagebild zeigt die Lage auf der Karte. Wählen Sie ein Objekt aus, um die Meldungen zum Objekt anzuzeigen."
+      },
+      "timeline": {
+        "title": "Zeitpunkt im Einsatzverlauf",
+        "description": "Ziehen Sie den Regler, um das ganze Dashboard zu einem früheren Zeitpunkt anzuzeigen. «Live» kehrt zur Gegenwart zurück."
+      },
+      "figures": {
+        "title": "Personen und Mittel",
+        "description": "Sobald Personen oder Mittel erfasst sind, zeigt das Dashboard deren Zahlen."
+      }
+    },
     "start": "Rundgang durch diese Seite",
     "next": "Weiter",
     "previous": "Zurück",

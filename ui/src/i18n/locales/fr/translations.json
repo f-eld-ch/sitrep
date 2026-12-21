@@ -329,6 +329,28 @@
   "viewChangelog": "Afficher le journal des modifications",
   "documentation": "Documentation",
   "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "Le dashboard montre la situation de l'événement en un coup d'œil."
+      },
+      "messages": {
+        "title": "Messages prioritaires",
+        "description": "Vous trouvez ici les messages triés de priorité élevée. Choisissez-en un pour l'afficher en entier."
+      },
+      "map": {
+        "title": "Suivi dessiné",
+        "description": "Le suivi dessiné montre la situation sur la carte. Choisissez un objet pour afficher les messages de l'objet."
+      },
+      "timeline": {
+        "title": "Moment dans le déroulement de l'engagement",
+        "description": "Faites glisser le curseur pour afficher tout le dashboard à un moment antérieur. « En direct » revient au présent."
+      },
+      "figures": {
+        "title": "Personnes et moyens",
+        "description": "Dès que des personnes ou des moyens sont saisis, le dashboard en affiche les chiffres."
+      }
+    },
     "start": "Visite guidée de cette page",
     "next": "Suivant",
     "previous": "Retour",
