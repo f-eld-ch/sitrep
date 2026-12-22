@@ -25,9 +25,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/client@npm:^4.3.11":
-  version: 4.3.11
-  resolution: "@apollo/client@npm:4.3.11"
+"@apollo/client@npm:^4.3.12":
+  version: 4.3.12
+  resolution: "@apollo/client@npm:4.3.12"
   dependencies:
     "@graphql-typed-document-node/core": "npm:^3.1.1"
     "@wry/caches": "npm:^1.0.0"
@@ -52,7 +52,7 @@ __metadata:
       optional: true
     subscriptions-transport-ws:
       optional: true
-  checksum: 10/6823cb242e2513d7aaf7f52aa8b92f5cd6c3a1a96788a66d979187f53b19b554672dce04bd3097ed5a7a41c39c34c4dba2029fb89067d22220e98850755a1429
+  checksum: 10/68f69e67c288552eaac72aed93d706f0b241216e7e54c1bf7a3973c2341388dcc59574e7b13414bc25c615c64cab651d035db4083e664568641a779df8f3cbe9
   languageName: node
   linkType: hard
 
@@ -10815,7 +10815,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "sitrep@workspace:."
   dependencies:
-    "@apollo/client": "npm:^4.3.11"
+    "@apollo/client": "npm:^4.3.12"
     "@f-eld-ch/babs-core": "npm:^1.0.0"
     "@f-eld-ch/babs-react": "npm:^1.0.0"
     "@f-eld-ch/babs-sprites": "npm:^1.0.0"
