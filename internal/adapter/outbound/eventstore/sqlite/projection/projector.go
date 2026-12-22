@@ -280,8 +280,26 @@ func (p *Projector) runRetentionOnce(ctx context.Context) (err error) {
 		return nil
 	}
 
+	// The archive commits inside runRetention and the rebuild it makes necessary comes after. Record the
+	// obligation first: a rebuild that fails, or a process that stops in between, would otherwise leave
+	// archived incidents in the read models with nothing that says a rebuild is due.
+	if err := p.setRebuildRequired(ctx, true); err != nil {
+		return err
+	}
+
 	archived, retentionErr := p.runRetention(ctx)
 	span.SetAttributes(attribute.Bool("projector.retention.archived", archived))
+
+	// Only a confirmed no-op clears the flags. An error can hide an archive that committed.
+	if !archived && retentionErr == nil {
+		clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+
+		if clearErr := p.setRebuildRequired(clearCtx, false); clearErr != nil {
+			p.log.WarnContext(ctx, "could not clear the rebuild flags after retention archived nothing",
+				slog.String("error", clearErr.Error()))
+		}
+	}
 
 	if archived {
 		p.log.InfoContext(ctx, "retention archived incidents, rebuilding read models")
@@ -445,6 +463,24 @@ func (p *Projector) applyInTx(ctx context.Context, h Handler, e eventsourcing.Ev
 // Checkpoint management
 // ──────────────────────────────────────────────────────────────────────────────
 
+// setRebuildRequired sets or clears the rebuild flag of every handler.
+func (p *Projector) setRebuildRequired(ctx context.Context, required bool) error {
+	value := 0
+	if required {
+		value = 1
+	}
+
+	for _, h := range p.handlers {
+		if _, err := p.write.ExecContext(ctx,
+			`UPDATE eventsourcing_projection_checkpoint SET rebuild_required = ? WHERE name = ?`,
+			value, h.Name()); err != nil {
+			return fmt.Errorf("set rebuild_required=%t: %w", required, err)
+		}
+	}
+
+	return nil
+}
+
 func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 	ctx, span := p.tracer.Start(ctx, "SQLiteProjector.InitCheckpoints")
 	defer func() {
@@ -453,12 +489,15 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 	}()
 
 	for _, h := range p.handlers {
-		var storedVersion int
+		var (
+			storedVersion int
+			required      bool
+		)
 
 		err := p.read.QueryRowContext(ctx,
-			`SELECT version FROM eventsourcing_projection_checkpoint WHERE name = ?`,
+			`SELECT version, rebuild_required FROM eventsourcing_projection_checkpoint WHERE name = ?`,
 			h.Name(),
-		).Scan(&storedVersion)
+		).Scan(&storedVersion, &required)
 		if err != nil {
 			// Not found — insert fresh checkpoint.
 			_, insertErr := p.write.ExecContext(ctx, `
@@ -482,11 +521,12 @@ func (p *Projector) initCheckpoints(ctx context.Context) (err error) {
 
 			return fmt.Errorf("%w: %s at v%d, build has v%d",
 				errProjectionAhead, h.Name(), storedVersion, h.Version())
-		case storedVersion < h.Version():
-			p.log.InfoContext(ctx, "projection version changed, rebuilding",
+		case storedVersion < h.Version() || required:
+			p.log.InfoContext(ctx, "projection has to be rebuilt",
 				slog.String("handler", h.Name()),
 				slog.Int("was", storedVersion),
-				slog.Int("now", h.Version()))
+				slog.Int("now", h.Version()),
+				slog.Bool("rebuild_required", required))
 
 			if err := p.resetProjection(ctx, h); err != nil {
 				return err
@@ -532,7 +572,7 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 	}
 
 	_, err = p.write.ExecContext(ctx, `
-		UPDATE eventsourcing_projection_checkpoint SET version = ? WHERE name = ?`,
+		UPDATE eventsourcing_projection_checkpoint SET version = ?, rebuild_required = 0 WHERE name = ?`,
 		h.Version(), h.Name())
 
 	return err
@@ -613,7 +653,7 @@ func (p *Projector) rebuildAtomically(ctx context.Context, h Handler, finisher a
 	}
 
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE eventsourcing_projection_checkpoint SET cursor = ?, version = ? WHERE name = ?`,
+		`UPDATE eventsourcing_projection_checkpoint SET cursor = ?, version = ?, rebuild_required = 0 WHERE name = ?`,
 		[]byte(cursor), h.Version(), h.Name(),
 	); err != nil {
 		return fmt.Errorf("store checkpoint %s: %w", h.Name(), err)

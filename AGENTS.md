@@ -614,9 +614,10 @@ migrations in the matching `postgres.go` and `sqlite.go`, and test both migratio
 respective migration tests. Do not assume a squashed SQLite schema makes a later Postgres
 migration unnecessary: existing SQLite databases still need an upgrade migration.
 
-**Deliberate exception:** `00032_projection_rebuild_required.sql` (Postgres only). The column marks a projection
-whose rebuild was refused by the event order check, which only the Postgres projector has: SQLite reads every
-event it wrote and has no such state.
+`00032_projection_rebuild_required.sql` (Postgres) and SQLite's `00020_projection_rebuild_required.sql` add the
+`rebuild_required` flag. Both projectors store it before retention archives incidents and clear it in the
+rebuild that finishes, so a rebuild that fails or a process that stops in between is repeated on the next
+start. Only the Postgres projector also sets it when the event order check refuses a rebuild.
 
 **Deliberate exception:** `00033_xid_epoch.sql` (Postgres only). The offset keeps event xids ordered across a
 dump/restore of a Postgres cluster. SQLite has no cluster-wide transaction counter and orders events by its own
