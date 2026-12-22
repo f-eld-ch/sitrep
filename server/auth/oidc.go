@@ -112,6 +112,9 @@ type oidcSettings struct {
 // DefaultUserIDClaim is the ID token claim that identifies a user unless the deployment names another one.
 const DefaultUserIDClaim = "sub"
 
+// maxSafeInteger is the largest integer a float64 (how JSON numbers are decoded) holds without loss: 2^53.
+const maxSafeInteger = 1 << 53
+
 // WithUserIDClaim sets the ID token claim that holds the user identifier. Without it, the standard sub claim is used.
 // A token without the claim, or with a claim that is not a non-empty string or an integer, is refused at login.
 func WithUserIDClaim(claim string) OIDCOption {
@@ -138,7 +141,8 @@ func (o *OIDCClient) userIDFrom(claims *oidc.IDTokenClaims) (string, error) {
 			return v, nil
 		}
 	case float64:
-		if v == math.Trunc(v) {
+		// JSON numbers arrive as float64: above 2^53 distinct integers collapse into one value.
+		if v == math.Trunc(v) && math.Abs(v) <= maxSafeInteger {
 			return strconv.FormatInt(int64(v), 10), nil
 		}
 	}
@@ -469,6 +473,9 @@ func (o *OIDCClient) userInfoFrom(c *echo.Context) (*UserInfo, error) {
 		}
 
 		idToken = tokens.IDToken
+
+		// parse into fresh claims: a claim the refreshed token omits must not survive from the old token
+		claims = &oidc.IDTokenClaims{}
 
 		_, err = oidc.ParseToken(idToken, claims)
 		if err != nil {

@@ -31,6 +31,13 @@ func TestUserIDFrom(t *testing.T) {
 		{"numeric claim", "userId", claims("abc", map[string]any{"userId": float64(42)}), "42", false},
 		{"missing claim does not fall back to sub", "userId", claims("abc", nil), "", true},
 		{"empty claim", "userId", claims("abc", map[string]any{"userId": ""}), "", true},
+		{
+			"number beyond 2^53 is refused",
+			"userId",
+			claims("abc", map[string]any{"userId": float64(1 << 54)}),
+			"",
+			true,
+		},
 		{"unsupported claim type", "userId", claims("abc", map[string]any{"userId": []any{"a"}}), "", true},
 	}
 

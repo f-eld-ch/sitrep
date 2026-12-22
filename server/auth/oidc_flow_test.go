@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -46,6 +47,7 @@ type fakeProvider struct {
 	refreshToken  string
 	omitIDToken   bool
 	failRefresh   bool
+	extraClaims   map[string]any // added to every ID token
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -134,7 +136,7 @@ func (p *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *fakeProvider) signIDToken(sub string, ttl time.Duration) string {
-	return p.signClaims(p.signer, map[string]any{
+	claims := map[string]any{
 		"iss":                p.srv.URL,
 		"sub":                sub,
 		"aud":                []string{testClientID},
@@ -144,7 +146,13 @@ func (p *fakeProvider) signIDToken(sub string, ttl time.Duration) string {
 		"name":               "Alice",
 		"preferred_username": "alice",
 		"sid":                "session-1",
-	})
+	}
+
+	p.mu.Lock()
+	maps.Copy(claims, p.extraClaims)
+	p.mu.Unlock()
+
+	return p.signClaims(p.signer, claims)
 }
 
 func (p *fakeProvider) signClaims(key *rsa.PrivateKey, claims map[string]any) string {
@@ -558,6 +566,40 @@ func TestUserInfoRefreshesExpiringToken(t *testing.T) {
 	refreshed := do(t, o.UserInfoHandler, "/oauth2/userinfo", setCookies(rec)...)
 	assert.Equal(t, http.StatusOK, refreshed.Code)
 	assert.Len(t, p.requests(), 2)
+}
+
+func TestUserInfoRefreshedTokenWithoutUserIDClaimIs401(t *testing.T) {
+	p := newFakeProvider(t)
+	p.set(func(p *fakeProvider) {
+		p.idTokenTTL = 5 * time.Minute // inside the 15 minute refresh window
+		p.extraClaims = map[string]any{"userId": "O1559372"}
+	})
+
+	o := newTestClient(t, p)
+	o.userIDClaim = "userId"
+	_, cookies := login(t, o)
+
+	// the refreshed token no longer carries the claim: the old value must not carry over
+	p.set(func(p *fakeProvider) {
+		p.idTokenTTL = time.Hour
+		p.extraClaims = nil
+	})
+
+	rec := do(t, o.UserInfoHandler, "/oauth2/userinfo", cookies...)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestUserInfoUsesConfiguredUserIDClaim(t *testing.T) {
+	p := newFakeProvider(t)
+	p.set(func(p *fakeProvider) { p.extraClaims = map[string]any{"userId": "O1559372"} })
+
+	o := newTestClient(t, p)
+	o.userIDClaim = "userId"
+	_, cookies := login(t, o)
+
+	rec := do(t, o.UserInfoHandler, "/oauth2/userinfo", cookies...)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"user":"O1559372"`)
 }
 
 func TestUserInfoRefreshFailureIs401(t *testing.T) {
