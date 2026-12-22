@@ -150,7 +150,10 @@ func (s *ImportService) execute(ctx context.Context, m *outbound.ImportManifest,
 
 	defer func() { _ = f.Close() }()
 
-	h := &importHandler{s: s, m: m, actor: actor, target: shared.IncidentID(m.IncidentID), ctx: ctx}
+	h := &importHandler{
+		s: s, m: m, actor: actor, target: shared.IncidentID(m.IncidentID), ctx: ctx,
+		attachmentKeys: map[string]struct{}{},
+	}
 
 	if err := s.codec.NewReader(f, s.bundleLimits()).Read(h); err != nil {
 		return mapBundleError(err)
@@ -185,6 +188,9 @@ type importHandler struct {
 	retime    *transform.Retimer
 	existing  map[streamKey][]eventsourcing.Hash
 	maxNumber int
+	// attachmentKeys are the storage keys of the attachments that the events of a verbatim import add;
+	// only the files under these keys are stored.
+	attachmentKeys map[string]struct{}
 	// last is the position of the last event this run wrote.
 	last    outbound.Cursor
 	skipped int
@@ -362,6 +368,10 @@ func (h *importHandler) Events(events []eventsourcing.Event) error {
 			return err
 		}
 
+		if err := h.trackAttachment(e); err != nil {
+			return err
+		}
+
 		key := streamKey{e.StreamType, e.StreamID}
 		have := h.existing[key]
 
@@ -433,6 +443,33 @@ func (h *importHandler) trackNumber(e eventsourcing.Event) error {
 	return nil
 }
 
+// trackAttachment checks the storage key of an attachment that a verbatim import takes over as the bundle
+// has it, and remembers it. The key must be the one AttachFile derives for this attachment of this incident:
+// a key of another incident would let the bundle replace, delete or read that incident's file. A copy
+// rebuilds every key (see transform.Rekeyer), so it needs no check.
+func (h *importHandler) trackAttachment(e eventsourcing.Event) error {
+	if h.rekey != nil || e.StreamType != "Message" || e.EventType != "AttachmentAdded" {
+		return nil
+	}
+
+	v, err := eventcatalog.Decode(eventcatalog.Key{StreamType: e.StreamType, EventType: e.EventType}, rawOf(e), false)
+	if err != nil {
+		return fmt.Errorf("%w: %w", shared.ErrImportInvalid, err)
+	}
+
+	added, _ := v.(message.AttachmentAdded)
+
+	want := fmt.Sprintf("incidents/%s/%s", h.target, added.AttachmentID)
+	if added.StorageKey != want {
+		return fmt.Errorf("%w: attachment %s of message %s does not use the storage key of this incident",
+			shared.ErrImportInvalid, added.AttachmentID, e.StreamID)
+	}
+
+	h.attachmentKeys[want] = struct{}{}
+
+	return nil
+}
+
 func (h *importHandler) Blob(blob outbound.BundleBlob, r io.Reader) error {
 	ctx := h.context()
 
@@ -457,6 +494,10 @@ func (h *importHandler) Blob(blob outbound.BundleBlob, r io.Reader) error {
 		}
 
 		key = mapped
+	} else if _, ok := h.attachmentKeys[key]; !ok {
+		// Put replaces what is stored under the key and a failed Put deletes it, so a verbatim import
+		// writes only under the key of an attachment its own events added (the events come first).
+		return fmt.Errorf("%w: a file of the bundle belongs to no attachment of the incident", shared.ErrImportInvalid)
 	}
 
 	peek := make([]byte, 512)

@@ -117,9 +117,15 @@ func (s *Schadenplatz) Rename(name, actor string, at time.Time) error {
 	return nil
 }
 
-// SetGeometry updates the GeoJSON geometry. Pass nil to clear.
+// SetGeometry updates the GeoJSON geometry. Pass nil to clear. Anything else must be a GeoJSON
+// geometry, Feature or FeatureCollection of at most MaxGeoJSONSize bytes that the read model can
+// store; otherwise it is rejected with a validation error.
 func (s *Schadenplatz) SetGeometry(geoJSON []byte, actor string, at time.Time) error {
 	if err := s.requireActive(); err != nil {
+		return err
+	}
+
+	if err := validateGeoJSON(geoJSON); err != nil {
 		return err
 	}
 
