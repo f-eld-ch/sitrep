@@ -236,12 +236,23 @@ func TestIncidentAccessChangeAccessMode(t *testing.T) {
 		assert.False(t, a.IsOwner("someone"))
 	})
 
-	t.Run("restricting with only a group owner makes the actor owner", func(t *testing.T) {
+	t.Run("restricting an ownerless incident makes the actor owner", func(t *testing.T) {
+		a := NewIncidentAccess(shared.IncidentID(uuid.New()))
+		require.NoError(t, a.Initialize(nil, OpenOperational, "sys", guardTime))
+		require.NoError(t, a.ChangeAccessMode(Restricted, "claimer", guardTime))
+		assert.Equal(t, Restricted, a.Mode())
+		assert.True(t, a.IsOwner("claimer"))
+	})
+
+	t.Run("restricting with only a group owner does not make the actor owner", func(t *testing.T) {
 		a := NewIncidentAccess(shared.IncidentID(uuid.New()))
 		require.NoError(t, a.Initialize(nil, OpenOperational, "sys", guardTime))
 		require.NoError(t, a.GrantRole(group("g"), Owner, "sys", guardTime))
 		require.NoError(t, a.ChangeAccessMode(Restricted, "claimer", guardTime))
-		assert.True(t, a.IsOwner("claimer"))
+		assert.Equal(t, Restricted, a.Mode())
+		assert.False(t, a.IsOwner("claimer"), "a group owner is an owner: nobody may claim the incident")
+		assert.False(t, a.HasRole(user("claimer"), Owner))
+		assert.True(t, a.HasRole(group("g"), Owner))
 	})
 
 	t.Run("opening a restricted incident", func(t *testing.T) {

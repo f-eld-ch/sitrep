@@ -154,7 +154,9 @@ func (s *AccessService) ChangeIncidentAccessMode(
 			incidentID,
 			access.IncidentManageAccess,
 		); err != nil {
-			if a.Mode() != access.OpenOperational || mode != access.Restricted || a.HasDirectUserOwner() {
+			// Exception: an open incident nobody owns (not even a group) may be claimed by
+			// restricting it.
+			if a.Mode() != access.OpenOperational || mode != access.Restricted || a.HasAnyOwner() {
 				return err
 			}
 		}

@@ -85,7 +85,7 @@ When the mode row is missing entirely (projection lag or pre-RBAC incident), the
 
 ### Mode transition invariant
 
-Switching to `restricted` requires at least one owner grant. If the incident has no explicit user owner at the time of the switch, the actor performing the switch is automatically granted `owner` before the mode change event is recorded — both events are emitted in the same aggregate call.
+Switching to `restricted` requires at least one owner grant. If the incident has no owner at all at the time of the switch, the actor performing the switch is automatically granted `owner` before the mode change event is recorded — both events are emitted in the same aggregate call. A group holding `owner` counts as an owner: an incident owned only by a group is not claimable, and the actor who switches it to `restricted` is not granted `owner` (only an existing owner may hand out `owner`, as in `GrantIncidentRole`).
 
 ---
 
