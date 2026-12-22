@@ -21,7 +21,28 @@ func (h *AccessHandler) Handles(streamType, _ string) bool {
 	return streamType == "IncidentAccess" || streamType == "AccessGroup" || streamType == "GlobalAccess"
 }
 
+var _ atomicRebuilder = (*AccessHandler)(nil)
+
 func (h *AccessHandler) Reset(ctx context.Context) error {
+	// An atomic rebuild empties the tables inside its transaction. DELETE leaves the old rows to the readers
+	// until the commit, where TRUNCATE would make them wait for it.
+	if tx, ok := pgxTxFromCtx(ctx); ok {
+		for _, q := range []string{
+			`DELETE FROM readmodel.access_policy`,
+			`DELETE FROM readmodel.global_access`,
+			`DELETE FROM readmodel.access_group_member`,
+			`DELETE FROM readmodel.access_group`,
+			`DELETE FROM readmodel.incident_access_mode`,
+			`DELETE FROM readmodel.incident_access`,
+		} {
+			if err := exec(tx, ctx, q); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
 	_, err := h.pool.Exec(
 		ctx,
 		`TRUNCATE readmodel.access_policy, readmodel.global_access, readmodel.access_group_member, readmodel.access_group, readmodel.incident_access_mode, readmodel.incident_access`,
@@ -51,6 +72,22 @@ func (h *AccessHandler) Apply(ctx context.Context, e eventsourcing.Event) error 
 		}
 	default:
 		return nil
+	}
+
+	// An atomic rebuild derives the policies once, in FinishRebuild.
+	if rebuilding(ctx) {
+		return nil
+	}
+
+	return h.rebuildPolicies(ctx, tx)
+}
+
+// FinishRebuild derives the policies from the complete model, once the rebuild transaction has applied every
+// event.
+func (h *AccessHandler) FinishRebuild(ctx context.Context) error {
+	tx, ok := pgxTxFromCtx(ctx)
+	if !ok {
+		return fmt.Errorf("access: no transaction in context")
 	}
 
 	return h.rebuildPolicies(ctx, tx)
@@ -270,7 +307,14 @@ func (h *AccessHandler) applyGlobal(ctx context.Context, tx pgx.Tx, e eventsourc
 }
 
 func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx pgx.Tx) error {
-	if err := exec(tx, ctx, `TRUNCATE readmodel.access_policy`); err != nil {
+	// TRUNCATE takes an ACCESS EXCLUSIVE lock held until the commit; during an atomic rebuild readers must
+	// keep reading the old table, so delete the rows instead.
+	resetStmt := `TRUNCATE readmodel.access_policy`
+	if rebuilding(ctx) {
+		resetStmt = `DELETE FROM readmodel.access_policy`
+	}
+
+	if err := exec(tx, ctx, resetStmt); err != nil {
 		return err
 	}
 

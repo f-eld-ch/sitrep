@@ -124,6 +124,28 @@ type haltOnErrorHandler interface {
 	HaltOnError() bool
 }
 
+// atomicRebuilder is implemented by handlers whose read model decides what a caller may see or do. Emptied
+// and refilled in place, such a model passes through every state of its history on its way to the present (a
+// restricted incident is open again, a revoked grant is active again) while requests are already authorized
+// against it. The projector rebuilds these handlers in one transaction instead, see rebuildAtomically, and
+// hands Reset and Apply a context that carries it (pgxTxFromCtx) and says so (rebuilding).
+type atomicRebuilder interface {
+	// FinishRebuild runs in the rebuild transaction after the last event was applied. Apply leaves what is
+	// derived from the whole read model to it while rebuilding(ctx) is true: derived after every event, it
+	// would take time quadratic in the number of events, inside a transaction that readers cannot see yet.
+	FinishRebuild(ctx context.Context) error
+}
+
+// rebuildKeyType is the context key that marks the transaction of an atomic rebuild.
+type rebuildKeyType struct{}
+
+// rebuilding reports whether ctx belongs to the transaction of an atomic rebuild.
+func rebuilding(ctx context.Context) bool {
+	_, ok := ctx.Value(rebuildKeyType{}).(struct{})
+
+	return ok
+}
+
 const batchSize = 100
 
 // Projector reads the global event stream and applies handlers.
@@ -857,6 +879,10 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 		span.End()
 	}()
 
+	if finisher, ok := h.(atomicRebuilder); ok {
+		return p.rebuildAtomically(ctx, h, finisher)
+	}
+
 	// The cursor is cleared first. While the tables are emptied, Applied must not accept the old
 	// cursor (an import would report done with its data missing). The new version is stored last: if
 	// the reset fails or the process stops, the old version makes the next start reset again.
@@ -883,6 +909,101 @@ func (p *Projector) resetProjection(ctx context.Context, h Handler) (err error) 
 		h.Version(), h.Name())
 
 	return err
+}
+
+// rebuildAtomically empties the read model of h and refills it from the whole event stream in a single
+// transaction. Readers use their own connections: until the commit they keep seeing the model as it was,
+// after it the rebuilt one, and never a half-replayed history. The cursor, the version and the dead letters
+// change in the same transaction. A rebuild that fails rolls back and leaves all of it as it was, so the next
+// start rebuilds again. What is appended meanwhile is projected by the next catch-up, from the cursor stored
+// here.
+//
+// An event that fails to apply stops the rebuild, whatever HaltOnError says: a failed statement leaves the
+// transaction unusable, so there is no retry and no dead letter.
+func (p *Projector) rebuildAtomically(ctx context.Context, h Handler, finisher atomicRebuilder) error {
+	handlerAttr := attribute.String("handler", h.Name())
+
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin rebuild of %s: %w", h.Name(), err)
+	}
+
+	// Does nothing once the transaction has committed.
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	txCtx := context.WithValue(context.WithValue(ctx, txKeyType{}, tx), rebuildKeyType{}, struct{}{})
+
+	if err := h.Reset(txCtx); err != nil {
+		return fmt.Errorf("reset projection %s: %w", h.Name(), err)
+	}
+
+	var (
+		cursor  outbound.Cursor
+		applied int
+	)
+
+	for {
+		events, next, err := p.store.Read(ctx, cursor, batchSize)
+		if err != nil {
+			p.handlerErrors.Add(ctx, 1, metric.WithAttributes(handlerAttr, attribute.String("type", "read")))
+
+			return fmt.Errorf("projector read for %s: %w", h.Name(), err)
+		}
+
+		if len(events) == 0 {
+			break
+		}
+
+		for _, e := range events {
+			if !h.Handles(e.StreamType, e.EventType) {
+				continue
+			}
+
+			if err := h.Apply(txCtx, e); err != nil {
+				p.handlerErrors.Add(ctx, 1, metric.WithAttributes(handlerAttr, attribute.String("type", "apply")))
+				p.log.ErrorContext(ctx, "rebuild failed, keeping the previous read model",
+					slog.String("handler", h.Name()),
+					slog.String("event_type", e.EventType),
+					slog.String("error", err.Error()))
+
+				return fmt.Errorf("projection %s halted on event %s: %w", h.Name(), e.EventType, err)
+			}
+
+			applied++
+		}
+
+		cursor = next
+	}
+
+	if err := finisher.FinishRebuild(txCtx); err != nil {
+		return fmt.Errorf("finish rebuild of %s: %w", h.Name(), err)
+	}
+
+	if _, err := tx.Exec(
+		ctx,
+		`DELETE FROM eventsourcing.projection_dead_letter WHERE projection = $1`,
+		h.Name(),
+	); err != nil {
+		return fmt.Errorf("clear dead letters %s: %w", h.Name(), err)
+	}
+
+	if _, err := tx.Exec(
+		ctx,
+		`UPDATE eventsourcing.projection_checkpoint SET cursor = $1, version = $2, rebuild_required = false WHERE name = $3`,
+		[]byte(cursor),
+		h.Version(),
+		h.Name(),
+	); err != nil {
+		return fmt.Errorf("store checkpoint %s: %w", h.Name(), err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit rebuild of %s: %w", h.Name(), err)
+	}
+
+	p.eventsApplied.Add(ctx, int64(applied), metric.WithAttributes(handlerAttr))
+
+	return nil
 }
 
 func (p *Projector) loadCheckpoint(ctx context.Context, name string) (outbound.Cursor, error) {
