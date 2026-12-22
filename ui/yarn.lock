@@ -2866,24 +2866,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@maplibre/maplibre-gl-style-spec@npm:^27.0.0":
-  version: 27.0.0
-  resolution: "@maplibre/maplibre-gl-style-spec@npm:27.0.0"
-  dependencies:
-    "@mapbox/jsonlint-lines-primitives": "npm:^2.0.3"
-    "@mapbox/unitbezier": "npm:^1.0.0"
-    json-stringify-pretty-compact: "npm:^4.0.0"
-    minimist: "npm:^1.2.8"
-    quickselect: "npm:^3.0.0"
-    tinyqueue: "npm:^3.0.0"
-  bin:
-    gl-style-format: dist/gl-style-format.mjs
-    gl-style-migrate: dist/gl-style-migrate.mjs
-    gl-style-validate: dist/gl-style-validate.mjs
-  checksum: 10/2a24317bea91182ae2b6a8dacba2f9efbdab329523d3de204cd70856a3801d7bc14e6278decb854e1d5fe2f3cc0189e1d67f243b989cbb2b9d6b6ce95baa1eb1
-  languageName: node
-  linkType: hard
-
 "@maplibre/maplibre-gl-style-spec@npm:^27.6.0":
   version: 27.6.0
   resolution: "@maplibre/maplibre-gl-style-spec@npm:27.6.0"
@@ -2902,23 +2884,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@maplibre/mlt@npm:^1.4.0":
-  version: 1.4.0
-  resolution: "@maplibre/mlt@npm:1.4.0"
+"@maplibre/mlt@npm:^1.6.0":
+  version: 1.6.1
+  resolution: "@maplibre/mlt@npm:1.6.1"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
-  checksum: 10/72d08b6ca240fb38b8890699518f9d9da211686bcf319de88752a30f4a982a22ca0653165b27e440de60eebd743b5d57e34d7043c914632217003977b7c1e2e3
+  checksum: 10/6ffb5458b31da1ca01e6d9f23a66929c98b38a79ca12edbd23ff20d0758f032462a12d1288cd69ff1acc6e787be0a07149be9c079d901accbccb8caedc0b68d4
   languageName: node
   linkType: hard
 
-"@maplibre/vt-pbf@npm:^4.3.3":
-  version: 4.3.3
-  resolution: "@maplibre/vt-pbf@npm:4.3.3"
+"@maplibre/vt-pbf@npm:^4.3.5":
+  version: 4.3.5
+  resolution: "@maplibre/vt-pbf@npm:4.3.5"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
     "@types/geojson": "npm:^7946.0.16"
-    pbf: "npm:^5.1.2"
-  checksum: 10/0c6fccca72876f000d8c4757f52af6ee4b5d00b013ec405017399b3396041f3c3476662074ae36c1d63cd50d6359139bfc9e331468e8d9df16af80d41c21ef1e
+    pbf: "npm:^5.2.1"
+  checksum: 10/dc5bc5d2ee1a743b21b0a0559fd9447dca172cb43466b73924cc47798f16abfe4f0eb4efb7aa3464d8282c15ebfe9c49d29d52b6cd8ceaca1f2b95074918a002
   languageName: node
   linkType: hard
 
@@ -6063,10 +6045,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"earcut@npm:^3.0.0, earcut@npm:^3.0.1, earcut@npm:^3.2.4":
+"earcut@npm:^3.0.0, earcut@npm:^3.0.1":
   version: 3.2.4
   resolution: "earcut@npm:3.2.4"
   checksum: 10/0936ebdebb71de20f44aa1f95d55f3ae0bbec72ef45ecb94da38deabdde3dc809fc335d93d9d6b7e1c2c221f08544ed607365520c4228d3f31925b0425ff6d07
+  languageName: node
+  linkType: hard
+
+"earcut@npm:^3.2.5":
+  version: 3.2.5
+  resolution: "earcut@npm:3.2.5"
+  checksum: 10/4dd4a09ca83abb0e0d32aa55796c0f6f4bb858568baef2adfa74ec44ecdb51865a1232de0362f1b152b47c038e93a291a8cda8d338624d85aad241286a0cca08
   languageName: node
   linkType: hard
 
@@ -8269,30 +8258,29 @@ __metadata:
   languageName: node
   linkType: hard
 
-"maplibre-gl@npm:6.22.0":
-  version: 6.22.0
-  resolution: "maplibre-gl@npm:6.22.0"
+"maplibre-gl@npm:6.23.1":
+  version: 6.23.1
+  resolution: "maplibre-gl@npm:6.23.1"
   dependencies:
     "@mapbox/point-geometry": "npm:^1.1.0"
     "@mapbox/tiny-sdf": "npm:^2.3.0"
     "@mapbox/unitbezier": "npm:^1.0.0"
     "@mapbox/vector-tile": "npm:^3.0.0"
     "@maplibre/geojson-vt": "npm:^7.0.1"
-    "@maplibre/maplibre-gl-style-spec": "npm:^27.0.0"
-    "@maplibre/mlt": "npm:^1.4.0"
-    "@maplibre/vt-pbf": "npm:^4.3.3"
+    "@maplibre/maplibre-gl-style-spec": "npm:^27.6.0"
+    "@maplibre/mlt": "npm:^1.6.0"
+    "@maplibre/vt-pbf": "npm:^4.3.5"
     "@types/geojson": "npm:^7946.0.16"
     bidi-js: "npm:^1.1.0"
-    earcut: "npm:^3.2.4"
+    earcut: "npm:^3.2.5"
     gl-matrix: "npm:^3.4.4"
     kdbush: "npm:^4.1.0"
     murmurhash-js: "npm:^1.0.0"
     pbf: "npm:^5.2.1"
     potpack: "npm:^2.1.0"
-    quickselect: "npm:^3.0.0"
     tinyqueue: "npm:^3.0.0"
     zustand: "npm:^5.1.0"
-  checksum: 10/d3442c7640bf0e033cddd3ba9446904c9462f581e81ebfe823036e9a328cdacf923240069108fec6e6dcda3e221e047cd2d5b813c95134035427f9a4985b502a
+  checksum: 10/ddff0eca64f3dd496ad55f4c10d701d3ad27f03b097181a0b68c88ca29f5692e1228883af3a1e79555413d9dabb478630f42c140c4b1b572df3454611421c61e
   languageName: node
   linkType: hard
 
@@ -9560,7 +9548,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pbf@npm:5.1.2, pbf@npm:^5.0.0, pbf@npm:^5.1.2":
+"pbf@npm:5.1.2, pbf@npm:^5.0.0":
   version: 5.1.2
   resolution: "pbf@npm:5.1.2"
   dependencies:
@@ -10869,7 +10857,7 @@ __metadata:
     jsdom: "npm:^31.3.0"
     jspdf: "npm:^4.2.1"
     lodash: "npm:^4.18.1"
-    maplibre-gl: "npm:6.22.0"
+    maplibre-gl: "npm:6.23.1"
     ol: "npm:^10.11.0"
     oxfmt: "npm:^0.83.0"
     oxlint: "npm:^1.98.0"
