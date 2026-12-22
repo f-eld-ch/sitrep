@@ -479,6 +479,8 @@ After `Transactor.WithinTx` commits, the service calls `Notifier.Notify`, which 
 
 **Start-up — version check:** On `Run`, before entering the main loop, the projector calls `initCheckpoints`. For each handler it reads the stored `version` from `eventsourcing.projection_checkpoint`. If the stored version differs from `h.Version()`, it calls `h.Reset()` (truncates the handler's read-model tables), clears any dead-letter rows for that handler, and resets the cursor to `NULL` (replay from beginning). This makes schema or logic changes to a handler self-healing: increment `Version()`, deploy, and the projection rebuilds automatically.
 
+**Rebuilding an authorization read model:** A handler whose read model decides what a caller may see or do (the access handler, which implements `FinishRebuild(ctx) error`) is not emptied and replayed in place. Requests are authorized against the read model while it is refilled, so they would be authorized against every earlier state of the history on the way (a restricted incident that was open, a revoked grant). `resetProjection` calls `rebuildAtomically` for such a handler: it empties the tables with `DELETE`, replays every event and derives the policies once (`Apply` skips that step while `rebuilding(ctx)` is true, `FinishRebuild` does it), and stores the cursor, the version and the cleared dead letters, all in one transaction. Readers keep the old model until the commit. A rebuild that fails rolls back and leaves the old model and version in place, and the next election tries again. The SQLite projector does the same in one write transaction; writers wait for its single write connection meanwhile.
+
 **Main loop:**
 
 ```
