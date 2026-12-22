@@ -11,6 +11,7 @@ import (
 	gqlresolver "github.com/f-eld-ch/sitrep/internal/adapter/inbound/graphql"
 	"github.com/f-eld-ch/sitrep/internal/adapter/inbound/graphql/generated"
 	"github.com/f-eld-ch/sitrep/internal/adapter/inbound/graphql/model"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
 	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 )
@@ -370,7 +371,7 @@ func TestDefaultAccess_Lifecycle(t *testing.T) {
 
 	s.catchUp(t)
 
-	got, err := s.resolver.Query().DefaultAccess(ctxFor("anyone"))
+	got, err := s.resolver.Query().DefaultAccess(ctxFor("admin"))
 	require.NoError(t, err)
 	assert.Equal(t, model.IncidentAccessModeOpenOperational, got.Mode)
 	assert.Equal(t, granted.Grants, got.Grants)
@@ -381,7 +382,7 @@ func TestDefaultAccess_Lifecycle(t *testing.T) {
 
 	s.catchUp(t)
 
-	got, err = s.resolver.Query().DefaultAccess(ctxFor("anyone"))
+	got, err = s.resolver.Query().DefaultAccess(ctxFor("admin"))
 	require.NoError(t, err)
 	assert.Empty(t, got.Grants)
 }
@@ -598,4 +599,96 @@ func TestGlobalRoles_GrantListRevoke(t *testing.T) {
 	mine, err = s.resolver.Query().MyGlobalRoles(ctxFor("bob"))
 	require.NoError(t, err)
 	assert.Empty(t, mine)
+}
+
+// The default-access template names principals and their roles: only a system administrator reads it,
+// in every access mode.
+func TestDefaultAccess_ReadNeedsSystemAdmin(t *testing.T) {
+	for _, mode := range []model.IncidentAccessMode{
+		model.IncidentAccessModeRestricted,
+		model.IncidentAccessModeOpenOperational,
+	} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := newFullStack(t)
+			s.bootstrapAdmin(t)
+
+			m := s.resolver.Mutation()
+
+			_, err := m.SetDefaultAccessMode(ctxFor("admin"), mode)
+			require.NoError(t, err)
+
+			_, err = m.GrantDefaultRole(
+				ctxFor("admin"),
+				model.AccessPrincipalKindUser,
+				"secret",
+				model.IncidentRoleEditor,
+			)
+			require.NoError(t, err)
+
+			s.catchUp(t)
+
+			got, err := s.resolver.Query().DefaultAccess(ctxFor("admin"))
+			require.NoError(t, err)
+			assert.Equal(t, mode, got.Mode)
+			require.Len(t, got.Grants, 1)
+
+			got, err = s.resolver.Query().DefaultAccess(ctxFor("user"))
+			require.ErrorIs(t, err, shared.ErrForbidden)
+			assert.Nil(t, got)
+
+			_, err = s.resolver.Query().DefaultAccess(context.Background())
+			require.Error(t, err, "no actor")
+		})
+	}
+}
+
+func TestDefaultAccess_WithoutGlobalChecker_IsForbidden(t *testing.T) {
+	s := newFullStack(t)
+	s.bootstrapAdmin(t)
+
+	r := *s.resolver
+	r.GlobalAccessChecker = nil
+
+	_, err := r.Query().DefaultAccess(ctxFor("admin"))
+	require.ErrorIs(t, err, shared.ErrForbidden)
+}
+
+// The template is an access stream with a fixed id. The incident queries must not serve it to anybody: while
+// the template is open_operational the incident permission check would let every user in.
+func TestIncidentAccessQueries_RefuseTheDefaultAccessTemplate(t *testing.T) {
+	for _, mode := range []model.IncidentAccessMode{
+		model.IncidentAccessModeRestricted,
+		model.IncidentAccessModeOpenOperational,
+	} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := newFullStack(t)
+			s.bootstrapAdmin(t)
+
+			m := s.resolver.Mutation()
+
+			_, err := m.SetDefaultAccessMode(ctxFor("admin"), mode)
+			require.NoError(t, err)
+
+			_, err = m.GrantDefaultRole(
+				ctxFor("admin"),
+				model.AccessPrincipalKindUser,
+				"secret",
+				model.IncidentRoleEditor,
+			)
+			require.NoError(t, err)
+
+			s.catchUp(t)
+
+			templateID := access.DefaultAccessTemplateID.String()
+
+			for _, sub := range []string{"user", "secret", "admin"} {
+				grants, err := s.resolver.Query().IncidentAccess(ctxFor(sub), templateID)
+				require.Error(t, err, sub)
+				assert.Nil(t, grants, sub)
+
+				_, err = s.resolver.Query().IncidentAccessMode(ctxFor(sub), templateID)
+				require.Error(t, err, sub)
+			}
+		})
+	}
 }

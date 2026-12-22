@@ -201,6 +201,33 @@ func RunAccess(t *testing.T, f Factory) {
 		assert.False(t, can)
 	})
 
+	// The default-access template is an access stream, not an incident. While it is open_operational the
+	// incident permission check would let everybody in, so it must deny every action on it.
+	t.Run("IncidentAccess_DefaultTemplateDeniesAccess", func(t *testing.T) {
+		b := f(t)
+
+		apply(t, b, "IncidentAccess", access.DefaultAccessTemplateID, 1, "AccessInitialized",
+			access.AccessInitialized{Mode: access.OpenOperational})
+		apply(t, b, "IncidentAccess", access.DefaultAccessTemplateID, 2, "RoleGranted", access.RoleGranted{
+			Principal: access.Principal{Kind: access.AllPrincipal, ID: access.AllPrincipalID},
+			Role:      access.Editor,
+		})
+
+		for _, action := range []access.Action{
+			access.IncidentRead, access.IncidentWrite, access.IncidentManageAccess,
+			access.IncidentDelete, access.IncidentExport,
+		} {
+			can, err := b.IncidentAccess.Can(
+				t.Context(),
+				"sub|x",
+				shared.IncidentID(access.DefaultAccessTemplateID),
+				action,
+			)
+			require.NoError(t, err)
+			assert.False(t, can, string(action))
+		}
+	})
+
 	t.Run("IncidentAccess_GroupAndAllGrants", func(t *testing.T) {
 		b := f(t)
 		ctx := t.Context()
