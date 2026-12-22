@@ -2208,6 +2208,22 @@ func (r *queryResolver) DefaultAccess(ctx context.Context) (*model.DefaultAccess
 		}, nil
 	}
 
+	// The template names principals and their roles: the same right that changes it is needed to read it.
+	actor, err := identity.ActorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.GlobalAccessChecker == nil {
+		return nil, shared.ErrForbidden
+	}
+	allowed, err := r.GlobalAccessChecker.Can(ctx, actor.Sub, access.SystemAdminManage)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, shared.ErrForbidden
+	}
+
 	tmpl, err := r.AccessQueries.GetDefaultAccessTemplate(ctx)
 	if err != nil {
 		return nil, err

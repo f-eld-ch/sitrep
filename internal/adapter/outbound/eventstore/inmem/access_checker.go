@@ -36,6 +36,11 @@ func (c *IncidentAccessChecker) Can(
 	incidentID shared.IncidentID,
 	action access.Action,
 ) (bool, error) {
+	// The default-access template is an access stream, not an incident: nobody holds incident rights on it.
+	if uuid.UUID(incidentID) == access.DefaultAccessTemplateID {
+		return false, nil
+	}
+
 	mode := c.handler.Mode(uuid.UUID(incidentID))
 
 	if mode == access.OpenOperational {
