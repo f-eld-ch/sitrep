@@ -1,18 +1,23 @@
-## [unreleased]
+## [26.12.5](https://github.com/f-eld-ch/sitrep/compare/v26.12.4..v26.12.5) - 2026-12-22
 
 ### ⛰️  Features
 
+- *(auth)* Make the OIDC user id claim configurable ([#2315](https://github.com/f-eld-ch/sitrep/issues/2315)) - ([c447c6a](https://github.com/f-eld-ch/sitrep/commit/c447c6a5ed7e354ce2a935d34b87317a7df6daf5))
 - *(tour)* Add the tour of the incident dashboard ([#2293](https://github.com/f-eld-ch/sitrep/issues/2293)) - ([6eeeffc](https://github.com/f-eld-ch/sitrep/commit/6eeeffc57231457394e05df6950058550f9c4841))
 - *(tour)* Add the tour of the incident list ([#2291](https://github.com/f-eld-ch/sitrep/issues/2291)) - ([1c25c89](https://github.com/f-eld-ch/sitrep/commit/1c25c89f63a01eb146abdb22473989c728975939))
 
 ### 🐛 Bug Fixes
 
+- *(graphql)* Require system admin to read the default access template ([#2314](https://github.com/f-eld-ch/sitrep/issues/2314)) - ([7aec0bf](https://github.com/f-eld-ch/sitrep/commit/7aec0bf52a09e78fcd2bf411f9dee5e5c48eb720))
+- *(graphql)* Check incident read access for resource and schadenplatz reads ([#2313](https://github.com/f-eld-ch/sitrep/issues/2313)) - ([44dd8ea](https://github.com/f-eld-ch/sitrep/commit/44dd8eadb715ae03e5db9940450c17e0382ec32f))
 - *(incident)* Require owner or manager rights to grant gated roles ([#2310](https://github.com/f-eld-ch/sitrep/issues/2310)) - ([ec19b98](https://github.com/f-eld-ch/sitrep/commit/ec19b98b105573d3e229edd022f7f122b2fe8334))
 - *(incident)* Count group owners when restricting an open incident ([#2309](https://github.com/f-eld-ch/sitrep/issues/2309)) - ([1315bfa](https://github.com/f-eld-ch/sitrep/commit/1315bfa4a1d1e40f7f3e9e0dde730222b7238750))
 - *(incident)* Validate the format of access subjects and principal ids ([#2306](https://github.com/f-eld-ch/sitrep/issues/2306)) - ([d43df24](https://github.com/f-eld-ch/sitrep/commit/d43df244f1a2471fa7e8d22975d9439c2532a6af))
+- *(projection)* Rebuild the access read model atomically ([#2312](https://github.com/f-eld-ch/sitrep/issues/2312)) - ([b04f57a](https://github.com/f-eld-ch/sitrep/commit/b04f57a4b493a05cad7caa969ddaa6233518eabf))
 - *(server)* Bound GraphQL requests and validate import keys and geometry ([#2311](https://github.com/f-eld-ch/sitrep/issues/2311)) - ([e79357f](https://github.com/f-eld-ch/sitrep/commit/e79357f9f1ff73d13c773debd42c59a17cf8fa18))
 - *(service)* Check scope of referenced ids and parents ([#2308](https://github.com/f-eld-ch/sitrep/issues/2308)) - ([99242b4](https://github.com/f-eld-ch/sitrep/commit/99242b401d4ac9aaa34801f3d6f21f30a182560f))
 - *(tour)* Drop the waitForElement timeout of driver.js ([#2294](https://github.com/f-eld-ch/sitrep/issues/2294)) - ([23a72ea](https://github.com/f-eld-ch/sitrep/commit/23a72ea6278f66576f4788a5599a794b018e404c))
+- *(ui)* Update parse5 to 8.1.1 and yarn to 4.19.0 ([#2316](https://github.com/f-eld-ch/sitrep/issues/2316)) - ([389f6e0](https://github.com/f-eld-ch/sitrep/commit/389f6e044d2a778c971be6b1cb3869239bec0a36))
 
 ### ⚙️  Other
 
