@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
 	"github.com/f-eld-ch/sitrep/internal/core/service"
@@ -362,5 +363,79 @@ func TestResourceService_DomainRules(t *testing.T) {
 
 		_, err := r.res.AlertResource(ctx(), alertInput(legacy), testActor)
 		require.ErrorIs(t, err, shared.ErrInvalidInput)
+	})
+}
+
+// The successor of a hand over or a relief is looked up by id, and the actor was only checked for
+// access to the incident of the resource that is relieved. A resource of another incident is
+// refused, and with exactly the error of an id that matches nothing: if it differed, the error
+// would tell which ids belong to resources of other incidents.
+func TestResourceService_SuccessorOfAnotherIncident(t *testing.T) {
+	// A rig plus a resource of a second incident, which the actor may not have access to.
+	withForeign := func(t *testing.T) (fieldRig, shared.ResourceID) {
+		t.Helper()
+
+		r := newFieldRig(t)
+
+		state, err := r.res.AlertResource(ctx(), alertInput(r.create(t, "Anderer Einsatz")), testActor)
+		require.NoError(t, err)
+
+		return r, state.ID
+	}
+
+	// The resource of the other incident was alerted and nothing else happened to it.
+	untouched := func(t *testing.T, r fieldRig, id shared.ResourceID) {
+		t.Helper()
+
+		res, err := r.resources.ResourceRepository.Load(ctx(), id)
+		require.NoError(t, err)
+		assert.Nil(t, res.PredecessorID(), "the resource of the other incident was linked")
+		assert.False(t, res.IsRelieved())
+		assert.Equal(t, resource.StatusAufgeboten, res.Status(), "the resource of the other incident was changed")
+	}
+
+	t.Run("a hand over is refused like an unknown successor", func(t *testing.T) {
+		unknownRig := newFieldRig(t)
+		_, unknownErr := unknownRig.res.HandOver(
+			ctx(), unknownRig.alerted, shared.ResourceID(newID()), nil, testActor)
+		require.ErrorIs(t, unknownErr, shared.ErrNotFound)
+
+		r, foreign := withForeign(t)
+		_, err := r.res.HandOver(ctx(), r.alerted, foreign, nil, testActor)
+
+		require.ErrorIs(t, err, shared.ErrNotFound)
+		require.Equal(t, unknownErr, err)
+		require.EqualError(t, err, unknownErr.Error())
+		require.EqualError(t, err, shared.ErrNotFound.Error(), "the text must not carry the id")
+
+		untouched(t, r, foreign)
+
+		alerted, err := r.resources.ResourceRepository.Load(ctx(), r.alerted)
+		require.NoError(t, err)
+		assert.False(t, alerted.IsRelieved(), "the predecessor was relieved")
+	})
+
+	t.Run("a relief is refused like an unknown successor", func(t *testing.T) {
+		unknownRig := newFieldRig(t)
+		unknown := shared.ResourceID(newID())
+		_, unknownErr := unknownRig.res.RelieveResource(ctx(), unknownRig.alerted, &unknown, nil, testActor)
+		require.ErrorIs(t, unknownErr, shared.ErrNotFound)
+
+		r, foreign := withForeign(t)
+		_, err := r.res.RelieveResource(ctx(), r.alerted, &foreign, nil, testActor)
+
+		require.ErrorIs(t, err, shared.ErrNotFound)
+		require.Equal(t, unknownErr, err)
+		require.EqualError(t, err, unknownErr.Error())
+		require.EqualError(t, err, shared.ErrNotFound.Error(), "the text must not carry the id")
+
+		untouched(t, r, foreign)
+	})
+
+	t.Run("a successor of the same incident is still taken", func(t *testing.T) {
+		r, _ := withForeign(t)
+
+		_, err := r.res.HandOver(ctx(), r.alerted, r.successor, nil, testActor)
+		require.NoError(t, err)
 	})
 }

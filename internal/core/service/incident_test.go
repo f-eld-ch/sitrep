@@ -8,6 +8,7 @@ import (
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/incident"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
+	"github.com/f-eld-ch/sitrep/internal/core/service"
 )
 
 func TestIncidentService_CreateIncident(t *testing.T) {
@@ -347,6 +348,102 @@ func TestIncidentService_LoadUnknown(t *testing.T) {
 
 	_, err := svc.LoadIncident(ctx(), shared.IncidentID(newID()))
 	assert.ErrorIs(t, err, shared.ErrNotFound)
+}
+
+// A division id the caller names must belong to the incident being updated: the read models key
+// divisions by id alone, so a foreign id would overwrite or remove another incident's division.
+func TestIncidentService_UpdateDivisions_OnlyOwnIDs(t *testing.T) {
+	setup := func(t *testing.T) (svc *service.IncidentService, victim, attacker shared.IncidentID, victimDiv shared.DivisionID) {
+		t.Helper()
+
+		factory, store := testStack(t)
+		incidents, _, layers, _ := repos(store)
+		svc = factory.IncidentService(incidents, layers)
+
+		v, err := svc.CreateIncident(ctx(), "Opfer", nil,
+			[]incident.DivisionData{{Name: "Alpha", Description: "a"}}, nil, testActor)
+		require.NoError(t, err)
+
+		a, err := svc.CreateIncident(ctx(), "Angreifer", nil, nil, nil, testActor)
+		require.NoError(t, err)
+
+		inc, err := svc.LoadIncident(ctx(), v.IncidentID)
+		require.NoError(t, err)
+
+		for _, d := range inc.Divisions() {
+			if d.Name == "Alpha" {
+				victimDiv = d.ID
+			}
+		}
+
+		require.NotEqual(t, shared.DivisionID{}, victimDiv)
+
+		return svc, v.IncidentID, a.IncidentID, victimDiv
+	}
+
+	t.Run("an id from another incident is refused", func(t *testing.T) {
+		svc, victim, attacker, victimDiv := setup(t)
+
+		_, err := svc.UpdateIncident(ctx(), attacker, nil, nil,
+			[]incident.DivisionData{{ID: victimDiv, Name: "x", Description: "x"}}, testActor)
+		require.ErrorIs(t, err, shared.ErrInvalidInput)
+
+		inc, err := svc.LoadIncident(ctx(), attacker)
+		require.NoError(t, err)
+
+		_, taken := inc.Division(victimDiv)
+		assert.False(t, taken, "the foreign id was not taken over")
+		assert.Len(t, inc.Divisions(), 1, "only the message map division is left")
+
+		inc, err = svc.LoadIncident(ctx(), victim)
+		require.NoError(t, err)
+
+		d, ok := inc.Division(victimDiv)
+		require.True(t, ok)
+		assert.Equal(t, "Alpha", d.Name)
+	})
+
+	t.Run("the derived id of another incident's message map division is refused", func(t *testing.T) {
+		svc, victim, attacker, _ := setup(t)
+
+		victimMap := incident.MessageMapDivisionID(victim)
+
+		_, err := svc.UpdateIncident(ctx(), attacker, nil, nil,
+			[]incident.DivisionData{{ID: victimMap, Name: "x", Description: "x"}}, testActor)
+		require.ErrorIs(t, err, shared.ErrInvalidInput)
+	})
+
+	t.Run("an unknown id is refused and nothing is half applied", func(t *testing.T) {
+		svc, _, attacker, _ := setup(t)
+		name := "Neu"
+
+		_, err := svc.UpdateIncident(ctx(), attacker, &name, nil,
+			[]incident.DivisionData{{ID: shared.DivisionID(newID()), Name: "x", Description: "x"}}, testActor)
+		require.ErrorIs(t, err, shared.ErrInvalidInput)
+
+		inc, err := svc.LoadIncident(ctx(), attacker)
+		require.NoError(t, err)
+		assert.Equal(t, "Angreifer", inc.Name())
+	})
+
+	t.Run("an own id is kept and an empty id gets a server generated one", func(t *testing.T) {
+		svc, victim, _, victimDiv := setup(t)
+
+		state, err := svc.UpdateIncident(ctx(), victim, nil, nil, []incident.DivisionData{
+			{ID: victimDiv, Name: "Alpha 2", Description: "a"},
+			{Name: "Beta", Description: "b"},
+		}, testActor)
+		require.NoError(t, err)
+
+		byName := map[string]shared.DivisionID{}
+		for _, d := range state.Divisions {
+			byName[d.Name] = d.ID
+		}
+
+		assert.Equal(t, victimDiv, byName["Alpha 2"])
+		assert.NotEqual(t, shared.DivisionID{}, byName["Beta"])
+		assert.NotEqual(t, victimDiv, byName["Beta"])
+	})
 }
 
 func TestIncidentService_UpdateDivisions(t *testing.T) {

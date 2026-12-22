@@ -275,7 +275,7 @@ func (s *ResourceService) RelieveResource(
 
 		// Link the predecessor on the successor resource if provided.
 		if successorID != nil {
-			successor, err := s.repo.Load(ctx, *successorID)
+			successor, err := s.loadSuccessorOf(ctx, res.IncidentID(), *successorID)
 			if err != nil {
 				return err
 			}
@@ -466,6 +466,32 @@ func (s *ResourceService) requireSchadenplatzOf(
 	return nil
 }
 
+// loadSuccessorOf loads the resource that takes over from a resource of the incident. The actor
+// was only checked for access to that incident, so a resource of another incident must not be
+// changed or returned. An id that matches no resource and a resource of another incident fail
+// with the same bare shared.ErrNotFound, text included (the repository's own error names the id),
+// so that the existence of another incident's resources is not revealed.
+func (s *ResourceService) loadSuccessorOf(
+	ctx context.Context,
+	incidentID shared.IncidentID,
+	id shared.ResourceID,
+) (*resource.Resource, error) {
+	successor, err := s.repo.Load(ctx, id)
+	if err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return nil, shared.ErrNotFound
+		}
+
+		return nil, err
+	}
+
+	if successor.IncidentID() != incidentID {
+		return nil, shared.ErrNotFound
+	}
+
+	return successor, nil
+}
+
 // simpleTransition handles the common load-access-mutate-save pattern for resource commands.
 func (s *ResourceService) simpleTransition(
 	ctx context.Context,
@@ -588,7 +614,7 @@ func (s *ResourceService) HandOver(
 			return shared.ErrIncidentNotOpen
 		}
 
-		successor, err = s.repo.Load(ctx, successorID)
+		successor, err = s.loadSuccessorOf(ctx, predecessor.IncidentID(), successorID)
 		if err != nil {
 			return err
 		}

@@ -316,6 +316,14 @@ func (s *AccessService) changeIncident(
 	id shared.IncidentID,
 	fn func(*access.IncidentAccess, time.Time) error,
 ) error {
+	// The default-access template is an access stream like any other, but it is not an incident.
+	// Only the default-access commands, which need system_admin.manage, may change it. Letting it
+	// through here would hand the template to the incident permission check, and that check lets
+	// everybody in while the template is open_operational.
+	if uuid.UUID(id) == access.DefaultAccessTemplateID {
+		return shared.ErrNotFound
+	}
+
 	at := s.clock.Now()
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
