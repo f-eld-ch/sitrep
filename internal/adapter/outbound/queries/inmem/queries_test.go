@@ -250,6 +250,89 @@ func TestQueries_ReadAccessIsEnforcedPerIncident(t *testing.T) {
 	})
 }
 
+func TestQueries_SchadenplatzAndResourceReadsRespectIncidentAccess(t *testing.T) {
+	visible, hidden := uuid.New(), uuid.New()
+	siteVisible, siteHidden := uuid.New(), uuid.New()
+	resVisible, resHidden := uuid.New(), uuid.New()
+
+	alerted := func(res, inc, site uuid.UUID, name string) eventsourcing.Event {
+		return evt("Resource", res, "Alerted", obj{
+			"incidentId": inc.String(), "schadenplatzId": site.String(), "name": name, "personnelCount": 1,
+		}, tm(2))
+	}
+
+	w := newWorld(t,
+		opened(visible, "Visible", 0),
+		opened(hidden, "Hidden", 1),
+		evt("Schadenplatz", siteVisible, "Created", obj{
+			"incidentId": visible.String(), "name": "Open site", "isDefault": false,
+		}, tm(1)),
+		evt("Schadenplatz", siteHidden, "Created", obj{
+			"incidentId": hidden.String(), "name": "Secret site", "isDefault": false,
+		}, tm(1)),
+		alerted(resVisible, visible, siteVisible, "Zug 1"),
+		alerted(resHidden, hidden, siteHidden, "Zug 2"),
+		// A resource of the hidden incident that sits on a site of the readable one.
+		alerted(uuid.New(), hidden, siteVisible, "Zug 3"),
+	)
+
+	q := w.queries(readable{allowed: map[uuid.UUID]bool{visible: true}})
+	ctx := withActor(t.Context())
+
+	t.Run("a Schadenplatz or resource of an unreadable incident looks like a missing one", func(t *testing.T) {
+		_, err := q.GetSchadenplatz(ctx, siteHidden)
+		require.ErrorIs(t, err, shared.ErrNotFound)
+
+		_, err = q.GetResource(ctx, resHidden)
+		require.ErrorIs(t, err, shared.ErrNotFound)
+
+		site, err := q.GetSchadenplatz(ctx, siteVisible)
+		require.NoError(t, err)
+		assert.Equal(t, "Open site", site.Name)
+
+		res, err := q.GetResource(ctx, resVisible)
+		require.NoError(t, err)
+		assert.Equal(t, "Zug 1", res.Name)
+	})
+
+	t.Run("the resources of a Schadenplatz leave out those of an unreadable incident", func(t *testing.T) {
+		onHidden, err := q.ListResourcesForSchadenplatz(ctx, siteHidden)
+		require.NoError(t, err)
+		assert.Empty(t, onHidden)
+
+		onVisible, err := q.ListResourcesForSchadenplatz(ctx, siteVisible)
+		require.NoError(t, err)
+		require.Len(t, onVisible, 1)
+		assert.Equal(t, resVisible, onVisible[0].ID)
+	})
+
+	t.Run("without an actor nothing can be read", func(t *testing.T) {
+		_, err := q.GetSchadenplatz(t.Context(), siteVisible)
+		require.ErrorIs(t, err, shared.ErrNotFound)
+
+		_, err = q.GetResource(t.Context(), resVisible)
+		require.ErrorIs(t, err, shared.ErrNotFound)
+
+		none, err := q.ListResourcesForSchadenplatz(t.Context(), siteVisible)
+		require.NoError(t, err)
+		assert.Empty(t, none)
+	})
+
+	t.Run("without a checker everything is readable", func(t *testing.T) {
+		open := w.queries()
+
+		_, err := open.GetSchadenplatz(t.Context(), siteHidden)
+		require.NoError(t, err)
+
+		_, err = open.GetResource(t.Context(), resHidden)
+		require.NoError(t, err)
+
+		all, err := open.ListResourcesForSchadenplatz(t.Context(), siteVisible)
+		require.NoError(t, err)
+		assert.Len(t, all, 2)
+	})
+}
+
 func TestQueries_Ordering(t *testing.T) {
 	a, b, c, d := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	m1, m2, m3 := uuid.New(), uuid.New(), uuid.New()

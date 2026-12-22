@@ -17,6 +17,8 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/postgres"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/incident"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
 	"github.com/f-eld-ch/sitrep/internal/platform/identity"
 	"github.com/f-eld-ch/sitrep/internal/testutil/pgtest"
@@ -31,12 +33,15 @@ const (
 )
 
 // world is a database with one restricted incident, one open incident and a restricted
-// child of the open one, all projected, plus queries that enforce access.
+// child of the open one, all projected, plus queries that enforce access. The restricted
+// incident has a Schadenplatz with one resource on it.
 type world struct {
 	queries    *postgres.Queries
 	restricted uuid.UUID // owner alice, viewer carol
 	open       uuid.UUID // open_operational
 	child      uuid.UUID // restricted child of the open incident, owner alice
+	site       uuid.UUID // Schadenplatz of the restricted incident
+	resource   uuid.UUID // resource on the Schadenplatz of the restricted incident
 }
 
 func newWorld(t *testing.T) *world {
@@ -52,6 +57,8 @@ func newWorld(t *testing.T) *world {
 	proj := pgprojection.NewProjector(pool, store, notifier, []pgprojection.Handler{
 		pgprojection.NewIncidentHandler(pool),
 		pgprojection.NewAccessHandler(pool),
+		pgprojection.NewSchadenplatzHandler(pool),
+		pgprojection.NewResourceHandler(pool),
 	})
 
 	w := &world{
@@ -98,6 +105,27 @@ func newWorld(t *testing.T) *world {
 	w.restricted = create("Restricted", access.Restricted, alice, nil, carol)
 	w.open = create("Open", access.OpenOperational, alice, nil)
 	w.child = create("Child of open", access.Restricted, alice, &w.open)
+
+	incID := shared.IncidentID(w.restricted)
+	site := schadenplatz.New(shared.SchadenplatzID(uuid.New()))
+	require.NoError(t, site.Create(incID, "Nord", true, "sys", now))
+
+	res := resource.New(shared.ResourceID(uuid.New()))
+	require.NoError(t, res.Alert(incID, site.ID(), resource.FormationFW, "Zug 1", resource.UnitSizeZug, 12,
+		"Löschen", nil, nil, nil, "sys", now))
+
+	require.NoError(t, tx.WithinTx(ctx, func(ctx context.Context) error {
+		if _, err := store.Append(ctx, site); err != nil {
+			return err
+		}
+
+		_, err := store.Append(ctx, res)
+
+		return err
+	}))
+
+	w.site = uuid.UUID(site.ID())
+	w.resource = uuid.UUID(res.ID())
 
 	require.NoError(t, proj.CatchUp(ctx))
 
@@ -168,6 +196,37 @@ func TestQueries_ListMessages_DeniesWithoutRead(t *testing.T) {
 
 	_, err = w.queries.ListMessages(t.Context(), w.open)
 	require.ErrorIs(t, err, shared.ErrNotFound, "without an actor nothing is readable, not even an open incident")
+}
+
+func TestQueries_SchadenplatzAndResource_DenyWithoutRead(t *testing.T) {
+	w := newWorld(t)
+
+	for _, sub := range []string{alice, carol} {
+		site, err := w.queries.GetSchadenplatz(as(t, sub), w.site)
+		require.NoError(t, err, sub)
+		assert.Equal(t, w.restricted, site.IncidentID)
+
+		res, err := w.queries.GetResource(as(t, sub), w.resource)
+		require.NoError(t, err, sub)
+		assert.Equal(t, "Zug 1", res.Name)
+
+		onSite, err := w.queries.ListResourcesForSchadenplatz(as(t, sub), w.site)
+		require.NoError(t, err, sub)
+		require.Len(t, onSite, 1, sub)
+		assert.Equal(t, w.resource, onSite[0].ID)
+	}
+
+	for name, ctx := range map[string]context.Context{"bob has no grant": as(t, bob), "no actor": t.Context()} {
+		_, err := w.queries.GetSchadenplatz(ctx, w.site)
+		require.ErrorIs(t, err, shared.ErrNotFound, name)
+
+		_, err = w.queries.GetResource(ctx, w.resource)
+		require.ErrorIs(t, err, shared.ErrNotFound, name)
+
+		onSite, err := w.queries.ListResourcesForSchadenplatz(ctx, w.site)
+		require.NoError(t, err, name)
+		assert.Empty(t, onSite, name)
+	}
 }
 
 func TestQueries_ListVisibleLayers_DeniesWithoutRead(t *testing.T) {

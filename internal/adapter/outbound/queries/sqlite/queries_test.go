@@ -874,4 +874,36 @@ func TestQueries_SchadenplatzAndResources(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, none)
 	})
+
+	t.Run("reads respect the access to the incident", func(t *testing.T) {
+		// The incident P is restricted and owned by alice.
+		e.seedIncidents()
+
+		denied := map[string]context.Context{"bob has no grant": e.as("sub|bob"), "no actor": t.Context()}
+
+		for name, ctx := range denied {
+			_, err := e.acl.GetSchadenplatz(ctx, spDefault)
+			require.ErrorIs(t, err, shared.ErrNotFound, name)
+
+			_, err = e.acl.GetResource(ctx, resActive)
+			require.ErrorIs(t, err, shared.ErrNotFound, name)
+
+			onSite, err := e.acl.ListResourcesForSchadenplatz(ctx, spDefault)
+			require.NoError(t, err)
+			assert.Empty(t, onSite, name)
+		}
+
+		site, err := e.acl.GetSchadenplatz(e.as("sub|alice"), spDefault)
+		require.NoError(t, err)
+		assert.Equal(t, "Default", site.Name)
+
+		got, err := e.acl.GetResource(e.as("sub|alice"), resActive)
+		require.NoError(t, err)
+		assert.Equal(t, "Alpha", got.Name)
+
+		onSite, err := e.acl.ListResourcesForSchadenplatz(e.as("sub|alice"), spDefault)
+		require.NoError(t, err)
+		require.Len(t, onSite, 1)
+		assert.Equal(t, resActive, onSite[0].ID)
+	})
 }

@@ -435,6 +435,48 @@ func TestResourceMutations_RequireWriteAccess(t *testing.T) {
 	assert.Equal(t, model.ResourceStatusAufgeboten, got.Status)
 }
 
+func TestResourceAndSchadenplatzQueries_RequireReadAccess(t *testing.T) {
+	s := newFullStack(t)
+	inc := s.createIncident(t, "Locked", model.IncidentAccessModeRestricted)
+	res := s.alertResource(t, inc.ID, "TLF 1")
+
+	_, err := s.resolver.Mutation().GrantIncidentRole(
+		ctxFor("owner"), inc.ID, model.AccessPrincipalKindUser, "viewer", model.IncidentRoleViewer,
+	)
+	require.NoError(t, err)
+	s.catchUp(t)
+
+	q := s.resolver.Query()
+
+	// Whoever may read the incident may read what is placed in it.
+	for _, sub := range []string{"owner", "viewer"} {
+		got, err := q.Resource(ctxFor(sub), res.ID)
+		require.NoError(t, err, sub)
+		assert.Equal(t, "TLF 1", got.Name)
+
+		site, err := q.Schadenplatz(ctxFor(sub), res.SchadenplatzID)
+		require.NoError(t, err, sub)
+
+		onSite, err := s.resolver.Schadenplatz().Resources(ctxFor(sub), site)
+		require.NoError(t, err, sub)
+		require.Len(t, onSite, 1, sub)
+	}
+
+	// Knowing the id is not enough: for anyone else the incident's resource and Schadenplatz look missing.
+	stranger := ctxFor("stranger")
+
+	_, err = q.Resource(stranger, res.ID)
+	require.ErrorIs(t, err, shared.ErrNotFound)
+
+	_, err = q.Schadenplatz(stranger, res.SchadenplatzID)
+	require.ErrorIs(t, err, shared.ErrNotFound)
+
+	// The field resolver of a Schadenplatz object handed out earlier does not list them either.
+	onSite, err := s.resolver.Schadenplatz().Resources(stranger, &model.Schadenplatz{ID: res.SchadenplatzID})
+	require.NoError(t, err)
+	assert.Empty(t, onSite)
+}
+
 func TestResourceQueries(t *testing.T) {
 	s := newFullStack(t)
 	inc := s.createIncident(t, "Queries", model.IncidentAccessModeOpenOperational)
