@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 
@@ -118,7 +119,7 @@ func checkGeoJSONObject(raw json.RawMessage, kind objectKind) error {
 		return checkGeoJSONMembers(doc["geometries"], "geometries", kindGeometry)
 	}
 
-	return checkCoordinates(doc["coordinates"], coordinateDepth[typ])
+	return checkCoordinates(doc["coordinates"], coordinateDepth[typ], typ)
 }
 
 // checkGeoJSONMembers checks that raw is an array of GeoJSON objects of the given kind.
@@ -138,8 +139,9 @@ func checkGeoJSONMembers(raw json.RawMessage, name string, kind objectKind) erro
 }
 
 // checkCoordinates checks that raw is nested arrays of the given depth whose innermost arrays
-// are positions of at least two numbers.
-func checkCoordinates(raw json.RawMessage, depth int) error {
+// are positions of at least two numbers. typ selects the constraints on the arrays of positions:
+// a non-empty line needs two positions, a non-empty polygon ring four with equal first and last.
+func checkCoordinates(raw json.RawMessage, depth int, typ string) error {
 	invalid := invalidGeoJSON(`"coordinates" must hold positions of at least two numbers`)
 
 	var items []json.RawMessage
@@ -149,22 +151,70 @@ func checkCoordinates(raw json.RawMessage, depth int) error {
 
 	if depth > 0 {
 		for _, item := range items {
-			if err := checkCoordinates(item, depth-1); err != nil {
+			if err := checkCoordinates(item, depth-1, typ); err != nil {
 				return err
 			}
+		}
+
+		if depth == 1 {
+			return checkPositionList(items, typ)
 		}
 
 		return nil
 	}
 
+	_, err := parsePosition(items)
+
+	return err
+}
+
+// parsePosition decodes a position: at least two numbers, none of them null.
+func parsePosition(items []json.RawMessage) ([]float64, error) {
 	if len(items) < 2 {
-		return invalid
+		return nil, invalidGeoJSON(`"coordinates" must hold positions of at least two numbers`)
 	}
 
-	for _, item := range items {
-		var number float64
-		if err := json.Unmarshal(item, &number); err != nil {
-			return invalid
+	position := make([]float64, len(items))
+
+	for i, item := range items {
+		var number *float64
+		if err := json.Unmarshal(item, &number); err != nil || number == nil {
+			return nil, invalidGeoJSON(`"coordinates" must hold positions of at least two numbers`)
+		}
+
+		position[i] = *number
+	}
+
+	return position, nil
+}
+
+// checkPositionList applies the length and closing rules of the geometry type to an array of
+// positions. An empty array stays valid: RFC 7946 allows empty geometries.
+func checkPositionList(positions []json.RawMessage, typ string) error {
+	if len(positions) == 0 {
+		return nil
+	}
+
+	switch typ {
+	case "LineString", "MultiLineString":
+		if len(positions) < 2 {
+			return invalidGeoJSON("a line must have at least two positions")
+		}
+	case "Polygon", "MultiPolygon":
+		if len(positions) < 4 {
+			return invalidGeoJSON("a polygon ring must have at least four positions")
+		}
+
+		var first, last []json.RawMessage
+		if json.Unmarshal(positions[0], &first) != nil || json.Unmarshal(positions[len(positions)-1], &last) != nil {
+			return invalidGeoJSON(`"coordinates" must hold positions of at least two numbers`)
+		}
+
+		a, errA := parsePosition(first)
+		b, errB := parsePosition(last)
+
+		if errA != nil || errB != nil || !slices.Equal(a, b) {
+			return invalidGeoJSON("a polygon ring must be closed")
 		}
 	}
 
