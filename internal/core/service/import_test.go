@@ -7,8 +7,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -260,6 +262,145 @@ func TestImportService_VerbatimOnAnotherServerKeepsEveryHash(t *testing.T) {
 		gh, err := eventsourcing.CanonicalHash(got[i])
 		require.NoError(t, err)
 		assert.Equal(t, wh, gh, "event %d", i)
+	}
+}
+
+func TestImportService_VerbatimStoresTheFileUnderTheKeyOfItsOwnAttachment(t *testing.T) {
+	src := newImportStack(t, 0, nil)
+	srcID, data := src.exported(t)
+
+	dst := newImportStack(t, 0, nil)
+	st := dst.confirm(t, dst.upload(t, data), inbound.ImportOptions{Mode: inbound.ImportVerbatim})
+	require.Equal(t, "DONE", st.State, st.ErrorMessage)
+	require.Equal(t, srcID, *st.IncidentID)
+
+	require.Equal(t, 1, dst.blobs.count())
+
+	for key := range readBundle(t, data).blobs {
+		assert.True(t, strings.HasPrefix(key, "incidents/"+srcID.String()+"/"), key)
+
+		rc, err := dst.blobs.Get(ctx(), key)
+		require.NoError(t, err, "the file is where the attachment says it is")
+		require.NoError(t, rc.Close())
+	}
+}
+
+// rewriteBundle writes a bundle again after change altered what the reader found in it, the way a
+// partner who builds a bundle by hand would.
+func rewriteBundle(t *testing.T, data []byte, change func(c *collector)) []byte {
+	t.Helper()
+
+	c := readBundle(t, data)
+	change(c)
+
+	var out bytes.Buffer
+
+	w, err := bundle.Codec{}.NewWriter(&out, true)
+	require.NoError(t, err)
+	require.NoError(t, w.WriteHeader(c.header))
+	require.NoError(t, w.WriteEvents(c.events))
+
+	for key, content := range c.blobs {
+		require.NoError(t, w.WriteBlob(
+			outbound.BundleBlob{StorageKey: key, ContentType: "image/png", Size: int64(len(content))},
+			bytes.NewReader(content),
+		))
+	}
+
+	require.NoError(t, w.Close())
+
+	return out.Bytes()
+}
+
+// renameKey makes the attachment events and the file of c use another storage key.
+func renameKey(t *testing.T, c *collector, from, to string, events bool) {
+	t.Helper()
+
+	c.blobs[to] = append([]byte(nil), c.blobs[from]...)
+	delete(c.blobs, from)
+
+	if !events {
+		return
+	}
+
+	for i, e := range c.events {
+		raw, ok := e.Data.(jsontext.Value)
+		require.True(t, ok)
+
+		c.events[i].Data = jsontext.Value(bytes.ReplaceAll(raw, []byte(from), []byte(to)))
+	}
+}
+
+func TestImportService_VerbatimRefusesAKeyThatIsNotOfItsOwnAttachment(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(t *testing.T, c *collector, own, victim string)
+	}{
+		{
+			name: "a file under the key of another incident's attachment",
+			change: func(t *testing.T, c *collector, own, victim string) {
+				t.Helper()
+				renameKey(t, c, own, victim, false)
+			},
+		},
+		{
+			name: "an attachment and its file under the key of another incident's attachment",
+			change: func(t *testing.T, c *collector, own, victim string) {
+				t.Helper()
+				renameKey(t, c, own, victim, true)
+			},
+		},
+		{
+			name: "a file that no attachment of the incident adds",
+			change: func(t *testing.T, c *collector, own, _ string) {
+				t.Helper()
+				renameKey(t, c, own, own[:strings.LastIndex(own, "/")+1]+uuid.NewString(), false)
+			},
+		},
+		{
+			name: "an attachment whose key is not derived from its own ID",
+			change: func(t *testing.T, c *collector, own, _ string) {
+				t.Helper()
+				renameKey(t, c, own, own[:strings.LastIndex(own, "/")+1]+uuid.NewString(), true)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// This server holds the incident and the file the bundle of another incident goes for.
+			s := newImportStack(t, 0, nil)
+			_, victim := seedExportIncident(t, s.exp, pngBytes)
+
+			src := newImportStack(t, 0, nil)
+			srcID, data := src.exported(t)
+
+			var own string
+			for key := range readBundle(t, data).blobs {
+				own = key
+			}
+
+			crafted := rewriteBundle(t, data, func(c *collector) {
+				// Whatever the bundle says, the file it sends is not what the victim stored.
+				c.blobs[own] = append([]byte("\x89PNG\r\n\x1a\n"), []byte("replaced by the bundle")...)
+				tc.change(t, c, own, victim)
+			})
+
+			st := s.confirm(t, s.upload(t, crafted), inbound.ImportOptions{Mode: inbound.ImportVerbatim})
+			require.Equal(t, "FAILED", st.State)
+			assert.Equal(t, "IMPORT_INVALID", st.ErrorCode, st.ErrorMessage)
+			assert.Nil(t, st.IncidentID)
+
+			rc, err := s.blobs.Get(ctx(), victim)
+			require.NoError(t, err, "the file of the other incident is still there")
+
+			got, err := io.ReadAll(rc)
+			require.NoError(t, err)
+			require.NoError(t, rc.Close())
+
+			assert.Equal(t, pngBytes, got, "and it was not replaced")
+			assert.Equal(t, 1, s.blobs.count(), "nothing was stored for %s", srcID)
+		})
 	}
 }
 

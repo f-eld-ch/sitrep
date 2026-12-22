@@ -13,6 +13,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/99designs/gqlgen/graphql/playground"
 	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"github.com/ravilushqa/otelgqlgen"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 	"go.opentelemetry.io/otel/attribute"
@@ -126,6 +127,20 @@ func WithOidc(oidcClient *auth.OIDCClient) Option { return WithEnforcer(oidcClie
 // Budget set to 5000 to allow that with headroom.
 const complexityBudget = 5000
 
+// maxGraphQLBodyBytes caps the request body of POST /api/v2/graphql. gqlgen reads the whole body
+// into memory before it parses it, so without a cap one logged-in user could make the process buffer
+// as much data as they care to send. 2 MiB is far above any operation the UI sends: its largest
+// document is under 3 KiB, and variables carrying a drawn geometry are the biggest legitimate payload.
+const maxGraphQLBodyBytes = 2 << 20
+
+// maxGraphQLQueryTokens caps the number of tokens the GraphQL parser reads from one operation.
+// The body limit alone is not enough: the parser builds an AST node per token and the validator
+// builds one error per unknown field, both before FixedComplexityLimit looks at the operation, so a
+// body of "{a a a ...}" within maxGraphQLBodyBytes would still make the process allocate a node and an
+// error for every field in it. The UI's largest operation, with the fragments it uses, is about 350
+// tokens, so 5000 leaves a wide margin for any operation that complexityBudget would let through.
+const maxGraphQLQueryTokens = 5000
+
 func WithGraphQLIntrospection() APIV2Option {
 	return func(c *apiV2Config) { c.introspection = true }
 }
@@ -173,6 +188,7 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 	cfg.Complexity.Incident.Messages = func(childComplexity int) int { return childComplexity + messageCost }
 	cfg.Complexity.Layer.Features = func(childComplexity int) int { return childComplexity + featureCost }
 	srv := handler.New(generated.NewExecutableSchema(cfg))
+	srv.SetParserTokenLimit(maxGraphQLQueryTokens)
 	srv.AddTransport(transport.POST{})
 	srv.Use(otelgqlgen.Middleware(otelgqlgen.WithInterceptResponseResultHandlerFunc(interceptResponseResult)))
 	srv.Use(extension.FixedComplexityLimit(complexityBudget))
@@ -194,7 +210,7 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 	})
 
 	apiv2 := s.router.Group("/api/v2", s.RequireLogin)
-	apiv2.POST("/graphql", echo.WrapHandler(srv))
+	apiv2.POST("/graphql", echo.WrapHandler(srv), middleware.BodyLimit(maxGraphQLBodyBytes))
 
 	if config.introspection {
 		apiv2.GET("/graphql/play", echo.WrapHandler(

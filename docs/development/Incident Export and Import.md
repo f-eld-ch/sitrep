@@ -213,6 +213,12 @@ Blobs follow the events in the bundle. Each blob is verified against its checksu
 its content type and accepted only if the type is allowed for uploads (`shared.IsAllowedAttachmentType`) and the
 size is within the limit. A blob that fails these checks is skipped with a warning; the import continues.
 
+A verbatim import keeps the storage keys of the bundle, so it only accepts the key `AttachFile` derives:
+`incidents/<incidentID>/<attachmentID>` of the imported incident and the attachment. An `AttachmentAdded` event
+with another key, or a blob whose key no `AttachmentAdded` event of the bundle names, fails the import with
+`IMPORT_INVALID`. Otherwise a bundle could replace, delete or (through the attachment) read a file of another
+incident on this server. A copy rebuilds every key and needs no such check.
+
 ### Waiting for the read models
 
 When everything is written, the job enters its own state `PROJECTING` and waits until the projector has applied what
