@@ -423,9 +423,9 @@ func (q *Queries) layerRowsToRM(rows []*projection.LayerRow, viewedIncidentID *u
 // Schadenplatz
 // ──────────────────────────────────────────────────────────────────────────────
 
-func (q *Queries) GetSchadenplatz(_ context.Context, id uuid.UUID) (*outbound.SchadenplatzRM, error) {
+func (q *Queries) GetSchadenplatz(ctx context.Context, id uuid.UUID) (*outbound.SchadenplatzRM, error) {
 	row := q.schadenplatz.Get(id)
-	if row == nil {
+	if row == nil || !q.canRead(ctx, shared.IncidentID(row.IncidentID)) {
 		return nil, shared.ErrNotFound
 	}
 
@@ -481,9 +481,9 @@ func (q *Queries) HasCasualtyRecords(_ context.Context, incidentID uuid.UUID) (b
 // Resource
 // ──────────────────────────────────────────────────────────────────────────────
 
-func (q *Queries) GetResource(_ context.Context, id uuid.UUID) (*outbound.ResourceRM, error) {
+func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (*outbound.ResourceRM, error) {
 	row := q.resources.Get(id)
-	if row == nil {
+	if row == nil || !q.canRead(ctx, shared.IncidentID(row.IncidentID)) {
 		return nil, shared.ErrNotFound
 	}
 
@@ -491,14 +491,16 @@ func (q *Queries) GetResource(_ context.Context, id uuid.UUID) (*outbound.Resour
 }
 
 func (q *Queries) ListResourcesForSchadenplatz(
-	_ context.Context,
+	ctx context.Context,
 	schadenplatzID uuid.UUID,
 ) ([]*outbound.ResourceRM, error) {
 	rows := q.resources.ForSchadenplatz(schadenplatzID)
 
 	out := make([]*outbound.ResourceRM, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, resourceRowToRM(row))
+		if q.canRead(ctx, shared.IncidentID(row.IncidentID)) {
+			out = append(out, resourceRowToRM(row))
+		}
 	}
 
 	return out, nil

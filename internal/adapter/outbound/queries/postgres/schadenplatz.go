@@ -25,7 +25,16 @@ func (q *Queries) GetSchadenplatz(ctx context.Context, id uuid.UUID) (*outbound.
 		return nil, shared.ErrNotFound
 	}
 
-	return rm, err
+	if err != nil {
+		return nil, err
+	}
+
+	// A Schadenplatz of an incident the caller cannot read looks like a missing one.
+	if !q.canRead(ctx, rm.IncidentID) {
+		return nil, shared.ErrNotFound
+	}
+
+	return rm, nil
 }
 
 func (q *Queries) ListSchadenplaetze(ctx context.Context, incidentID uuid.UUID) ([]*outbound.SchadenplatzRM, error) {

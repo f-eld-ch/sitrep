@@ -204,7 +204,7 @@ type LayerQueries interface {
 // SchadenplatzQueries is the driven port for Schadenplatz read-model access.
 type SchadenplatzQueries interface {
 	// GetSchadenplatz returns one Schadenplatz by ID.
-	// Returns ErrNotFound when it does not exist.
+	// Returns ErrNotFound when it does not exist or its incident is not readable.
 	GetSchadenplatz(ctx context.Context, id uuid.UUID) (*SchadenplatzRM, error)
 
 	// ListSchadenplaetze returns all non-merged Schadenplatz for an incident.
@@ -292,10 +292,11 @@ type ResourceRM struct {
 // ResourceQueries is the driven port for Resource read-model access.
 type ResourceQueries interface {
 	// GetResource returns one Resource by ID.
-	// Returns ErrNotFound when it does not exist.
+	// Returns ErrNotFound when it does not exist or its incident is not readable.
 	GetResource(ctx context.Context, id uuid.UUID) (*ResourceRM, error)
 
-	// ListResourcesForSchadenplatz returns all non-relieved resources for a Schadenplatz.
+	// ListResourcesForSchadenplatz returns all non-relieved resources for a Schadenplatz,
+	// leaving out those of an incident that is not readable.
 	ListResourcesForSchadenplatz(ctx context.Context, schadenplatzID uuid.UUID) ([]*ResourceRM, error)
 
 	// ListResourcesForIncident returns all resources for an incident and its direct children (including relieved).

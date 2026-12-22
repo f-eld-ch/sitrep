@@ -29,7 +29,16 @@ func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (*outbound.Reso
 		return nil, shared.ErrNotFound
 	}
 
-	return rm, err
+	if err != nil {
+		return nil, err
+	}
+
+	// A resource of an incident the caller cannot read looks like a missing one.
+	if !q.canRead(ctx, rm.IncidentID) {
+		return nil, shared.ErrNotFound
+	}
+
+	return rm, nil
 }
 
 func (q *Queries) ListResourcesForSchadenplatz(
@@ -88,6 +97,7 @@ func (q *Queries) ListResourcesForIncident(ctx context.Context, incidentID uuid.
 	return out, rows.Err()
 }
 
+// listResources returns the resources the query selects that belong to an incident the caller can read.
 func (q *Queries) listResources(ctx context.Context, query string, arg string) ([]*outbound.ResourceRM, error) {
 	rows, err := q.db.QueryContext(ctx, query, arg)
 	if err != nil {
@@ -95,7 +105,7 @@ func (q *Queries) listResources(ctx context.Context, query string, arg string) (
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []*outbound.ResourceRM
+	var all []*outbound.ResourceRM
 
 	for rows.Next() {
 		rm, err := scanSQLiteResource(rows)
@@ -103,10 +113,35 @@ func (q *Queries) listResources(ctx context.Context, query string, arg string) (
 			return nil, err
 		}
 
-		out = append(out, rm)
+		all = append(all, rm)
 	}
 
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// The connection of the result set goes back to the pool before the access check asks for another one:
+	// checking while it is held lets concurrent calls take every connection and wait for each other.
+	_ = rows.Close()
+
+	var out []*outbound.ResourceRM
+
+	// The resources of one Schadenplatz share an incident: ask the access check once per incident.
+	readable := map[uuid.UUID]bool{}
+
+	for _, rm := range all {
+		ok, checked := readable[rm.IncidentID]
+		if !checked {
+			ok = q.canRead(ctx, rm.IncidentID)
+			readable[rm.IncidentID] = ok
+		}
+
+		if ok {
+			out = append(out, rm)
+		}
+	}
+
+	return out, nil
 }
 
 func scanSQLiteResource(s incidentScanner) (*outbound.ResourceRM, error) {
