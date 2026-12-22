@@ -202,6 +202,10 @@ func (s *IncidentService) CreateIncidentWithParentMode(
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		if parentID != nil {
+			if err := s.requireWritableParent(ctx, actor, *parentID); err != nil {
+				return err
+			}
+
 			release, err := s.lockHierarchy(ctx)
 			if err != nil {
 				return err
@@ -374,10 +378,19 @@ func (s *IncidentService) UpdateIncident(
 		}
 
 		if divisions != nil {
-			// pre-generate IDs for new divisions
+			// Only an empty id creates a division, and the server generates its id. An id the
+			// caller names must already belong to this incident: the read models key divisions
+			// by id alone, so an id taken from another incident (or derived, like the message map
+			// division's) would overwrite or remove that incident's division.
 			for i := range divisions {
 				if divisions[i].ID == (shared.DivisionID{}) {
 					divisions[i].ID = shared.DivisionID(s.ids.New())
+
+					continue
+				}
+
+				if _, ok := inc.Division(divisions[i].ID); !ok {
+					return shared.ValidationError{Field: "division.id", Message: "unknown division"}
 				}
 			}
 
@@ -743,7 +756,8 @@ func (s *IncidentService) LinkIncidentParent(
 
 // LinkImportedIncident links an incident that was just imported under a parent. The importer is
 // not checked against the child: its access grants are written in the same step and the access
-// read model has not caught up yet. The caller has checked the importer's right to import.
+// read model has not caught up yet. Nor is it checked against the parent. The caller has checked
+// the importer's right to import.
 func (s *IncidentService) LinkImportedIncident(
 	ctx context.Context,
 	childID, parentID shared.IncidentID,
@@ -792,6 +806,10 @@ func (s *IncidentService) linkParentAt(
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		if checkAccess {
 			if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
+				return err
+			}
+
+			if err := s.requireWritableParent(ctx, actor, parentID); err != nil {
 				return err
 			}
 		}
@@ -968,6 +986,25 @@ func (s *IncidentService) writeIncident(
 // without an IncidentHierarchyGuard: the two-level rule cannot be checked across streams then,
 // so the link is refused instead of being written unchecked.
 var errNoHierarchyGuard = errors.New("incident hierarchy guard is not configured")
+
+// requireWritableParent checks that the actor may write to the incident they attach a child to:
+// the parent's map shows the layers, features and resources of every child, so a link changes the
+// parent. It runs before anything of the parent is loaded, and a parent the actor may not write to
+// is reported exactly like one that does not exist (same sentinel and same text as the repository
+// gives), so the answer does not tell whether the id names an incident, nor whether it is deleted
+// or already a child.
+func (s *IncidentService) requireWritableParent(
+	ctx context.Context,
+	actor identity.Actor,
+	parentID shared.IncidentID,
+) error {
+	err := requireIncidentAccess(ctx, s.access, actor, parentID, access.IncidentWrite)
+	if errors.Is(err, shared.ErrForbidden) {
+		return fmt.Errorf("incident repository load %s: %w", parentID, shared.ErrNotFound)
+	}
+
+	return err
+}
 
 func (s *IncidentService) requireValidParent(ctx context.Context, childID, parentID shared.IncidentID) error {
 	if s.hierarchy == nil {

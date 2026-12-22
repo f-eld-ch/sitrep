@@ -650,3 +650,41 @@ func TestInitializeDefaultAccessRejectsInvalidInput(t *testing.T) {
 		[]access.Grant{{Principal: userPrincipal("u"), Role: access.Role("bogus")}}, admin)
 	require.ErrorIs(t, err, shared.ErrInvalidInput)
 }
+
+// The default-access template is only for the default-access commands: the incident commands must
+// not reach it, even though its open_operational mode lets everybody pass the incident check.
+func TestIncidentAccessCommandsRefuseTheDefaultAccessTemplate(t *testing.T) {
+	ctx := context.Background()
+	f := newAccessFixture(ctx, t)
+	admin := identity.Actor{Sub: accessAdmin}
+	templateID := shared.IncidentID(access.DefaultAccessTemplateID)
+
+	_, err := f.svc.InitializeDefaultAccess(ctx, access.OpenOperational, nil, admin)
+	require.NoError(t, err)
+	f.catchUp(ctx)
+
+	for _, actor := range []identity.Actor{{Sub: "outsider"}, admin} {
+		t.Run(actor.Sub, func(t *testing.T) {
+			err := f.svc.GrantIncidentRole(ctx, templateID, userPrincipal(actor.Sub), access.Owner, actor)
+			require.ErrorIs(t, err, shared.ErrNotFound)
+
+			err = f.svc.GrantIncidentRole(ctx, templateID, userPrincipal(actor.Sub), access.Viewer, actor)
+			require.ErrorIs(t, err, shared.ErrNotFound)
+
+			err = f.svc.RevokeIncidentRole(ctx, templateID, userPrincipal(accessAdmin), access.Owner, actor)
+			require.ErrorIs(t, err, shared.ErrNotFound)
+
+			_, err = f.svc.ChangeIncidentAccessMode(ctx, templateID, access.Restricted, actor)
+			require.ErrorIs(t, err, shared.ErrNotFound)
+		})
+	}
+
+	template := f.loadIncident(ctx, templateID)
+	assert.Equal(t, access.OpenOperational, template.Mode())
+	assert.Empty(t, template.Grants(), "the template must not have changed")
+
+	// The default-access commands still work for the system admin.
+	res, err := f.svc.GrantDefaultRole(ctx, userPrincipal("u"), access.Editor, admin)
+	require.NoError(t, err)
+	assert.Equal(t, []access.Grant{{Principal: userPrincipal("u"), Role: access.Editor}}, res.Grants)
+}

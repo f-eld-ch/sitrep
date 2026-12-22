@@ -174,6 +174,9 @@ func TestIncidentServiceCreateWithParentAndExplicitMode(t *testing.T) {
 
 	parent, err := s.svc.CreateIncident(ctx(), "Regional", nil, nil, nil, testActor)
 	require.NoError(t, err)
+	// A child can only be attached once the parent's access is projected: the actor needs to be
+	// seen to hold the right to write on it.
+	s.catchUp()
 
 	child, err := s.svc.CreateIncidentWithParent(ctx(), "Municipal", nil, nil, nil, &parent.IncidentID, testActor)
 	require.NoError(t, err)
@@ -274,6 +277,7 @@ func TestIncidentServiceUnlinkIncidentParentGuards(t *testing.T) {
 
 		parent, err := s.svc.CreateIncident(ctx(), "Regional", nil, nil, nil, testActor)
 		require.NoError(t, err)
+		s.catchUp()
 		child, err := s.svc.CreateIncidentWithParent(ctx(), "Municipal", nil, nil, nil, &parent.IncidentID, testActor)
 		require.NoError(t, err)
 		s.catchUp()
@@ -298,6 +302,7 @@ func TestIncidentServiceUnlinkIncidentParentGuards(t *testing.T) {
 
 		parent, err := s.svc.CreateIncident(ctx(), "Regional", nil, nil, nil, testActor)
 		require.NoError(t, err)
+		s.catchUp()
 		child, err := s.svc.CreateIncidentWithParent(ctx(), "Municipal", nil, nil, nil, &parent.IncidentID, testActor)
 		require.NoError(t, err)
 		s.catchUp()
@@ -315,6 +320,7 @@ func TestIncidentServiceLinkRejectsCycles(t *testing.T) {
 
 	a, err := s.svc.CreateIncident(ctx(), "A", nil, nil, nil, testActor)
 	require.NoError(t, err)
+	s.catchUp()
 	b, err := s.svc.CreateIncidentWithParent(ctx(), "B", nil, nil, nil, &a.IncidentID, testActor)
 	require.NoError(t, err)
 	s.catchUp()
