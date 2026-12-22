@@ -1,3 +1,28 @@
+## [unreleased]
+
+### ⛰️  Features
+
+- *(tour)* Add the tour of the incident dashboard ([#2293](https://github.com/f-eld-ch/sitrep/issues/2293)) - ([6eeeffc](https://github.com/f-eld-ch/sitrep/commit/6eeeffc57231457394e05df6950058550f9c4841))
+- *(tour)* Add the tour of the incident list ([#2291](https://github.com/f-eld-ch/sitrep/issues/2291)) - ([1c25c89](https://github.com/f-eld-ch/sitrep/commit/1c25c89f63a01eb146abdb22473989c728975939))
+
+### 🐛 Bug Fixes
+
+- *(incident)* Require owner or manager rights to grant gated roles ([#2310](https://github.com/f-eld-ch/sitrep/issues/2310)) - ([ec19b98](https://github.com/f-eld-ch/sitrep/commit/ec19b98b105573d3e229edd022f7f122b2fe8334))
+- *(incident)* Count group owners when restricting an open incident ([#2309](https://github.com/f-eld-ch/sitrep/issues/2309)) - ([1315bfa](https://github.com/f-eld-ch/sitrep/commit/1315bfa4a1d1e40f7f3e9e0dde730222b7238750))
+- *(incident)* Validate the format of access subjects and principal ids ([#2306](https://github.com/f-eld-ch/sitrep/issues/2306)) - ([d43df24](https://github.com/f-eld-ch/sitrep/commit/d43df244f1a2471fa7e8d22975d9439c2532a6af))
+- *(server)* Bound GraphQL requests and validate import keys and geometry ([#2311](https://github.com/f-eld-ch/sitrep/issues/2311)) - ([e79357f](https://github.com/f-eld-ch/sitrep/commit/e79357f9f1ff73d13c773debd42c59a17cf8fa18))
+- *(service)* Check scope of referenced ids and parents ([#2308](https://github.com/f-eld-ch/sitrep/issues/2308)) - ([99242b4](https://github.com/f-eld-ch/sitrep/commit/99242b401d4ac9aaa34801f3d6f21f30a182560f))
+- *(tour)* Drop the waitForElement timeout of driver.js ([#2294](https://github.com/f-eld-ch/sitrep/issues/2294)) - ([23a72ea](https://github.com/f-eld-ch/sitrep/commit/23a72ea6278f66576f4788a5599a794b018e404c))
+
+### ⚙️  Other
+
+- *(deps)* Bump maplibre-gl from 6.22.0 to 6.23.1 in /ui ([#2298](https://github.com/f-eld-ch/sitrep/issues/2298)) - ([d916f4d](https://github.com/f-eld-ch/sitrep/commit/d916f4d6cb9a34310a9048f5fd1410d683e7c3cf))
+- *(deps)* Bump github.com/vektah/gqlparser/v2 from 2.5.66 to 2.5.67 ([#2296](https://github.com/f-eld-ch/sitrep/issues/2296)) - ([ff94e4f](https://github.com/f-eld-ch/sitrep/commit/ff94e4fcfa2ba1adaad8025d294a287535cd02b8))
+- *(deps)* Bump react-i18next from 18.0.3 to 18.0.4 in /ui ([#2299](https://github.com/f-eld-ch/sitrep/issues/2299)) - ([1d80cc9](https://github.com/f-eld-ch/sitrep/commit/1d80cc937ac269437f30f3790338feb6ddddb554))
+- *(deps)* Bump @apollo/client from 4.3.11 to 4.3.12 in /ui ([#2301](https://github.com/f-eld-ch/sitrep/issues/2301)) - ([6566e4b](https://github.com/f-eld-ch/sitrep/commit/6566e4b34fe70437cefbe78e44a54961b93f98a9))
+- *(deps)* Bump i18next from 27.2.15 to 27.2.16 in /ui ([#2300](https://github.com/f-eld-ch/sitrep/issues/2300)) - ([b91b875](https://github.com/f-eld-ch/sitrep/commit/b91b875470e6fb63efc8f9154f79a90dcb11f6a1))
+
+
 ## [26.12.4](https://github.com/f-eld-ch/sitrep/compare/v26.12.3..v26.12.4) - 2026-12-21
 
 ### ⛰️  Features
