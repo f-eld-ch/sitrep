@@ -10,7 +10,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: chainguard-actions/actions-create-github-app-token@cfc9fdc276c7cea3de8b4309c0f8f507a373e769 # v3.4.0
+      - uses: chainguard-actions/actions-create-github-app-token@11c2173ca040a75211c71905a0703f0e1be86385 # v3.5.0
         id: app-token
         with:
           app-id: ${{ vars.CHANGELOG_APP_ID }}
