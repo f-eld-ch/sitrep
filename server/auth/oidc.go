@@ -5,8 +5,11 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +36,7 @@ type OIDCClient struct {
 	secureCookie *securecookie.SecureCookie
 	users        outbound.UserRepository
 	bootstrap    func(context.Context, string, identity.Actor) error
+	userIDClaim  string
 }
 
 // WithUserRepository attaches a UserRepository so profiles are upserted on login.
@@ -101,7 +105,50 @@ func ParseScopes(raw string) ([]string, error) {
 type OIDCOption func(*oidcSettings)
 
 type oidcSettings struct {
-	scopes []string
+	scopes      []string
+	userIDClaim string
+}
+
+// DefaultUserIDClaim is the ID token claim that identifies a user unless the deployment names another one.
+const DefaultUserIDClaim = "sub"
+
+// maxSafeInteger is 2^53, the first integer a float64 (how JSON numbers are decoded) cannot tell from its successor.
+// Claims at or above it are refused: 2^53 and 2^53+1 decode to the same value.
+const maxSafeInteger = 1 << 53
+
+// WithUserIDClaim sets the ID token claim that holds the user identifier. Without it, the standard sub claim is used.
+// A token without the claim, or with a claim that is not a non-empty string or an integer, is refused at login.
+func WithUserIDClaim(claim string) OIDCOption {
+	return func(s *oidcSettings) {
+		if c := strings.TrimSpace(claim); c != "" {
+			s.userIDClaim = c
+		}
+	}
+}
+
+// userIDFrom returns the user identifier of the ID token claims: the configured claim, or sub by default.
+func (o *OIDCClient) userIDFrom(claims *oidc.IDTokenClaims) (string, error) {
+	if o.userIDClaim == "" || o.userIDClaim == DefaultUserIDClaim {
+		if claims.Subject == "" {
+			return "", errors.New("the ID token has no sub claim")
+		}
+
+		return claims.Subject, nil
+	}
+
+	switch v := claims.Claims[o.userIDClaim].(type) {
+	case string:
+		if v = strings.TrimSpace(v); v != "" {
+			return v, nil
+		}
+	case float64:
+		// JSON numbers arrive as float64: from 2^53 on distinct integers collapse into one value.
+		if v == math.Trunc(v) && math.Abs(v) < maxSafeInteger {
+			return strconv.FormatInt(int64(v), 10), nil
+		}
+	}
+
+	return "", fmt.Errorf("the ID token has no usable %q claim", o.userIDClaim)
 }
 
 // WithScopes sets the scopes requested at login. Without it, DefaultOIDCScopes are used. An empty list is ignored.
@@ -120,7 +167,7 @@ func NewOIDC(
 	var err error
 
 	defaults, _ := ParseScopes(DefaultOIDCScopes)
-	settings := oidcSettings{scopes: defaults}
+	settings := oidcSettings{scopes: defaults, userIDClaim: DefaultUserIDClaim}
 
 	for _, opt := range opts {
 		opt(&settings)
@@ -132,6 +179,7 @@ func NewOIDC(
 	o := &OIDCClient{
 		logger:       slog.Default().WithGroup("oidc_client"),
 		secureCookie: s,
+		userIDClaim:  settings.userIDClaim,
 	}
 	// enable outgoing request logging
 	client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
@@ -187,6 +235,28 @@ func (o *OIDCClient) marshalUserinfo(
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 
 			return
+		}
+
+		// Refuse the login before any cookie is set, whether or not profiles are stored.
+		if tokens.IDTokenClaims == nil {
+			o.logger.WarnContext(r.Context(), "no ID token claims found in callback")
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		userID, idErr := o.userIDFrom(tokens.IDTokenClaims)
+		if idErr != nil {
+			o.logger.WarnContext(r.Context(), "failed to read user id from id_token",
+				slog.String("claim", o.userIDClaim), slog.String("error", idErr.Error()))
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		if info != nil {
+			// The userinfo endpoint reports sub; the user is known by the configured claim of the ID token instead.
+			info.Subject = userID
 		}
 
 		if tokens.AccessToken != "" {
@@ -408,6 +478,9 @@ func (o *OIDCClient) userInfoFrom(c *echo.Context) (*UserInfo, error) {
 
 		idToken = tokens.IDToken
 
+		// parse into fresh claims: a claim the refreshed token omits must not survive from the old token
+		claims = &oidc.IDTokenClaims{}
+
 		_, err = oidc.ParseToken(idToken, claims)
 		if err != nil {
 			o.logger.Error("failed to parse id_token", slog.String("error", err.Error()))
@@ -435,9 +508,17 @@ func (o *OIDCClient) userInfoFrom(c *echo.Context) (*UserInfo, error) {
 		}
 	}
 
+	userID, err := o.userIDFrom(claims)
+	if err != nil {
+		o.logger.ErrorContext(c.Request().Context(), "failed to read user id from id_token",
+			slog.String("claim", o.userIDClaim), slog.String("error", err.Error()))
+
+		return nil, ErrUnauthorized
+	}
+
 	return &UserInfo{
 		Name:              claims.Name,
-		User:              claims.Subject,
+		User:              userID,
 		Email:             claims.Email,
 		PreferredUsername: claims.PreferredUsername,
 		IDToken:           idToken,

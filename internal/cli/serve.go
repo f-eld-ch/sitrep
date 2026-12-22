@@ -67,6 +67,13 @@ var serveConfigOptions = []configOption{
 			"SSO session; leave it out if the provider refuses it, the session then ends with the ID token or the SSO session",
 		"OIDC_SCOPES",
 	),
+	stringOption(
+		"oidc-user-id-claim",
+		auth.DefaultUserIDClaim,
+		"ID token claim that identifies a user, sub by default. Changing it later makes existing users unknown, because "+
+			"their roles and authorship are stored under the old identifier",
+		"OIDC_USER_ID_CLAIM",
+	),
 	stringOption("oidc-redirect-url", "", "OIDC redirect URL", "OIDC_REDIRECT_URL", "OAUTH2_PROXY_REDIRECT_URL"),
 	stringOption("cookie-key", "", "Cookie signing key", "COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY"),
 	boolOption(
@@ -414,6 +421,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			v.GetString("oidc-redirect-url"),
 			deriveCookieKey(v.GetString("cookie-key")),
 			auth.WithScopes(scopes),
+			auth.WithUserIDClaim(v.GetString("oidc-user-id-claim")),
 		)
 		if err != nil {
 			slog.ErrorContext(ctx, "failed to create OIDC client", slog.String("error", err.Error()))
