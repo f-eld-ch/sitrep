@@ -58,19 +58,117 @@ func validateGeoJSON(geoJSON []byte) error {
 		return err
 	}
 
-	// Decoding into a map matches the member name exactly, as PostgreSQL and GeoJSON readers do.
+	return checkGeoJSONObject(geoJSON, kindAny)
+}
+
+// objectKind says which GeoJSON objects are allowed at a position of the document.
+type objectKind int
+
+const (
+	kindAny      objectKind = iota // geometry, Feature or FeatureCollection (top level)
+	kindGeometry                   // geometry only (Feature.geometry, GeometryCollection members)
+	kindFeature                    // Feature only (FeatureCollection members)
+)
+
+// coordinateDepth is how many array levels surround the positions of each geometry type.
+var coordinateDepth = map[string]int{
+	"Point": 0, "MultiPoint": 1, "LineString": 1,
+	"MultiLineString": 2, "Polygon": 2, "MultiPolygon": 3,
+}
+
+// checkGeoJSONObject checks the type of a GeoJSON object and the members that type requires,
+// recursively. Decoding into a map matches member names exactly, as PostgreSQL and GeoJSON
+// readers do.
+func checkGeoJSONObject(raw json.RawMessage, kind objectKind) error {
+	invalid := invalidGeoJSON("must be a GeoJSON geometry, Feature or FeatureCollection")
+
 	var doc map[string]json.RawMessage
-	if err := json.Unmarshal(geoJSON, &doc); err != nil || !isGeoJSONType(doc["type"]) {
-		return invalidGeoJSON("must be a GeoJSON geometry, Feature or FeatureCollection")
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return invalid
+	}
+
+	var typ string
+	if err := json.Unmarshal(doc["type"], &typ); err != nil || !geoJSONTypes[typ] {
+		return invalid
+	}
+
+	_, isGeometry := coordinateDepth[typ]
+	isGeometry = isGeometry || typ == "GeometryCollection"
+
+	switch {
+	case kind == kindGeometry && !isGeometry, kind == kindFeature && typ != "Feature":
+		return invalid
+	}
+
+	switch typ {
+	case "Feature":
+		geometry, ok := doc["geometry"]
+		if !ok {
+			return invalidGeoJSON(`a Feature must have a "geometry" member`)
+		}
+
+		if string(bytes.TrimSpace(geometry)) == "null" {
+			return nil
+		}
+
+		return checkGeoJSONObject(geometry, kindGeometry)
+	case "FeatureCollection":
+		return checkGeoJSONMembers(doc["features"], "features", kindFeature)
+	case "GeometryCollection":
+		return checkGeoJSONMembers(doc["geometries"], "geometries", kindGeometry)
+	}
+
+	return checkCoordinates(doc["coordinates"], coordinateDepth[typ])
+}
+
+// checkGeoJSONMembers checks that raw is an array of GeoJSON objects of the given kind.
+func checkGeoJSONMembers(raw json.RawMessage, name string, kind objectKind) error {
+	var members []json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil || members == nil {
+		return invalidGeoJSON(fmt.Sprintf("%q must be an array", name))
+	}
+
+	for _, member := range members {
+		if err := checkGeoJSONObject(member, kind); err != nil {
+			return err
+		}
 	}
 
 	return nil
 }
 
-func isGeoJSONType(raw json.RawMessage) bool {
-	var typ string
+// checkCoordinates checks that raw is nested arrays of the given depth whose innermost arrays
+// are positions of at least two numbers.
+func checkCoordinates(raw json.RawMessage, depth int) error {
+	invalid := invalidGeoJSON(`"coordinates" must hold positions of at least two numbers`)
 
-	return json.Unmarshal(raw, &typ) == nil && geoJSONTypes[typ]
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil || items == nil {
+		return invalid
+	}
+
+	if depth > 0 {
+		for _, item := range items {
+			if err := checkCoordinates(item, depth-1); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	if len(items) < 2 {
+		return invalid
+	}
+
+	for _, item := range items {
+		var number float64
+		if err := json.Unmarshal(item, &number); err != nil {
+			return invalid
+		}
+	}
+
+	return nil
 }
 
 // checkJSONLexemes walks JSON text that is already known to be well-formed and refuses what
