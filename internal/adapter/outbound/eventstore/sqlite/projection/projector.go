@@ -280,6 +280,22 @@ func (p *Projector) runRetentionOnce(ctx context.Context) (err error) {
 		return nil
 	}
 
+	// A flag that is still set belongs to an earlier archive whose rebuild did not finish. Retention must not
+	// run over it: a pass that archives nothing would clear the flag and drop that obligation. Rebuild first;
+	// while that fails, retention waits.
+	pending, err := p.rebuildPending(ctx)
+	if err != nil {
+		return err
+	}
+
+	if pending {
+		p.log.WarnContext(ctx, "retention waits for a pending rebuild of the read models")
+
+		if err := p.initCheckpoints(ctx); err != nil {
+			return fmt.Errorf("pending rebuild before retention: %w", err)
+		}
+	}
+
 	// The archive commits inside runRetention and the rebuild it makes necessary comes after. Record the
 	// obligation first: a rebuild that fails, or a process that stops in between, would otherwise leave
 	// archived incidents in the read models with nothing that says a rebuild is due.
@@ -479,6 +495,30 @@ func (p *Projector) setRebuildRequired(ctx context.Context, required bool) error
 	}
 
 	return nil
+}
+
+// rebuildPending reports whether the rebuild flag of any handler is set.
+func (p *Projector) rebuildPending(ctx context.Context) (bool, error) {
+	for _, h := range p.handlers {
+		var required bool
+
+		err := p.read.QueryRowContext(ctx,
+			`SELECT rebuild_required FROM eventsourcing_projection_checkpoint WHERE name = ?`,
+			h.Name()).Scan(&required)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+
+		if err != nil {
+			return false, fmt.Errorf("read rebuild_required of %s: %w", h.Name(), err)
+		}
+
+		if required {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }
 
 func (p *Projector) initCheckpoints(ctx context.Context) (err error) {

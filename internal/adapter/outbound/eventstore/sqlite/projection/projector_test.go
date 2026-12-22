@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -629,4 +630,78 @@ func TestProjector_FailedRebuildAfterRetentionIsRepeatedOnRestart(t *testing.T) 
 
 	assert.False(t, rebuildRequired(t, read, handler.Name()), "the rebuild that succeeds clears the flag")
 	assert.Equal(t, "restricted", accessMode(t, read, incident), "and the read model is the replayed history")
+}
+
+// A retention pass that archives nothing clears the flags it set itself, not one that an earlier pass left
+// behind with a rebuild that failed. Without a restart in between, the later pass must neither clear the flag
+// nor archive over the pending rebuild.
+func TestProjector_NoOpRetentionDoesNotClearPendingRebuild(t *testing.T) {
+	read, write := openTestDB(t)
+	incident := accessHistory(t, write)
+
+	handler := projection.NewAccessHandler(write)
+	badEvent := uuid.New()
+	archived := make(chan struct{})
+	inserted := make(chan struct{})
+
+	var calls atomic.Int32
+
+	retention := func(context.Context) (bool, error) {
+		if calls.Add(1) > 1 {
+			return false, nil // every later pass finds nothing to archive
+		}
+
+		close(archived)
+		<-inserted // the archive has run; the test appends what the rebuild cannot apply
+
+		return true, nil
+	}
+
+	proj, _ := newProjector(t, read, write, []projection.Handler{handler}, projection.WithRetention(retention))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	done := make(chan error, 1)
+
+	go func() { done <- proj.Run(ctx) }()
+
+	select {
+	case <-archived:
+	case <-time.After(10 * time.Second):
+		require.FailNow(t, "retention did not run")
+	}
+
+	insertRawEvent(t, write, "AccessGroup", badEvent, 1, "GroupCreated", `{"name":1}`)
+	close(inserted)
+
+	require.Eventually(
+		t,
+		func() bool { return rebuildRequired(t, read, handler.Name()) },
+		10*time.Second,
+		10*time.Millisecond,
+	)
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+	require.True(t, rebuildRequired(t, read, handler.Name()))
+
+	// The next retention pass, same process: the rebuild still fails, so retention waits and the flag stands.
+	require.Error(t, proj.RunRetentionOnce(t.Context()))
+	assert.EqualValues(t, 1, calls.Load(), "retention does not run over a pending rebuild")
+	assert.True(t, rebuildRequired(t, read, handler.Name()), "a pass that did not set the flag does not clear it")
+
+	// The restart, with the cause gone, rebuilds although the version is current.
+	_, err := write.ExecContext(t.Context(), `DELETE FROM eventsourcing_events WHERE stream_id = ?`, badEvent.String())
+	require.NoError(t, err)
+
+	_, err = write.ExecContext(t.Context(),
+		`UPDATE readmodel_incident_access_mode SET mode = 'open' WHERE incident_id = ?`, incident.String())
+	require.NoError(t, err)
+
+	restarted, _ := newProjector(t, read, write, []projection.Handler{projection.NewAccessHandler(write)})
+	require.NoError(t, restarted.CatchUp(t.Context()))
+
+	assert.False(t, rebuildRequired(t, read, handler.Name()))
+	assert.Equal(t, "restricted", accessMode(t, read, incident))
 }
