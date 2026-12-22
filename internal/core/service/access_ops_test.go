@@ -274,6 +274,225 @@ func TestGrantIncidentRoleGroupGuards(t *testing.T) {
 	})
 }
 
+// TestGrantIncidentRoleGatedRoles checks that on an incident with an owner the Owner and Manager
+// roles, which carry the policy-gated delete and export actions, are only handed out by someone
+// who holds that action, while Editor and Viewer stay open to everyone on an open incident.
+func TestGrantIncidentRoleGatedRoles(t *testing.T) {
+	ctx := context.Background()
+	manager := access.Grant{Principal: userPrincipal("manager"), Role: access.Manager}
+	editor := access.Grant{Principal: userPrincipal("editor"), Role: access.Editor}
+	viewer := access.Grant{Principal: userPrincipal("viewer"), Role: access.Viewer}
+
+	tests := []struct {
+		name    string
+		mode    access.IncidentMode
+		actor   string
+		role    access.Role
+		wantErr error
+	}{
+		{"open: stranger grants self Manager", access.OpenOperational, "stranger", access.Manager, shared.ErrForbidden},
+		{"open: editor grants self Manager", access.OpenOperational, "editor", access.Manager, shared.ErrForbidden},
+		{"open: viewer grants self Manager", access.OpenOperational, "viewer", access.Manager, shared.ErrForbidden},
+		{"open: stranger grants self Owner", access.OpenOperational, "stranger", access.Owner, shared.ErrForbidden},
+		{"open: stranger grants self Editor", access.OpenOperational, "stranger", access.Editor, nil},
+		{"open: stranger grants self Viewer", access.OpenOperational, "stranger", access.Viewer, nil},
+		{"open: manager grants Manager", access.OpenOperational, "manager", access.Manager, nil},
+		{"open: manager grants Owner", access.OpenOperational, "manager", access.Owner, shared.ErrForbidden},
+		{"open: owner grants Manager", access.OpenOperational, accessOwner, access.Manager, nil},
+		{"open: owner grants Owner", access.OpenOperational, accessOwner, access.Owner, nil},
+		{
+			"restricted: stranger grants self Manager",
+			access.Restricted,
+			"stranger",
+			access.Manager,
+			shared.ErrForbidden,
+		},
+		{"restricted: manager grants Manager", access.Restricted, "manager", access.Manager, nil},
+		{"restricted: manager grants Owner", access.Restricted, "manager", access.Owner, shared.ErrForbidden},
+		{"restricted: owner grants Manager", access.Restricted, accessOwner, access.Manager, nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAccessFixture(ctx, t)
+			id := f.seedIncident(ctx, tt.mode, new(accessOwner), manager, editor, viewer)
+			target := userPrincipal("target")
+
+			err := f.svc.GrantIncidentRole(ctx, id, target, tt.role, identity.Actor{Sub: tt.actor})
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			assert.Equal(t, tt.wantErr == nil, f.loadIncident(ctx, id).HasRole(target, tt.role))
+		})
+	}
+
+	t.Run("a refused self-grant does not open export", func(t *testing.T) {
+		f := newAccessFixture(ctx, t)
+		id := f.seedIncident(ctx, access.OpenOperational, new(accessOwner))
+		checker := inmem.NewIncidentAccessChecker(f.handler)
+
+		err := f.svc.GrantIncidentRole(
+			ctx,
+			id,
+			userPrincipal("stranger"),
+			access.Manager,
+			identity.Actor{Sub: "stranger"},
+		)
+		require.ErrorIs(t, err, shared.ErrForbidden)
+		f.catchUp(ctx)
+
+		can, err := checker.Can(ctx, "stranger", id, access.IncidentExport)
+		require.NoError(t, err)
+		assert.False(t, can, "an outsider must not reach export by granting themselves Manager")
+
+		// The owner can hand the role out, and then the new manager may export.
+		require.NoError(t, f.svc.GrantIncidentRole(
+			ctx, id, userPrincipal("stranger"), access.Manager, identity.Actor{Sub: accessOwner}))
+		f.catchUp(ctx)
+
+		can, err = checker.Can(ctx, "stranger", id, access.IncidentExport)
+		require.NoError(t, err)
+		assert.True(t, can)
+	})
+
+	t.Run("a member of a Manager group may grant Manager", func(t *testing.T) {
+		f := newAccessFixture(ctx, t)
+		adminActor := identity.Actor{Sub: accessAdmin}
+
+		groupID, err := f.svc.CreateAccessGroup(ctx, "Staff", "", adminActor)
+		require.NoError(t, err)
+		require.NoError(t, f.svc.AddGroupMember(ctx, groupID, "member", adminActor))
+
+		group := access.Grant{
+			Principal: access.Principal{Kind: access.GroupPrincipal, ID: groupID.String()},
+			Role:      access.Manager,
+		}
+		id := f.seedIncident(ctx, access.OpenOperational, new(accessOwner), group)
+
+		require.NoError(t, f.svc.GrantIncidentRole(
+			ctx, id, userPrincipal("target"), access.Manager, identity.Actor{Sub: "member"}))
+		assert.True(t, f.loadIncident(ctx, id).HasRole(userPrincipal("target"), access.Manager))
+	})
+
+	t.Run("an open incident without an owner stays claimable", func(t *testing.T) {
+		f := newAccessFixture(ctx, t)
+		id := f.seedIncident(ctx, access.OpenOperational, nil)
+
+		require.NoError(t, f.svc.GrantIncidentRole(
+			ctx, id, userPrincipal("stranger"), access.Manager, identity.Actor{Sub: "stranger"}))
+		assert.True(t, f.loadIncident(ctx, id).HasRole(userPrincipal("stranger"), access.Manager))
+	})
+}
+
+// Granting a role replaces the roles the principal holds, so granting a lower role to an owner
+// takes ownership away. That needs the same right as revoking Owner.
+func TestGrantIncidentRoleToAnOwner(t *testing.T) {
+	ctx := context.Background()
+	viewer := access.Grant{Principal: userPrincipal("viewer"), Role: access.Viewer}
+	manager := access.Grant{Principal: userPrincipal("manager"), Role: access.Manager}
+	owner2 := access.Grant{Principal: userPrincipal("owner2"), Role: access.Owner}
+
+	tests := []struct {
+		name      string
+		mode      access.IncidentMode
+		actor     string
+		principal string
+		role      access.Role
+		wantErr   error
+		wantOwner bool
+	}{
+		{
+			"manager may not demote a co-owner to viewer", access.Restricted, "manager", "owner2", access.Viewer,
+			shared.ErrForbidden, true,
+		},
+		{
+			"manager may not demote a co-owner to manager", access.Restricted, "manager", "owner2", access.Manager,
+			shared.ErrForbidden, true,
+		},
+		{
+			"manager may not demote the last owner either", access.Restricted, "manager", accessOwner, access.Viewer,
+			shared.ErrForbidden, true,
+		},
+		{
+			"anyone may not demote a co-owner on an open incident", access.OpenOperational, "stranger", "owner2",
+			access.Editor, shared.ErrForbidden, true,
+		},
+		{"owner demotes a co-owner", access.Restricted, accessOwner, "owner2", access.Viewer, nil, false},
+		{
+			"owner on an open incident demotes a co-owner", access.OpenOperational, accessOwner, "owner2",
+			access.Editor, nil, false,
+		},
+		{
+			"the last owner cannot be replaced", access.Restricted, accessOwner, accessOwner, access.Viewer,
+			shared.ErrForbidden, true,
+		},
+		{
+			"manager changes the role of a principal that is no owner", access.Restricted, "manager", "viewer",
+			access.Editor, nil, false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newAccessFixture(ctx, t)
+			extra := []access.Grant{viewer, manager}
+
+			if tt.principal != accessOwner {
+				extra = append(extra, owner2)
+			}
+
+			id := f.seedIncident(ctx, tt.mode, new(accessOwner), extra...)
+
+			err := f.svc.GrantIncidentRole(
+				ctx,
+				id,
+				userPrincipal(tt.principal),
+				tt.role,
+				identity.Actor{Sub: tt.actor},
+			)
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			a := f.loadIncident(ctx, id)
+			assert.Equal(t, tt.wantOwner, a.HasRole(userPrincipal(tt.principal), access.Owner))
+			assert.Equal(t, tt.wantErr == nil, a.HasRole(userPrincipal(tt.principal), tt.role))
+		})
+	}
+
+	t.Run("manager may not demote a group that owns the incident", func(t *testing.T) {
+		f := newAccessFixture(ctx, t)
+		adminActor := identity.Actor{Sub: accessAdmin}
+
+		groupID, err := f.svc.CreateAccessGroup(ctx, "Ops", "", adminActor)
+		require.NoError(t, err)
+
+		group := access.Principal{Kind: access.GroupPrincipal, ID: groupID.String()}
+		id := f.seedIncident(
+			ctx,
+			access.Restricted,
+			new(accessOwner),
+			manager,
+			access.Grant{Principal: group, Role: access.Owner},
+		)
+
+		err = f.svc.GrantIncidentRole(ctx, id, group, access.Viewer, identity.Actor{Sub: "manager"})
+		require.ErrorIs(t, err, shared.ErrForbidden)
+		assert.True(t, f.loadIncident(ctx, id).HasRole(group, access.Owner))
+
+		require.NoError(t, f.svc.GrantIncidentRole(ctx, id, group, access.Viewer, identity.Actor{Sub: accessOwner}))
+		assert.False(t, f.loadIncident(ctx, id).HasRole(group, access.Owner))
+		assert.True(t, f.loadIncident(ctx, id).HasRole(group, access.Viewer))
+	})
+}
+
 func TestChangeIncidentAccessMode(t *testing.T) {
 	ctx := context.Background()
 
