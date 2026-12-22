@@ -38,6 +38,20 @@ func TestUserIDFrom(t *testing.T) {
 			"",
 			true,
 		},
+		{
+			"2^53 is refused, 2^53+1 decodes to the same value",
+			"userId",
+			claims("abc", map[string]any{"userId": float64(1 << 53)}),
+			"",
+			true,
+		},
+		{
+			"largest safe integer is accepted",
+			"userId",
+			claims("abc", map[string]any{"userId": float64(1<<53 - 1)}),
+			"9007199254740991",
+			false,
+		},
 		{"unsupported claim type", "userId", claims("abc", map[string]any{"userId": []any{"a"}}), "", true},
 	}
 

@@ -707,3 +707,27 @@ func writeJSON(t *testing.T, w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	assert.NoError(t, json.NewEncoder(w).Encode(v))
 }
+
+func TestCallbackRefusesMissingUserIDClaimWithoutUserRepository(t *testing.T) {
+	p := newFakeProvider(t) // the tokens carry no userId claim
+	o := newTestClient(t, p)
+	o.userIDClaim = "userId" // no user repository is attached
+
+	cb, _ := login(t, o)
+
+	assert.Equal(t, http.StatusUnauthorized, cb.Code)
+	assert.Nil(t, cookieNamed(cb, "id_token"))
+}
+
+func TestCallbackAcceptsConfiguredUserIDClaimWithoutUserRepository(t *testing.T) {
+	p := newFakeProvider(t)
+	p.set(func(p *fakeProvider) { p.extraClaims = map[string]any{"userId": "O1559372"} })
+
+	o := newTestClient(t, p)
+	o.userIDClaim = "userId"
+
+	cb, _ := login(t, o)
+
+	assert.Equal(t, http.StatusFound, cb.Code)
+	assert.NotNil(t, cookieNamed(cb, "id_token"))
+}

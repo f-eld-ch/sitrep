@@ -112,7 +112,8 @@ type oidcSettings struct {
 // DefaultUserIDClaim is the ID token claim that identifies a user unless the deployment names another one.
 const DefaultUserIDClaim = "sub"
 
-// maxSafeInteger is the largest integer a float64 (how JSON numbers are decoded) holds without loss: 2^53.
+// maxSafeInteger is 2^53, the first integer a float64 (how JSON numbers are decoded) cannot tell from its successor.
+// Claims at or above it are refused: 2^53 and 2^53+1 decode to the same value.
 const maxSafeInteger = 1 << 53
 
 // WithUserIDClaim sets the ID token claim that holds the user identifier. Without it, the standard sub claim is used.
@@ -141,8 +142,8 @@ func (o *OIDCClient) userIDFrom(claims *oidc.IDTokenClaims) (string, error) {
 			return v, nil
 		}
 	case float64:
-		// JSON numbers arrive as float64: above 2^53 distinct integers collapse into one value.
-		if v == math.Trunc(v) && math.Abs(v) <= maxSafeInteger {
+		// JSON numbers arrive as float64: from 2^53 on distinct integers collapse into one value.
+		if v == math.Trunc(v) && math.Abs(v) < maxSafeInteger {
 			return strconv.FormatInt(int64(v), 10), nil
 		}
 	}
@@ -236,6 +237,28 @@ func (o *OIDCClient) marshalUserinfo(
 			return
 		}
 
+		// Refuse the login before any cookie is set, whether or not profiles are stored.
+		if tokens.IDTokenClaims == nil {
+			o.logger.WarnContext(r.Context(), "no ID token claims found in callback")
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		userID, idErr := o.userIDFrom(tokens.IDTokenClaims)
+		if idErr != nil {
+			o.logger.WarnContext(r.Context(), "failed to read user id from id_token",
+				slog.String("claim", o.userIDClaim), slog.String("error", idErr.Error()))
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		if info != nil {
+			// The userinfo endpoint reports sub; the user is known by the configured claim of the ID token instead.
+			info.Subject = userID
+		}
+
 		if tokens.AccessToken != "" {
 			err := o.encodeTokenFrom(c, "access_token", tokens.AccessToken, int(tokens.ExpiresIn))
 			if err != nil {
@@ -259,25 +282,6 @@ func (o *OIDCClient) marshalUserinfo(
 		}
 
 		if o.users != nil && info != nil {
-			if tokens.IDTokenClaims == nil {
-				o.logger.WarnContext(r.Context(), "no ID token claims found in callback")
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
-
-				return
-			}
-
-			// The userinfo endpoint reports sub; the user is known by the configured claim of the ID token instead.
-			userID, idErr := o.userIDFrom(tokens.IDTokenClaims)
-			if idErr != nil {
-				o.logger.WarnContext(r.Context(), "failed to read user id from id_token",
-					slog.String("claim", o.userIDClaim), slog.String("error", idErr.Error()))
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
-
-				return
-			}
-
-			info.Subject = userID
-
 			slog.InfoContext(
 				r.Context(),
 				"successful OIDC login of user",
