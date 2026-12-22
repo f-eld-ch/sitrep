@@ -298,6 +298,33 @@ func TestChangeIncidentAccessMode(t *testing.T) {
 		assert.Equal(t, access.Restricted, mode)
 	})
 
+	t.Run("any user restricting an open incident owned by a group does not become owner", func(t *testing.T) {
+		f := newAccessFixture(ctx, t)
+		groupOwner := access.Principal{Kind: access.GroupPrincipal, ID: uuid.NewString()}
+		id := f.seedIncident(ctx, access.OpenOperational, nil,
+			access.Grant{Principal: groupOwner, Role: access.Owner})
+
+		mode, err := f.svc.ChangeIncidentAccessMode(ctx, id, access.Restricted, identity.Actor{Sub: "stranger"})
+
+		require.NoError(t, err)
+		assert.Equal(t, access.Restricted, mode)
+
+		a := f.loadIncident(ctx, id)
+		assert.False(t, a.IsOwner("stranger"), "only an owner may hand out Owner")
+		assert.True(t, a.HasRole(groupOwner, access.Owner))
+	})
+
+	t.Run("any user restricting an ownerless open incident becomes owner", func(t *testing.T) {
+		f := newAccessFixture(ctx, t)
+		id := f.seedIncident(ctx, access.OpenOperational, nil)
+
+		mode, err := f.svc.ChangeIncidentAccessMode(ctx, id, access.Restricted, identity.Actor{Sub: "stranger"})
+
+		require.NoError(t, err)
+		assert.Equal(t, access.Restricted, mode)
+		assert.True(t, f.loadIncident(ctx, id).IsOwner("stranger"))
+	})
+
 	t.Run("non-manager is refused on a restricted incident", func(t *testing.T) {
 		f := newAccessFixture(ctx, t)
 		id := f.seedIncident(ctx, access.Restricted, new(accessOwner),
@@ -335,8 +362,9 @@ func TestChangeIncidentAccessMode(t *testing.T) {
 }
 
 // TestChangeIncidentAccessModeClaimableOpenIncident covers the exception that lets a user
-// without manage-access switch an open incident to restricted while it has no direct user
-// owner: the actor becomes its owner. Every other combination stays forbidden.
+// without manage-access switch an open incident to restricted while it has no owner at all:
+// the actor becomes its owner. An owning group counts as an owner. Every other combination
+// stays forbidden.
 func TestChangeIncidentAccessModeClaimableOpenIncident(t *testing.T) {
 	ctx := context.Background()
 	groupOwner := access.Grant{
@@ -358,8 +386,9 @@ func TestChangeIncidentAccessModeClaimableOpenIncident(t *testing.T) {
 			target: access.Restricted, wantMode: access.Restricted,
 		},
 		{
-			name: "open with only a group owner: claimable", mode: access.OpenOperational,
-			extra: []access.Grant{groupOwner}, target: access.Restricted, wantMode: access.Restricted,
+			name: "open with only a group owner: refused", mode: access.OpenOperational,
+			extra: []access.Grant{groupOwner}, target: access.Restricted,
+			wantErr: true, wantMode: access.OpenOperational,
 		},
 		{
 			name: "open with a direct user owner: refused", mode: access.OpenOperational,
@@ -387,6 +416,7 @@ func TestChangeIncidentAccessModeClaimableOpenIncident(t *testing.T) {
 			if tt.wantErr {
 				require.ErrorIs(t, err, shared.ErrForbidden)
 				assert.Empty(t, mode)
+				assert.False(t, f.loadIncident(ctx, id).IsOwner("claimer"), "a refused claimer does not become owner")
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tt.wantMode, mode)

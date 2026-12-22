@@ -289,7 +289,10 @@ func (a *IncidentAccess) ChangeAccessMode(mode IncidentMode, actor string, at ti
 		return nil
 	}
 
-	if mode == Restricted && a.directOwnerCount() == 0 {
+	// Only an ownerless incident is claimed by the actor. A group that holds Owner counts as an
+	// owner: otherwise anyone who may switch an open incident to restricted would become its owner
+	// without being one, skipping the rule that only an owner hands out Owner.
+	if mode == Restricted && !a.HasAnyOwner() {
 		if err := a.GrantRole(Principal{Kind: UserPrincipal, ID: actor}, Owner, actor, at); err != nil {
 			return err
 		}
