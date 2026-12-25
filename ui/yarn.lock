@@ -9811,9 +9811,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-i18next@npm:^18.0.4":
-  version: 18.0.4
-  resolution: "react-i18next@npm:18.0.4"
+"react-i18next@npm:^18.0.5":
+  version: 18.0.5
+  resolution: "react-i18next@npm:18.0.5"
   dependencies:
     html-parse-stringify: "npm:^4.0.1"
   peerDependencies:
@@ -9826,7 +9826,7 @@ __metadata:
       optional: true
     typescript:
       optional: true
-  checksum: 10/859e19ce19aa2dff6725d783c227136a151980865d93594600202fda2ab9043115d60bb8c3cdb1297d85e3045007ed33120ca31c4f8ad01f3195817e453e78e4
+  checksum: 10/8147192c1dcbc7eb00b2693c37eda822bd154ad3e2a0fe3837546b03ea9c88056778687a71c0b74fc83ef4a3b3dd7fd5117eae43d4cca19a0c1db9946df3e9e1
   languageName: node
   linkType: hard
 
@@ -10870,7 +10870,7 @@ __metadata:
     react-autocomplete-hint: "npm:^2.0.0"
     react-dom: "npm:^19.3.1"
     react-dropzone: "npm:^20.2.3"
-    react-i18next: "npm:^18.0.4"
+    react-i18next: "npm:^18.0.5"
     react-map-gl: "npm:~8.1.3"
     react-markdown: "npm:^10.1.0"
     react-router: "npm:^8.5.5"
