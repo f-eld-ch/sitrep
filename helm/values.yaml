@@ -242,6 +242,12 @@ ingress:
   # Attachments go up to 25 MB; raise the controller's request body limit accordingly,
   # e.g. for ingress-nginx:
   #   nginx.ingress.kubernetes.io/proxy-body-size: 30m
+  # SitRep does not limit request rates itself. Limit them here, per client address, at least for the
+  # login routes (/oauth2/sign_in, /oauth2/callback), the uploads (/api/v2/messages/*/attachments,
+  # /api/v2/incidents/import/*) and the export (/api/v2/incidents/*/export). The ingress-nginx
+  # annotation below applies to the whole host, map tiles included, so choose a generous value or
+  # put those paths on a second Ingress:
+  #   nginx.ingress.kubernetes.io/limit-rps: "20"
   annotations: {}
   hosts:
     - host: sitrep.local
