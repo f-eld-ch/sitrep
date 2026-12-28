@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +28,10 @@ type Server struct {
 	version        string
 	sha            string
 	allowedOrigins []string
+	hsts           bool
+	plainHTTP      bool
+	uiFS           fs.FS
+	uiRoot         string
 	readyCheck     func(context.Context) error
 	auth.Enforcer
 	router        *echo.Echo

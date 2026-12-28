@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -94,6 +95,13 @@ var serveConfigOptions = []configOption{
 		nil,
 		"Allowed CORS origins (e.g. https://sitrep.example.com). Empty = same-origin only.",
 		"ALLOWED_ORIGINS",
+	),
+	boolOption(
+		"hsts",
+		false,
+		"Send Strict-Transport-Security (one year, this host only) so browsers use https only. Takes effect when "+
+			"TLS is enabled or public-url is an https address, and is ignored otherwise",
+		"SITREP_HSTS",
 	),
 	stringOption("tls-cert", "", "Path to a PEM certificate; enables HTTPS together with --tls-key", "TLS_CERT"),
 	stringOption("tls-key", "", "Path to the PEM private key matching --tls-cert", "TLS_KEY"),
@@ -219,6 +227,48 @@ func tlsOptions(v *viper.Viper) []server.Option {
 	}
 
 	return []server.Option{server.WithTLS(cfg)}
+}
+
+// hstsOptions returns the HSTS server option when --hsts is set and the deployment is served over
+// https: this server terminates TLS (tlsOn), or the public address is an https one, which is how
+// a deployment behind a terminating proxy says so. Without either, the flag is ignored with a
+// warning, because a browser that saw the header over a deployment that later falls back to plain
+// http would refuse to reach it.
+func hstsOptions(ctx context.Context, v *viper.Viper, tlsOn bool) []server.Option {
+	if !v.GetBool("hsts") {
+		return nil
+	}
+
+	if !tlsOn && !isHTTPSURL(v.GetString("public-url")) {
+		slog.WarnContext(ctx, "hsts ignored: neither TLS is enabled nor is public-url an https address",
+			slog.String("public_url", v.GetString("public-url")))
+
+		return nil
+	}
+
+	return []server.Option{server.WithHSTS()}
+}
+
+// plainHTTPOptions returns the option that lets the page policy allow http map servers. It does so
+// only where the deployment says it is served over http: public-url is an http address, or
+// --insecure-local-auth is set (local development). Without either, the policy stays https-only,
+// which is also right behind a proxy that terminates TLS without public-url being set.
+func plainHTTPOptions(v *viper.Viper) []server.Option {
+	if v.GetBool("insecure-local-auth") || isURLWithScheme(v.GetString("public-url"), "http") {
+		return []server.Option{server.WithPlainHTTPSources()}
+	}
+
+	return nil
+}
+
+// isHTTPSURL reports whether raw is an https URL with a host.
+func isHTTPSURL(raw string) bool { return isURLWithScheme(raw, "https") }
+
+// isURLWithScheme reports whether raw is a URL with the given scheme and a host.
+func isURLWithScheme(raw, scheme string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+
+	return err == nil && u.Scheme == scheme && u.Host != ""
 }
 
 func newServeCmd(v *viper.Viper) (*cobra.Command, error) {
@@ -386,7 +436,10 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		opts = append(opts, server.WithReadinessCheck(s.Ping))
 	}
 
-	opts = append(opts, tlsOptions(v)...)
+	tlsOpts := tlsOptions(v)
+	opts = append(opts, tlsOpts...)
+	opts = append(opts, hstsOptions(cmd.Context(), v, len(tlsOpts) > 0)...)
+	opts = append(opts, plainHTTPOptions(v)...)
 
 	oidcPartial := []string{"oidc-issuer", "oidc-client-secret", "oidc-redirect-url"}
 	if v.GetString("oidc-client-id") != "" {
