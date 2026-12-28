@@ -249,11 +249,26 @@ func hstsOptions(ctx context.Context, v *viper.Viper, tlsOn bool) []server.Optio
 	return []server.Option{server.WithHSTS()}
 }
 
+// plainHTTPOptions returns the option that lets the page policy allow http map servers. It does so
+// only where the deployment says it is served over http: public-url is an http address, or
+// --insecure-local-auth is set (local development). Without either, the policy stays https-only,
+// which is also right behind a proxy that terminates TLS without public-url being set.
+func plainHTTPOptions(v *viper.Viper) []server.Option {
+	if v.GetBool("insecure-local-auth") || isURLWithScheme(v.GetString("public-url"), "http") {
+		return []server.Option{server.WithPlainHTTPSources()}
+	}
+
+	return nil
+}
+
 // isHTTPSURL reports whether raw is an https URL with a host.
-func isHTTPSURL(raw string) bool {
+func isHTTPSURL(raw string) bool { return isURLWithScheme(raw, "https") }
+
+// isURLWithScheme reports whether raw is a URL with the given scheme and a host.
+func isURLWithScheme(raw, scheme string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 
-	return err == nil && u.Scheme == "https" && u.Host != ""
+	return err == nil && u.Scheme == scheme && u.Host != ""
 }
 
 func newServeCmd(v *viper.Viper) (*cobra.Command, error) {
@@ -424,6 +439,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	tlsOpts := tlsOptions(v)
 	opts = append(opts, tlsOpts...)
 	opts = append(opts, hstsOptions(cmd.Context(), v, len(tlsOpts) > 0)...)
+	opts = append(opts, plainHTTPOptions(v)...)
 
 	oidcPartial := []string{"oidc-issuer", "oidc-client-secret", "oidc-redirect-url"}
 	if v.GetString("oidc-client-id") != "" {

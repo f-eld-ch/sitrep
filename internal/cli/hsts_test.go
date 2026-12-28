@@ -33,3 +33,27 @@ func TestHSTSOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestPlainHTTPOptions(t *testing.T) {
+	cases := map[string]struct {
+		publicURL     string
+		insecureLocal bool
+		want          int
+	}{
+		"strict by default":                          {want: 0},
+		"strict with an https public url":            {publicURL: "https://sitrep.example.ch", want: 0},
+		"allowed with an http public url":            {publicURL: "http://sitrep.intranet:4180", want: 1},
+		"allowed for local development":              {insecureLocal: true, want: 1},
+		"strict with a public url that is not a url": {publicURL: "sitrep.example.ch", want: 0},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			v := viper.New()
+			v.Set("public-url", tc.publicURL)
+			v.Set("insecure-local-auth", tc.insecureLocal)
+
+			assert.Len(t, plainHTTPOptions(v), tc.want)
+		})
+	}
+}

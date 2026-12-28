@@ -120,7 +120,7 @@ The table follows the OWASP Top 10 (2021) and the most relevant CWE classes.
 | **Cryptographic failures** (A02, CWE-327, CWE-330) | No passwords stored. Sessions are encrypted and signed with `gorilla/securecookie` using keys derived with SHA-256; random values come from `crypto/rand`; TLS uses Go's `crypto/tls` defaults. | `server/auth/oidc.go`, `internal/cli/serve.go` |
 | **Injection** (A03, CWE-89, CWE-78) | SQL uses parameters (`pgx`, `database/sql`); a search finds no SQL built with string formatting. gqlgen types every GraphQL input. No shell commands are run with user input. | `grep` in CI review; `gosec` in `golangci-lint` |
 | **Cross-site scripting** (A03, CWE-79) | React escapes output; the UI has no `dangerouslySetInnerHTML` or `innerHTML`. A Content-Security-Policy restricts script sources to `'self'`. Attachments cannot be SVG or HTML (allow-list, checked on the sniffed type), are served with `nosniff` and a fixed content type. | `server/securityheaders.go`, `server/attachments.go`, `internal/core/domain/message/message.go` |
-| **Cross-site request forgery** (CWE-352) | Cookies are `SameSite=Lax`. GraphQL accepts only `POST` with a JSON body, which a cross-site form cannot send without a CORS preflight. Uploads require a custom `X-Sitrep-Upload` header, which forces a preflight. CORS is closed by default, and even with allowed origins it never sets `Access-Control-Allow-Credentials`, so another origin cannot send the session cookie. | `server/options.go`, `server/attachments.go`, `server/routes.go` |
+| **Cross-site request forgery** (CWE-352) | Cookies are `SameSite=Lax`. GraphQL accepts only `POST` with a JSON body, which a cross-site form cannot send without a CORS preflight. Uploads require a custom `X-Sitrep-Upload` header, which forces a preflight. CORS is closed by default, and even with allowed origins it never sets `Access-Control-Allow-Credentials`, so a credentialed request that needs a preflight (a JSON body or a custom header) fails at the preflight. Simple cross-origin requests are not preflighted; `SameSite=Lax` limits them cross-site. | `server/options.go`, `server/attachments.go`, `server/routes.go` |
 | **Insecure design / business-logic abuse** (A04) | Invariants live in the aggregates and are covered by tests (for example a triaged message keeps its time, merged sites reject resources). Cross-stream invariants use explicit guards. | `internal/core/domain`, [AGENTS.md](../../AGENTS.md) |
 | **Security misconfiguration** (A05) | Secure defaults (section 4); partial OIDC configuration is rejected at startup; `middleware.Secure()` sets the standard security headers, and the server sends a Content-Security-Policy on the UI document and on JSON responses, and `Strict-Transport-Security` when `--hsts` is set. | `internal/cli/serve.go`, `server/routes.go`, `server/securityheaders.go` |
 | **Vulnerable and outdated components** (A06) | Dependabot for Go, npm, Docker and GitHub Actions; dependency review on pull requests; CodeQL; SBOMs in every release. | `.github/dependabot.yml`, `.github/workflows/` |
@@ -153,8 +153,11 @@ These are known and accepted or planned; none is hidden. The fixable ones are tr
    `img-src` and `connect-src` still allow any `https:` origin (needed for user-configured WMS and
    WMTS map layers), `connect-src` also allows `data:` and `blob:` (the map export reads the images
    it has made itself; neither reaches the network), and `style-src` allows `'unsafe-inline'`.
-   Attachments, exports and tiles carry no policy of their own: one on a PDF can stop the browser's
-   viewer, and they are served with `nosniff` and a fixed content type.
+   Plain `http:` sources are allowed only when the deployment is served over http (`public-url` is
+   an http address, or `--insecure-local-auth`). Attachments, exports, tiles and the GraphQL
+   playground (development only) carry no policy of their own: one on a PDF can stop the browser's
+   viewer, they are served with `nosniff` and a fixed content type, and the playground loads scripts
+   from a CDN.
 2. **No application-level rate limiting.** Login throttling and request limits are left to the
    identity provider and the reverse proxy. The GraphQL complexity budget bounds a single operation,
    not the request rate.

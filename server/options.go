@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler"
@@ -44,6 +46,25 @@ func WithVersion(version, sha string) Option {
 
 // Option defines a functional option for Server.
 type Option func(*Server) error
+
+// WithPlainHTTPSources lets the page policy allow http map servers, for a deployment that is itself
+// served over http (local use, or a public address that is http). Off by default: a page served
+// over https cannot load http sources, so allowing them there only widens the policy.
+func WithPlainHTTPSources() Option {
+	return func(s *Server) error {
+		s.plainHTTP = true
+		return nil
+	}
+}
+
+// WithUIAssets serves the UI from fsys, below root, instead of the build embedded in the binary.
+// It is for tests, which have no UI build.
+func WithUIAssets(fsys fs.FS, root string) Option {
+	return func(s *Server) error {
+		s.uiFS, s.uiRoot = fsys, root
+		return nil
+	}
+}
 
 // Stack contains the application dependencies exposed by the server.
 type Stack struct {
@@ -224,7 +245,7 @@ func registerAPIV2(s *Server, stack Stack, config apiV2Config) {
 	apiv2.POST("/graphql", echo.WrapHandler(srv), middleware.BodyLimit(maxGraphQLBodyBytes))
 
 	if config.introspection {
-		apiv2.GET("/graphql/play", echo.WrapHandler(
+		apiv2.GET(strings.TrimPrefix(playgroundPath, "/api/v2"), echo.WrapHandler(
 			playground.Handler("SitRep GraphQL", "/api/v2/graphql"),
 		))
 	}

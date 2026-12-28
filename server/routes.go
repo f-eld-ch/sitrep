@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io/fs"
 	"net/http"
 	"strings"
 
@@ -59,7 +60,7 @@ func skipTracing(route, urlPath string) bool {
 func (s *Server) RegisterMiddlewares() {
 	s.router.Use(middleware.Recover())
 	s.router.Use(middleware.Secure())
-	s.router.Use(securityHeadersMiddleware(s.hsts))
+	s.router.Use(securityHeadersMiddleware(securityHeaderOptions{hsts: s.hsts, plainHTTP: s.plainHTTP}))
 	s.router.Use(middleware.RequestID())
 
 	// CORS middleware — only installed when origins are explicitly configured.
@@ -68,9 +69,10 @@ func (s *Server) RegisterMiddlewares() {
 	if len(s.allowedOrigins) > 0 {
 		s.router.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 			AllowOrigins: s.allowedOrigins,
-			// AllowCredentials stays false on purpose: other origins can then never send the
-			// session cookie, which is what keeps the CSRF checks (X-Sitrep-Upload) from
-			// depending on how this list is configured.
+			// AllowCredentials stays false on purpose. A request with a custom header or a JSON body
+			// needs a preflight, and a credentialed preflight fails without it, so another origin
+			// cannot make those requests with the session cookie (the X-Sitrep-Upload checks rely
+			// on this). Simple requests are not preflighted: SameSite=Lax limits them cross-site.
 			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodOptions},
 			AllowHeaders:  []string{"Content-Type", "Authorization", "X-Sitrep-Upload"},
 			ExposeHeaders: []string{"Content-Length"},
@@ -88,10 +90,19 @@ func (s *Server) RegisterMiddlewares() {
 	}))
 
 	// Static file serving
+	var (
+		uiFS   fs.FS = ui.Assets
+		uiRoot       = ui.Build
+	)
+
+	if s.uiFS != nil {
+		uiFS, uiRoot = s.uiFS, s.uiRoot
+	}
+
 	s.router.Use(middleware.StaticWithConfig(middleware.StaticConfig{
 		HTML5:      true,
-		Root:       ui.Build,
-		Filesystem: ui.Assets,
+		Root:       uiRoot,
+		Filesystem: uiFS,
 		Index:      "index.html",
 	}))
 }
