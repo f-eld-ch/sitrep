@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -94,6 +95,13 @@ var serveConfigOptions = []configOption{
 		nil,
 		"Allowed CORS origins (e.g. https://sitrep.example.com). Empty = same-origin only.",
 		"ALLOWED_ORIGINS",
+	),
+	boolOption(
+		"hsts",
+		false,
+		"Send Strict-Transport-Security (one year, this host only) so browsers use https only. Takes effect when "+
+			"TLS is enabled or public-url is an https address, and is ignored otherwise",
+		"SITREP_HSTS",
 	),
 	stringOption("tls-cert", "", "Path to a PEM certificate; enables HTTPS together with --tls-key", "TLS_CERT"),
 	stringOption("tls-key", "", "Path to the PEM private key matching --tls-cert", "TLS_KEY"),
@@ -219,6 +227,33 @@ func tlsOptions(v *viper.Viper) []server.Option {
 	}
 
 	return []server.Option{server.WithTLS(cfg)}
+}
+
+// hstsOptions returns the HSTS server option when --hsts is set and the deployment is served over
+// https: this server terminates TLS (tlsOn), or the public address is an https one, which is how
+// a deployment behind a terminating proxy says so. Without either, the flag is ignored with a
+// warning, because a browser that saw the header over a deployment that later falls back to plain
+// http would refuse to reach it.
+func hstsOptions(ctx context.Context, v *viper.Viper, tlsOn bool) []server.Option {
+	if !v.GetBool("hsts") {
+		return nil
+	}
+
+	if !tlsOn && !isHTTPSURL(v.GetString("public-url")) {
+		slog.WarnContext(ctx, "hsts ignored: neither TLS is enabled nor is public-url an https address",
+			slog.String("public_url", v.GetString("public-url")))
+
+		return nil
+	}
+
+	return []server.Option{server.WithHSTS()}
+}
+
+// isHTTPSURL reports whether raw is an https URL with a host.
+func isHTTPSURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+
+	return err == nil && u.Scheme == "https" && u.Host != ""
 }
 
 func newServeCmd(v *viper.Viper) (*cobra.Command, error) {
@@ -386,7 +421,9 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		opts = append(opts, server.WithReadinessCheck(s.Ping))
 	}
 
-	opts = append(opts, tlsOptions(v)...)
+	tlsOpts := tlsOptions(v)
+	opts = append(opts, tlsOpts...)
+	opts = append(opts, hstsOptions(cmd.Context(), v, len(tlsOpts) > 0)...)
 
 	oidcPartial := []string{"oidc-issuer", "oidc-client-secret", "oidc-redirect-url"}
 	if v.GetString("oidc-client-id") != "" {

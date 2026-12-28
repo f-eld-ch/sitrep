@@ -27,6 +27,7 @@ type Server struct {
 	version        string
 	sha            string
 	allowedOrigins []string
+	hsts           bool
 	readyCheck     func(context.Context) error
 	auth.Enforcer
 	router        *echo.Echo

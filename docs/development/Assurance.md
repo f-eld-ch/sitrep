@@ -86,11 +86,11 @@ flowchart LR
 
 | # | Boundary | What crosses it | Control |
 |---|---|---|---|
-| 1 | Browser → server | All requests, bodies, uploads, headers | TLS at the proxy or in the server (`server/tls.go`); session check on every `/api/v2` request; input validation in the domain; see section 5 |
+| 1 | Browser → server | All requests, bodies, uploads, headers | TLS at the proxy or in the server (`server/tls.go`), with optional `Strict-Transport-Security` (`--hsts`); session check on every `/api/v2` request; input validation in the domain; see section 5 |
 | 2, 3 | Server ↔ OIDC provider | Authorisation code flow, ID token | Code flow with PKCE, state, token verified against the issuer (`server/auth/oidc.go`) |
 | 4 | Server → database / file store | Commands, events, queries, blobs | Parameterised SQL only; file store confined to its root; the database is trusted to the same degree as the server |
 | 5 | Server → swisstopo | Tile archives (opt-in) | Fixed upstream host, ETag and size validation before a file is served (`internal/adapter/outbound/tileupstream/swisstopo`) |
-| 6 | Browser → external map servers | Tile and image requests | Direct from the browser; no credentials or session are sent; restricted by the Content-Security-Policy |
+| 6 | Browser → external map servers | Tile and image requests | Direct from the browser; no credentials or session are sent; restricted by the Content-Security-Policy to https origins (no plain http or ws) |
 
 The inner boundary is between the HTTP layer and the application services: everything that arrives is
 untrusted until the service has checked the actor's access and the aggregate has validated the
@@ -119,10 +119,10 @@ The table follows the OWASP Top 10 (2021) and the most relevant CWE classes.
 | **Broken access control** (A01, CWE-285, CWE-639) | Checks in the service layer for each command and query; IDs are UUIDs that grant nothing by themselves; roles live in the event log and are evaluated by Casbin for restricted incidents. | `internal/core/service/*`; RBAC tests in `internal/core/service` and the resolver tests |
 | **Cryptographic failures** (A02, CWE-327, CWE-330) | No passwords stored. Sessions are encrypted and signed with `gorilla/securecookie` using keys derived with SHA-256; random values come from `crypto/rand`; TLS uses Go's `crypto/tls` defaults. | `server/auth/oidc.go`, `internal/cli/serve.go` |
 | **Injection** (A03, CWE-89, CWE-78) | SQL uses parameters (`pgx`, `database/sql`); a search finds no SQL built with string formatting. gqlgen types every GraphQL input. No shell commands are run with user input. | `grep` in CI review; `gosec` in `golangci-lint` |
-| **Cross-site scripting** (A03, CWE-79) | React escapes output; the UI has no `dangerouslySetInnerHTML` or `innerHTML`. A Content-Security-Policy restricts script sources to `'self'`. Attachments cannot be SVG or HTML (allow-list, checked on the sniffed type), are served with `nosniff` and a fixed content type. | `ui/index.html`, `server/attachments.go`, `internal/core/domain/message/message.go` |
-| **Cross-site request forgery** (CWE-352) | Cookies are `SameSite=Lax`. GraphQL accepts only `POST` with a JSON body, which a cross-site form cannot send without a CORS preflight. Uploads require a custom `X-Sitrep-Upload` header, which forces a preflight. CORS is closed by default. | `server/options.go`, `server/attachments.go`, `server/routes.go` |
+| **Cross-site scripting** (A03, CWE-79) | React escapes output; the UI has no `dangerouslySetInnerHTML` or `innerHTML`. A Content-Security-Policy restricts script sources to `'self'`. Attachments cannot be SVG or HTML (allow-list, checked on the sniffed type), are served with `nosniff` and a fixed content type. | `server/securityheaders.go`, `server/attachments.go`, `internal/core/domain/message/message.go` |
+| **Cross-site request forgery** (CWE-352) | Cookies are `SameSite=Lax`. GraphQL accepts only `POST` with a JSON body, which a cross-site form cannot send without a CORS preflight. Uploads require a custom `X-Sitrep-Upload` header, which forces a preflight. CORS is closed by default, and even with allowed origins it never sets `Access-Control-Allow-Credentials`, so another origin cannot send the session cookie. | `server/options.go`, `server/attachments.go`, `server/routes.go` |
 | **Insecure design / business-logic abuse** (A04) | Invariants live in the aggregates and are covered by tests (for example a triaged message keeps its time, merged sites reject resources). Cross-stream invariants use explicit guards. | `internal/core/domain`, [AGENTS.md](../../AGENTS.md) |
-| **Security misconfiguration** (A05) | Secure defaults (section 4); partial OIDC configuration is rejected at startup; `middleware.Secure()` sets the standard security headers. | `internal/cli/serve.go`, `server/routes.go` |
+| **Security misconfiguration** (A05) | Secure defaults (section 4); partial OIDC configuration is rejected at startup; `middleware.Secure()` sets the standard security headers, and the server sends a Content-Security-Policy on the UI document and on JSON responses, and `Strict-Transport-Security` when `--hsts` is set. | `internal/cli/serve.go`, `server/routes.go`, `server/securityheaders.go` |
 | **Vulnerable and outdated components** (A06) | Dependabot for Go, npm, Docker and GitHub Actions; dependency review on pull requests; CodeQL; SBOMs in every release. | `.github/dependabot.yml`, `.github/workflows/` |
 | **Authentication failures** (A07) | Authentication is delegated to an OIDC provider using the code flow with PKCE and state; the session is a signed and encrypted cookie. No local password database. | `server/auth/oidc.go` |
 | **Software and data integrity failures** (A08, CWE-494) | Release tags and checksums are signed, the image is signed, and build provenance is attested; the release workflow refuses unverified tags. Downloaded tile archives are validated before use. | [Releasing](Releasing.md), [Verifying releases](https://sitrep.ch/docs/admin/how-to/releases-pruefen/) |
@@ -147,16 +147,21 @@ The table follows the OWASP Top 10 (2021) and the most relevant CWE classes.
 
 These are known and accepted or planned; none is hidden. The fixable ones are tracked in [#2152](https://github.com/f-eld-ch/sitrep/issues/2152).
 
-1. **Content-Security-Policy is delivered as a `<meta>` tag** (`ui/index.html`) and is wider than
-   necessary: `img-src` and `connect-src` allow any `https:` origin (needed for user-configured WMS
-   and WMTS map layers), `connect-src` also allows `data:` and `blob:` (the map export reads the
-   images it has made itself; neither reaches the network), `style-src` allows `'unsafe-inline'`, and `script-src-elem` still lists
-   `https://api.mapbox.com`. A `meta` policy cannot set `frame-ancestors`. A policy sent as an HTTP
-   header, with the Mapbox entry removed, is a planned improvement.
+1. **The Content-Security-Policy is wider than necessary.** The server sends it as an HTTP header
+   (`server/securityheaders.go`) on the UI document, with `frame-ancestors`, `base-uri`,
+   `form-action` and `object-src` set, and a `default-src 'none'` policy on JSON responses.
+   `img-src` and `connect-src` still allow any `https:` origin (needed for user-configured WMS and
+   WMTS map layers), `connect-src` also allows `data:` and `blob:` (the map export reads the images
+   it has made itself; neither reaches the network), and `style-src` allows `'unsafe-inline'`.
+   Attachments, exports and tiles carry no policy of their own: one on a PDF can stop the browser's
+   viewer, and they are served with `nosniff` and a fixed content type.
 2. **No application-level rate limiting.** Login throttling and request limits are left to the
    identity provider and the reverse proxy. The GraphQL complexity budget bounds a single operation,
    not the request rate.
-3. **SitRep does not send `Strict-Transport-Security`.** `middleware.Secure()` is used with its defaults, which leave HSTS off. The reverse proxy has to set the header until a server option exists.
+3. **`Strict-Transport-Security` is off unless `--hsts` is set.** It is opt-in because a browser that
+   has seen the header refuses plain http for a year. It takes effect when the server terminates TLS
+   or `public-url` is an https address, and is ignored with a warning otherwise. It covers the host
+   only (no `includeSubDomains`, no `preload`).
 4. **Without a configured cookie key, a random key is generated at startup.** Sessions then end on
    restart and are not valid across replicas. Production setups set `cookie-key`.
 5. **Open-operational incidents give every authenticated user read, write and manage rights**, by

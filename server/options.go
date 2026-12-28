@@ -112,6 +112,17 @@ func WithAllowedOrigins(origins []string) Option {
 	}
 }
 
+// WithHSTS makes the server send Strict-Transport-Security, so browsers use https only for this
+// host from then on. Off by default: a browser that has seen the header refuses plain http for a
+// year, so it is for deployments that are served over https for good. The caller decides whether
+// the deployment is (see the serve command); the server cannot tell behind a terminating proxy.
+func WithHSTS() Option {
+	return func(s *Server) error {
+		s.hsts = true
+		return nil
+	}
+}
+
 func WithEnforcer(enforcer auth.Enforcer) Option {
 	return func(s *Server) error {
 		s.Enforcer = enforcer

@@ -59,6 +59,7 @@ func skipTracing(route, urlPath string) bool {
 func (s *Server) RegisterMiddlewares() {
 	s.router.Use(middleware.Recover())
 	s.router.Use(middleware.Secure())
+	s.router.Use(securityHeadersMiddleware(s.hsts))
 	s.router.Use(middleware.RequestID())
 
 	// CORS middleware — only installed when origins are explicitly configured.
@@ -66,7 +67,10 @@ func (s *Server) RegisterMiddlewares() {
 	// no Access-Control-Allow-Origin header is emitted.
 	if len(s.allowedOrigins) > 0 {
 		s.router.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-			AllowOrigins:  s.allowedOrigins,
+			AllowOrigins: s.allowedOrigins,
+			// AllowCredentials stays false on purpose: other origins can then never send the
+			// session cookie, which is what keeps the CSRF checks (X-Sitrep-Upload) from
+			// depending on how this list is configured.
 			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodOptions},
 			AllowHeaders:  []string{"Content-Type", "Authorization", "X-Sitrep-Upload"},
 			ExposeHeaders: []string{"Content-Length"},
