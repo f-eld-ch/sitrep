@@ -312,12 +312,25 @@ func TestProjector_AppliedIsFalseForAHandlerWhoseRebuildWasRefused(t *testing.T)
 	e.appendIncident(t, "stays readable")
 	old := e.appendIncident(t, "written before the restore")
 
+	handler := projection.NewIncidentHandler(e.pool)
+
 	stop := run(t, e.projector())
 
-	require.Eventually(t, func() bool { return e.incidentRows(t) == 2 }, patience, 20*time.Millisecond)
-	require.ErrorIs(t, stop(), context.Canceled)
+	// The projector stores the cursor after it applied the batch, so the rows can be visible a moment before
+	// the checkpoint is. Stopping in between would leave the cursor empty.
+	require.Eventually(t, func() bool {
+		if e.incidentRows(t) != 2 {
+			return false
+		}
 
-	handler := projection.NewIncidentHandler(e.pool)
+		var stored []byte
+
+		err := e.pool.QueryRow(t.Context(),
+			`SELECT cursor FROM eventsourcing.projection_checkpoint WHERE name = $1`, handler.Name()).Scan(&stored)
+
+		return err == nil && len(stored) > 0
+	}, patience, 20*time.Millisecond)
+	require.ErrorIs(t, stop(), context.Canceled)
 
 	var cursor []byte
 
