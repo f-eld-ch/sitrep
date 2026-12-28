@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -136,4 +137,94 @@ func TestSecurityHeaders_UIDocumentThroughTheRealMiddlewareChain(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Empty(t, rec.Header().Get("Content-Security-Policy"))
 	})
+}
+
+func TestSecurityHeaders_JSONStructuredSuffixGetsTheDataPolicy(t *testing.T) {
+	e := echo.New()
+	e.Use(securityHeadersMiddleware(securityHeaderOptions{}))
+	e.GET("/gql", func(c *echo.Context) error {
+		return c.Blob(http.StatusOK, "application/graphql-response+json; charset=utf-8", []byte("{}"))
+	})
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/gql", nil))
+
+	assert.Equal(t, dataPolicy, rec.Header().Get("Content-Security-Policy"))
+}
+
+func TestIsJSONContentType(t *testing.T) {
+	for contentType, want := range map[string]bool{
+		"application/json":                        true,
+		"application/json; charset=utf-8":         true,
+		"application/graphql-response+json":       true,
+		"application/problem+json; charset=utf-8": true,
+		"text/html; charset=utf-8":                false,
+		"application/pdf":                         false,
+		"text/plain+json":                         false,
+		"":                                        false,
+		"not a media type":                        false,
+		"application/jsonp":                       false,
+		"application/vnd.sitrep.bundle":           false,
+	} {
+		assert.Equal(t, want, isJSONContentType(contentType), contentType)
+	}
+}
+
+func uiShell() fstest.MapFS {
+	return fstest.MapFS{"build/index.html": {Data: []byte("<!doctype html><title>SitRep</title>")}}
+}
+
+func serveRealChain(t *testing.T, srv *Server, req *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+
+	rec := httptest.NewRecorder()
+	srv.router.ServeHTTP(rec, req)
+
+	return rec
+}
+
+// Without introspection there is no playground route, so the SPA fallback answers that URL with the
+// UI document, which needs the page policy.
+func TestSecurityHeaders_PlaygroundURLWithoutIntrospectionGetsTheUIPolicy(t *testing.T) {
+	srv, err := NewServer(WithUIAssets(uiShell(), "build/"), WithApiV2(Stack{}))
+	require.NoError(t, err)
+
+	rec := serveRealChain(t, srv, httptest.NewRequestWithContext(t.Context(), http.MethodGet, playgroundPath, nil))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
+	assert.Equal(t, pagePolicy(false), rec.Header().Get("Content-Security-Policy"))
+}
+
+func TestSecurityHeaders_PlaygroundWithIntrospectionGetsNoPagePolicy(t *testing.T) {
+	srv, err := NewServer(WithUIAssets(uiShell(), "build/"), WithApiV2(Stack{}, WithGraphQLIntrospection()))
+	require.NoError(t, err)
+
+	rec := serveRealChain(t, srv, httptest.NewRequestWithContext(t.Context(), http.MethodGet, playgroundPath, nil))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Header().Get("Content-Type"), "text/html")
+	assert.Empty(t, rec.Header().Get("Content-Security-Policy"))
+}
+
+// The GraphQL transport answers with application/graphql-response+json when the client asks for it.
+func TestSecurityHeaders_GraphQLResponseJSONGetsTheDataPolicy(t *testing.T) {
+	srv, err := NewServer(WithUIAssets(uiShell(), "build/"), WithApiV2(Stack{}))
+	require.NoError(t, err)
+
+	for _, accept := range []string{"application/json", "application/graphql-response+json"} {
+		t.Run(accept, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(
+				t.Context(), http.MethodPost, "/api/v2/graphql", strings.NewReader(`{"query":"{ __typename }"}`),
+			)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", accept)
+
+			rec := serveRealChain(t, srv, req)
+
+			assert.Equal(t, http.StatusOK, rec.Code)
+			assert.Contains(t, rec.Header().Get("Content-Type"), accept)
+			assert.Equal(t, dataPolicy, rec.Header().Get("Content-Security-Policy"))
+		})
+	}
 }

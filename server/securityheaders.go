@@ -1,6 +1,7 @@
 package server
 
 import (
+	"mime"
 	"strconv"
 	"strings"
 	"time"
@@ -72,6 +73,19 @@ type securityHeaderOptions struct {
 	plainHTTP bool
 }
 
+// isJSONContentType reports whether a Content-Type header names JSON: application/json, or a
+// structured-syntax type such as application/graphql-response+json, which the GraphQL transport
+// answers with when the client asks for it.
+func isJSONContentType(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return false
+	}
+
+	return mediaType == "application/json" ||
+		(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json"))
+}
+
 // securityHeadersMiddleware sets the Content-Security-Policy by what is answered, and
 // Strict-Transport-Security when asked to. Only the UI document and JSON responses get a policy.
 // Attachments, exports and tiles are left alone: a policy on a PDF can stop the browser's own
@@ -95,14 +109,19 @@ func securityHeadersMiddleware(opts securityHeaderOptions) echo.MiddlewareFunc {
 					h.Set("Strict-Transport-Security", hstsValue)
 				}
 
-				if h.Get("Content-Security-Policy") != "" || c.Request().URL.Path == playgroundPath {
+				// The route that matched, not the URL: without introspection there is no playground
+				// route, and the SPA fallback answers that URL with the UI document, which needs
+				// its policy.
+				if h.Get("Content-Security-Policy") != "" || c.Path() == playgroundPath {
 					return
 				}
 
-				switch contentType := h.Get(echo.HeaderContentType); {
+				contentType := h.Get(echo.HeaderContentType)
+
+				switch {
 				case strings.HasPrefix(contentType, "text/html"):
 					h.Set("Content-Security-Policy", page)
-				case strings.HasPrefix(contentType, "application/json"):
+				case isJSONContentType(contentType):
 					h.Set("Content-Security-Policy", dataPolicy)
 				}
 			})
