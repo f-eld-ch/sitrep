@@ -158,15 +158,24 @@ These are known and accepted or planned; none is hidden. The fixable ones are tr
    playground (development only) carry no policy of their own: one on a PDF can stop the browser's
    viewer, they are served with `nosniff` and a fixed content type, and the playground loads scripts
    from a CDN.
-2. **No application-level rate limiting.** Login throttling and request limits are left to the
-   identity provider and the reverse proxy. The GraphQL complexity budget bounds a single operation,
-   not the request rate.
+2. **No application-level rate limiting, by decision.** Throttling belongs to the identity provider
+   (login attempts) and to the reverse proxy or ingress, which see the real client address and can
+   limit per route. The application only sees the proxy's address unless it is also told which
+   proxies to trust, and a limiter that gets that wrong throttles every user at once. Operators
+   should limit at least the login routes (`/oauth2/sign_in`, `/oauth2/callback`), the upload routes
+   (`/api/v2/messages/*/attachments`, `/api/v2/incidents/import/*`) and the incident export
+   (`/api/v2/incidents/*/export`, which scans the whole incident). The GraphQL complexity budget and
+   the body and attachment size limits bound a single request, not the request rate.
 3. **`Strict-Transport-Security` is off unless `--hsts` is set.** It is opt-in because a browser that
    has seen the header refuses plain http for a year. It takes effect when the server terminates TLS
    or `public-url` is an https address, and is ignored with a warning otherwise. It covers the host
    only (no `includeSubDomains`, no `preload`).
 4. **Without a configured cookie key, a random key is generated at startup.** Sessions then end on
-   restart and are not valid across replicas. Production setups set `cookie-key`.
+   restart and are not valid across replicas. Production setups set `cookie-key`. The server logs a
+   warning at startup when OIDC is configured without it. The Helm chart refuses to render more than
+   one replica unless `secrets.cookieKey` or `secrets.existingSecret` is set. With an existing Secret
+   the chart does not check that it holds a `cookie-key` entry (the reference is optional), so that
+   entry must be filled in, and the startup warning is what shows when it is missing.
 5. **Open-operational incidents give every authenticated user read, write and manage rights**, by
    design (see [RBAC](RBAC.md)). Operators who need stricter handling choose the restricted mode or
    a restricted default-access template.
