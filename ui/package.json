@@ -53,7 +53,7 @@
     "@turf/length": "^7.5.1",
     "@turf/line-intersect": "^7.5.1",
     "@turf/line-split": "^7.5.1",
-    "@uiw/react-md-editor": "^4.2.7",
+    "@uiw/react-md-editor": "^4.2.8",
     "@watergis/maplibre-gl-export": "~6.0.0",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.23",
