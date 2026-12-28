@@ -76,7 +76,13 @@ var serveConfigOptions = []configOption{
 		"OIDC_USER_ID_CLAIM",
 	),
 	stringOption("oidc-redirect-url", "", "OIDC redirect URL", "OIDC_REDIRECT_URL", "OAUTH2_PROXY_REDIRECT_URL"),
-	stringOption("cookie-key", "", "Cookie signing key", "COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY"),
+	stringOption(
+		"cookie-key",
+		"",
+		"Cookie signing key. Empty: a random key is generated at every start, so sessions end on restart and do not "+
+			"work across replicas. Set it in production",
+		"COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY",
+	),
 	boolOption(
 		"graphql-introspection",
 		false,
@@ -472,7 +478,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			v.GetString("oidc-client-id"),
 			v.GetString("oidc-client-secret"),
 			v.GetString("oidc-redirect-url"),
-			deriveCookieKey(v.GetString("cookie-key")),
+			sessionKey(ctx, v),
 			auth.WithScopes(scopes),
 			auth.WithUserIDClaim(v.GetString("oidc-user-id-claim")),
 		)
@@ -526,6 +532,20 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	slog.InfoContext(ctx, "server stopped")
 
 	return nil
+}
+
+// sessionKey returns the key that signs and encrypts the session cookies, derived from cookie-key.
+// Without cookie-key it is random, which is fine for a single development process but not for
+// production: sessions end on every restart and are not valid on another replica. That is only
+// logged, not refused, so existing single-instance setups keep starting.
+func sessionKey(ctx context.Context, v *viper.Viper) string {
+	key := v.GetString("cookie-key")
+	if key == "" {
+		slog.WarnContext(ctx, "cookie-key is not set: a random session key is generated at startup, "+
+			"so sessions end on restart and do not work across replicas; set cookie-key in production")
+	}
+
+	return deriveCookieKey(key)
 }
 
 func deriveCookieKey(input string) string {
