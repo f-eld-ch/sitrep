@@ -122,6 +122,8 @@ updates:
       interval: "daily"
       time: "18:00"
     open-pull-requests-limit: 10
+    cooldown:
+      default-days: 3
     groups:
       otel:
         patterns:
@@ -156,6 +158,8 @@ updates:
       interval: "weekly"
     # No `include: scope`: with the prefix it makes Dependabot add a second scope
     # ("chore(deps-dev):(deps): bump ..."), which does not pass the conventional commit check.
+    cooldown:
+      default-days: 3
     groups:
       github-actions:
         patterns:
