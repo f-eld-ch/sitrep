@@ -41,11 +41,10 @@ import (
 )
 
 const (
-	defaultImage = "postgres:17-alpine" // keep in line with production and docker-compose.yml
+	defaultImage = "cgr.dev/chainguard/postgres:latest" // the image docker-compose.yml uses
 
-	// imageEnv names an environment variable that replaces the image, for example to pull the same
-	// official image from a mirror (CI uses ghcr.io/f-eld-ch/test-postgres:17-alpine to stay
-	// clear of Docker Hub rate limits).
+	// imageEnv names an environment variable that replaces the image, for example to test against
+	// another PostgreSQL version (PGTEST_IMAGE=postgres:17-alpine) or to pull from a mirror.
 	imageEnv = "PGTEST_IMAGE"
 	database = "sitrep_test" // not "postgres": snapshots work through the system database
 	user     = "sitrep"
@@ -139,6 +138,10 @@ func start(ctx context.Context) (*tcpostgres.PostgresContainer, error) {
 		tcpostgres.WithPassword(password),
 		tcpostgres.WithSQLDriver("pgx"),
 		tcpostgres.BasicWaitStrategies(),
+		// The module's default command is "postgres -c fsync=off". The Chainguard image already has
+		// "postgres" in its entrypoint, so the default would start "postgres postgres ..." and fail.
+		// Starting with a flag works for both images: the official entrypoint script prepends postgres.
+		testcontainers.WithCmd("-c", "fsync=off"),
 	)
 	if err != nil {
 		return ctr, fmt.Errorf("starting PostgreSQL (is Docker or Podman running?): %w", err)
