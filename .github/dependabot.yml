@@ -19,6 +19,9 @@ updates:
       time: "18:00"
     open-pull-requests-limit: 10
     cooldown:
+      # Wait a few days after a release before proposing it. Without
+      # default-days the cooldown block has no effect.
+      default-days: 3
       exclude:
         - "@f-eld-ch/*"
     groups:
@@ -35,12 +38,29 @@ updates:
         applies-to: version-updates
         patterns:
           - "@graphql-codegen/*"
+      # Must precede development-dependencies: @maplibre/maplibre-gl-style-spec is
+      # a dev dependency but has to move together with maplibre-gl.
+      maplibre:
+        applies-to: version-updates
+        patterns:
+          - "maplibre-gl"
+          - "@maplibre/*"
+          - "@watergis/maplibre-gl-export"
+          - "react-map-gl"
       development-dependencies:
         dependency-type: "development"
         applies-to: version-updates
         update-types:
           - "minor"
           - "patch"       
+      # i18next and react-i18next are released in lockstep (peer dependency on
+      # i18next), so they should land in one PR.
+      i18next:
+        applies-to: version-updates
+        patterns:
+          - "i18next"
+          - "i18next-*"
+          - "react-i18next"
       fontawesome:
         applies-to: version-updates
         patterns:
@@ -62,6 +82,14 @@ updates:
         patterns:
           - "react"
           - "react-dom"
+      # Catch-all, must stay last: groups are matched in declaration order, so
+      # this only collects what no group above claimed. Majors stay separate PRs.
+      npm-minor-patch:
+        dependency-type: "production"
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "javascript"
       - "dependencies"
@@ -94,12 +122,30 @@ updates:
       interval: "daily"
       time: "18:00"
     open-pull-requests-limit: 10
+    cooldown:
+      default-days: 3
     groups:
       otel:
         patterns:
           - go.opentelemetry.io/otel
           - go.opentelemetry.io/otel/*
           - go.opentelemetry.io/contrib/*
+          - github.com/exaring/otelpgx
+          - github.com/labstack/echo-otel/*
+          - github.com/ravilushqa/otelgqlgen
+      golang-x:
+        patterns:
+          - golang.org/x/*
+      # gqlgen depends on gqlparser, so they move together.
+      gqlgen:
+        patterns:
+          - github.com/99designs/gqlgen
+          - github.com/vektah/gqlparser/*
+      # Catch-all, must stay last (see the npm groups).
+      go-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "golang"
       - "dependencies"
@@ -112,6 +158,12 @@ updates:
       interval: "weekly"
     # No `include: scope`: with the prefix it makes Dependabot add a second scope
     # ("chore(deps-dev):(deps): bump ..."), which does not pass the conventional commit check.
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore(deps-dev):"
     labels:
