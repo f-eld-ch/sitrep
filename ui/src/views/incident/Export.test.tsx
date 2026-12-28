@@ -1,25 +1,42 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import IncidentExportSection from "./Export";
 
 const flag = vi.hoisted(() => ({ on: true }));
+const download = vi.hoisted(() => vi.fn());
 vi.mock("@openfeature/react-sdk", () => ({ useBooleanFlagValue: () => flag.on }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 vi.mock("api", () => ({
-  incidentExportUrl: (id: string, withAttachments: boolean) =>
-    `/export/${id}?attachments=${withAttachments}`,
+  downloadIncidentExport: download,
+  isApiError: (e: unknown) => typeof e === "object" && e !== null && "code" in e,
 }));
 
 describe("IncidentExportSection", () => {
-  it("links to the download and follows the attachments checkbox", () => {
+  beforeEach(() => {
     flag.on = true;
+    download.mockReset();
+  });
+
+  it("downloads the incident and follows the attachments checkbox", async () => {
+    download.mockResolvedValue(undefined);
     render(<IncidentExportSection incidentId="inc-1" />);
 
-    const link = screen.getByTestId("export-download");
-    expect(link).toHaveAttribute("href", "/export/inc-1?attachments=false");
+    fireEvent.click(screen.getByTestId("export-download"));
+    await waitFor(() => expect(download).toHaveBeenCalledWith("inc-1", false));
 
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(link).toHaveAttribute("href", "/export/inc-1?attachments=true");
+    fireEvent.click(screen.getByTestId("export-download"));
+    await waitFor(() => expect(download).toHaveBeenLastCalledWith("inc-1", true));
+    expect(screen.queryByTestId("export-error")).toBeNull();
+  });
+
+  it("shows why the download failed", async () => {
+    download.mockRejectedValue({ code: "FORBIDDEN" });
+    render(<IncidentExportSection incidentId="inc-1" />);
+
+    fireEvent.click(screen.getByTestId("export-download"));
+
+    expect(await screen.findByTestId("export-error")).toHaveTextContent("errors.FORBIDDEN");
   });
 
   it("is hidden while the feature flag is off", () => {

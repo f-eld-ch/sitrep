@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../errors";
-import { incidentExportUrl, uploadBundle } from "./upload";
+import { downloadIncidentExport, incidentExportUrl, uploadBundle } from "./upload";
 
 interface Reply {
   status: number;
@@ -134,5 +134,52 @@ describe("incidentExportUrl", () => {
     expect(incidentExportUrl("inc-1", false)).toBe(
       "/api/v2/incidents/inc-1/export?attachments=false",
     );
+  });
+});
+
+describe("downloadIncidentExport", () => {
+  const fetchMock = vi.fn();
+  const clicked: { href: string; download: string }[] = [];
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    clicked.length = 0;
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:bundle");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push({ href: this.href, download: this.download });
+    });
+  });
+
+  it("fetches with the CSRF header and saves the bundle", async () => {
+    fetchMock.mockResolvedValue(new Response("bundle-bytes", { status: 200 }));
+
+    await downloadIncidentExport("inc-1", true);
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/v2/incidents/inc-1/export?attachments=true", {
+      credentials: "same-origin",
+      headers: { "X-Sitrep-Upload": "1" },
+    });
+    expect(clicked).toEqual([{ href: "blob:bundle", download: "incident-inc-1.sitrep" }]);
+  });
+
+  it("raises ApiError for a refused export without saving anything", async () => {
+    fetchMock.mockResolvedValue(new Response('{"error":"nope"}', { status: 403 }));
+
+    await expect(downloadIncidentExport("inc-1", false)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(clicked).toEqual([]);
+  });
+
+  it("raises NETWORK_ERROR when the server cannot be reached", async () => {
+    fetchMock.mockRejectedValue(new TypeError("failed"));
+
+    await expect(downloadIncidentExport("inc-1", false)).rejects.toMatchObject({
+      code: "NETWORK_ERROR",
+    });
   });
 });

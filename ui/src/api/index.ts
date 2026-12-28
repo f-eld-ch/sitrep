@@ -78,6 +78,7 @@ export {
 // Incident export and import
 export type { ConfirmImportArgs, UploadImportArgs, UploadState } from "./transfer";
 export {
+  downloadIncidentExport,
   incidentExportUrl,
   useBeginImport,
   useConfirmImport,
