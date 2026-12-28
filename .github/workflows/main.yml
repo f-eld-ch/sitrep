@@ -10,6 +10,8 @@ on:
   pull_request:
     branches:
       - "develop"
+  # The merge queue runs the checks on the PR merged into the latest develop before it merges.
+  merge_group:
 jobs:
   featureflags:
     runs-on: ubuntu-24.04
@@ -57,7 +59,8 @@ jobs:
       packages: write
       id-token: write
     with:
-      push: ${{ github.event_name != 'pull_request' }}
+      # Not for pull_request or merge_group runs: only a push to develop publishes the image.
+      push: ${{ github.event_name == 'push' }}
     secrets: inherit
 
   upload-coverage-typescript:
