@@ -1,0 +1,29 @@
+name: Merge queue CLA status
+
+# `license/cla` is a commit status that CLA Assistant sets on pull requests (see CONTRIBUTING.md).
+# CLA Assistant does not know merge groups, so the status never appears on the temporary commit the
+# merge queue tests, and a ruleset that requires it would keep every pull request in the queue until it
+# times out. The pull request could only enter the queue with `license/cla` passing, so this workflow
+# repeats that result on the merge group commit. Pull requests are still checked by CLA Assistant.
+on:
+  merge_group:
+
+permissions: {}
+
+jobs:
+  cla:
+    name: Repeat license/cla on the merge group
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh api --method POST "repos/${REPO}/statuses/${SHA}" \
+            -f state=success \
+            -f context=license/cla \
+            -f description="Checked on the pull request before it entered the merge queue"
