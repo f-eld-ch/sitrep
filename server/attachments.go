@@ -22,16 +22,7 @@ import (
 )
 
 // allowedContentTypes is the set of MIME types permitted for attachments.
-// SVG and HTML are intentionally excluded to prevent stored XSS.
-var allowedContentTypes = map[string]bool{
-	"image/jpeg":      true,
-	"image/png":       true,
-	"image/gif":       true,
-	"image/webp":      true,
-	"image/tiff":      true,
-	"application/pdf": true,
-	"application/zip": true,
-}
+func allowedContentType(mediaType string) bool { return shared.IsAllowedAttachmentType(mediaType) }
 
 // unsafeFilenameChars strips characters that are dangerous in Content-Disposition filenames.
 var unsafeFilenameChars = regexp.MustCompile(`[^\w\-. ]`)
@@ -116,7 +107,7 @@ func uploadAttachment(messages inbound.MessageService, maxSize int64) echo.Handl
 		detectedType := http.DetectContentType(peek)
 		// Strip parameters (e.g. "; charset=utf-8") for allowlist check.
 		mediaType, _, _ := mime.ParseMediaType(detectedType)
-		if !allowedContentTypes[mediaType] {
+		if !allowedContentType(mediaType) {
 			return c.JSON(http.StatusBadRequest, map[string]string{
 				"error": fmt.Sprintf("content type %q is not allowed", mediaType),
 			})

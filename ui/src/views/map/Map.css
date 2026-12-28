@@ -196,3 +196,68 @@
 .maplibregl-canvas-container.maplibregl-interactive:active {
   cursor: default;
 }
+
+/* Short swisstopo attribution ("© swisstopo") that expands to the full list on a click (see
+   ExpandableAttribution in Map.tsx). The full list is always in the markup, which is what the map
+   export reads; only its display is folded. */
+.maplibregl-ctrl-attrib-inner .attrib-short {
+  cursor: pointer;
+}
+.maplibregl-ctrl-attrib-inner .attrib-short::after {
+  content: " ▸";
+  opacity: 0.6;
+}
+.maplibregl-ctrl-attrib-inner .attrib-short .attrib-more {
+  display: none;
+}
+.maplibregl-ctrl-attrib-inner .attrib-short.attrib-expanded::after {
+  content: "";
+}
+.maplibregl-ctrl-attrib-inner .attrib-short.attrib-expanded .attrib-more {
+  display: inline;
+}
+
+/* The corner controls (attribution, scale, export) stay in the bottom left corner. The time slider
+   (TimeControl) is an overlay above them, which on a narrow map hid the expanded attribution, so
+   they are drawn above the slider instead. Collapsed they take little room; expanded the
+   attribution simply lies over the slider until it is folded again. */
+.maplibregl-ctrl-bottom-left {
+  z-index: 11;
+}
+
+/* While an object is drawn but not saved, its panel is the only place to go on: the draw buttons
+   (point, line, polygon, bin) are hidden. See DrawControlsLock. The navigation and fullscreen
+   groups are other controls and have no draw buttons in them. */
+.sitrep-draw-locked .mapboxgl-ctrl-group:has(.mapbox-gl-draw_ctrl-draw-btn) {
+  display: none;
+}
+
+/*
+ * The export dialog of @watergis/maplibre-gl-export in the colours, font and corners of the app.
+ * The library names its roles after shadcn/ui and says to change those (see its stylesheet);
+ * `:root` raises the specificity above the library's own selector, whichever stylesheet loads
+ * first.
+ */
+:root .gl-export-dialog,
+:root .gl-export-adjust-bar,
+:root .gl-export-theme {
+  --gl-export-primary: var(--color-primary);
+  --gl-export-primary-foreground: #ffffff;
+  --gl-export-ring: var(--color-primary);
+  --gl-export-background: var(--color-bg);
+  --gl-export-foreground: var(--color-fg);
+  --gl-export-muted: var(--color-bg-subtle);
+  --gl-export-muted-foreground: var(--color-fg-muted);
+  --gl-export-secondary: var(--color-bg-subtle);
+  --gl-export-accent: var(--color-bg-subtle);
+  --gl-export-accent-foreground: var(--color-fg);
+  --gl-export-secondary-foreground: var(--color-fg);
+  --gl-export-preview-background: var(--color-bg-subtle);
+  --gl-export-border: var(--color-border);
+  --gl-export-input: var(--color-border);
+  --gl-export-input-background: var(--color-bg);
+  --gl-export-destructive: var(--color-danger);
+  --gl-export-font: var(--font-sans);
+  --gl-export-radius: 4px;
+  --gl-export-radius-sm: 3px;
+}

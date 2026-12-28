@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
@@ -8,10 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/f-eld-ch/sitrep/internal/adapter/inbound/tilesync"
+	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/tilestore/mbtiles"
+	"github.com/f-eld-ch/sitrep/internal/core/service"
 	"github.com/f-eld-ch/sitrep/server"
 	"github.com/f-eld-ch/sitrep/server/auth"
 )
@@ -39,6 +44,36 @@ var serveConfigOptions = []configOption{
 	stringOption("oidc-client-id", "", "OIDC client ID", "OIDC_CLIENT_ID", "OAUTH2_PROXY_CLIENT_ID"),
 	stringOption("oidc-issuer", "", "OIDC issuer URL", "OIDC_ISSUER", "OAUTH2_PROXY_OIDC_ISSUER_URL"),
 	stringOption("oidc-client-secret", "", "OIDC client secret", "OIDC_CLIENT_SECRET", "OAUTH2_PROXY_CLIENT_SECRET"),
+	stringOption(
+		"signing-key-encryption-key",
+		"",
+		"Key (32 bytes, base64) that encrypts the private signing key of this server in the database. Without it the key is stored in the clear. Generate with: openssl rand -base64 32",
+	),
+	boolOption(
+		"key-discovery-allow-private",
+		false,
+		"Look up the signing keys of other servers on private addresses and over http, to verify the incident files they signed. Off: only public https servers",
+	),
+	stringOption(
+		"public-url",
+		"",
+		"Public address of this server, e.g. https://sitrep.example.ch. Names the server in exported incident files",
+		"SITREP_PUBLIC_URL",
+	),
+	stringOption(
+		"oidc-scopes",
+		auth.DefaultOIDCScopes,
+		"OIDC scopes requested at login, separated by spaces. offline_access asks for a refresh token that outlives the "+
+			"SSO session; leave it out if the provider refuses it, the session then ends with the ID token or the SSO session",
+		"OIDC_SCOPES",
+	),
+	stringOption(
+		"oidc-user-id-claim",
+		auth.DefaultUserIDClaim,
+		"ID token claim that identifies a user, sub by default. Changing it later makes existing users unknown, because "+
+			"their roles and authorship are stored under the old identifier",
+		"OIDC_USER_ID_CLAIM",
+	),
 	stringOption("oidc-redirect-url", "", "OIDC redirect URL", "OIDC_REDIRECT_URL", "OAUTH2_PROXY_REDIRECT_URL"),
 	stringOption("cookie-key", "", "Cookie signing key", "COOKIE_KEY", "OAUTH2_PROXY_COOKIE_SECRET", "OIDC_COOKIE_KEY"),
 	boolOption(
@@ -96,6 +131,58 @@ var serveConfigOptions = []configOption{
 		"attachments-dir",
 		"/var/lib/sitrep/attachments",
 		"Root directory for attachment blobs (backend=filesystem only)",
+	),
+
+	// Incident import
+	stringOptionF(
+		"import.staging-dir",
+		"import-staging-dir",
+		"",
+		"Directory for uploaded incident bundles until they are imported (default: a directory in the system temp dir)",
+	),
+	stringOptionF(
+		"import.max-size",
+		"import-max-size",
+		"1gb",
+		"Maximum size of an incident bundle that can be uploaded (e.g. 500mb, 1gb)",
+	),
+	stringOptionF(
+		"import.unfinished-max-age",
+		"import-unfinished-max-age",
+		"168h",
+		"How long an incident import that failed or was interrupted may wait to be continued before the partly imported incident is removed (e.g. 72h, 168h; 0 removes only discarded imports)",
+	),
+
+	// Map tiles
+	stringOptionF(
+		"map.tiles.dir",
+		"tiles-dir",
+		"/var/lib/sitrep/tiles",
+		"Directory with the swisstopo MBTiles archives (<dir>/<tileset>/<version>/<tileset>.mbtiles); tiles are served from it when present, from swisstopo otherwise",
+	),
+	boolOptionF(
+		"map.tiles.auto-download",
+		"tiles-auto-download",
+		false,
+		"Download the swisstopo tile archives (about 2.5 GB) into map.tiles.dir and keep them up to date",
+	),
+	boolOptionF(
+		"map.tiles.leader-only",
+		"tiles-leader-only",
+		false,
+		"Several instances share map.tiles.dir (a shared volume): only the one that holds the leader lock downloads and prunes, the others pick up what it installs. Leave off when every instance has a directory of its own",
+	),
+	stringOptionF(
+		"map.tiles.update-interval",
+		"tiles-update-interval",
+		"24h",
+		"How often to check swisstopo for a newer tile archive (e.g. 24h); at least 1m",
+	),
+	stringOptionF(
+		"map.tiles.part-max-age",
+		"tiles-part-max-age",
+		"168h",
+		"Remove interrupted tile downloads that have not progressed for this long (e.g. 168h)",
 	),
 }
 
@@ -183,6 +270,15 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		withDSN(v.GetString("database-url")),
 		withAutoClose(v.GetUint("auto-close-incidents")),
 		withAutoArchive(v.GetUint("auto-archive-incidents")),
+		withKeyEncryption(v.GetString("signing-key-encryption-key")),
+		withKeyDiscoveryAllowPrivate(v.GetBool("key-discovery-allow-private")),
+		withImportConfig(importConfig{
+			dir:      v.GetString("import.staging-dir"),
+			instance: instanceName(v.GetString("public-url")),
+			//nolint:gosec // viper returns uint64 safely bounded by config validation
+			maxSize:          int64(v.GetSizeInBytes("import.max-size")),
+			unfinishedMaxAge: v.GetDuration("import.unfinished-max-age"),
+		}),
 		withAttachmentConfig(attachmentConfig{
 			enabled: v.GetBool("storage.attachments.enabled"),
 			backend: v.GetString("storage.attachments.backend"),
@@ -197,6 +293,64 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	}
 	defer s.Teardown()
 
+	keyInfo, err := s.InstanceKeySvc.EnsureKey(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to set up the signing key", slog.String("error", err.Error()))
+
+		return err
+	}
+
+	slog.InfoContext(ctx, "signing key ready",
+		slog.String("key_id", keyInfo.KeyID), slog.String("algorithm", keyInfo.Algorithm))
+
+	if !keyInfo.Encrypted {
+		slog.WarnContext(ctx, "the signing key is stored unencrypted; set signing-key-encryption-key to encrypt it")
+	}
+
+	go sweepImports(ctx, s.ImportSvc)
+
+	tilesCfg, err := readTilesConfig(v)
+	if err != nil {
+		slog.ErrorContext(ctx, "invalid tile configuration", slog.String("error", err.Error()))
+
+		return err
+	}
+
+	tileStore := mbtiles.New(tilesCfg.dir)
+	defer func() { _ = tileStore.Close() }()
+
+	tileSvc := service.NewTileService(tileStore)
+	logTilesAtStartup(ctx, tileSvc, tilesCfg)
+
+	if tilesCfg.autoDownload {
+		runnerOpts := []tilesync.Option{
+			tilesync.WithInterval(tilesCfg.interval),
+			tilesync.WithJitter(updaterJitter(tileSvc.LocalStatus(ctx))),
+			tilesync.WithAfterSync(tileSvc.Refresh),
+		}
+
+		if tilesCfg.leaderOnly && s.TileLock != nil {
+			runnerOpts = append(runnerOpts, tilesync.WithLeader(s.TileLock, tilesync.DefaultLeaderRetry))
+		}
+
+		// The runner may hold the leader lock on a pooled connection, so it has to be stopped, and
+		// waited for, before the stack is torn down: ListenAndServe handles the shutdown signal
+		// with a context of its own, which does not end ctx. Deferred after Teardown, it runs first.
+		runnerCtx, stopRunner := context.WithCancel(ctx)
+		runnerDone := make(chan struct{})
+
+		go func() {
+			defer close(runnerDone)
+
+			tilesync.New(newTileSyncService(tilesCfg), runnerOpts...).Run(runnerCtx)
+		}()
+
+		defer func() {
+			stopRunner()
+			<-runnerDone
+		}()
+	}
+
 	apiOpts := []server.APIV2Option{}
 	if v.GetBool("graphql-introspection") {
 		apiOpts = append(apiOpts, server.WithGraphQLIntrospection())
@@ -206,6 +360,7 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		server.WithPort(v.GetUint("port")),
 		server.WithVersion(Version, Sha),
 		server.WithAllowedOrigins(splitList(v.GetStringSlice("allowed-origins"))),
+		server.WithInstanceKeys(s.InstanceKeySvc),
 		server.WithApiV2(server.Stack{
 			Incidents:             s.IncidentSvc,
 			Messages:              s.MessageSvc,
@@ -215,6 +370,10 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			Schadenplaetze:        s.SchadenplatzSvc,
 			Resources:             s.ResourceSvc,
 			Timeline:              s.TimelineSvc,
+			Transfer:              s.TransferSvc,
+			Imports:               s.ImportSvc,
+			Tours:                 s.TourSvc,
+			Tiles:                 tileSvc,
 			IncidentAccessChecker: s.IncidentAccessChecker,
 			GlobalAccessChecker:   s.GlobalAccessChecker,
 			AccessQueries:         s.AccessQueries,
@@ -223,6 +382,10 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 			MaxAttachmentSize: int64(v.GetSizeInBytes("storage.attachments.max-size")),
 		}, apiOpts...),
 	}
+	if s.Ping != nil {
+		opts = append(opts, server.WithReadinessCheck(s.Ping))
+	}
+
 	opts = append(opts, tlsOptions(v)...)
 
 	oidcPartial := []string{"oidc-issuer", "oidc-client-secret", "oidc-redirect-url"}
@@ -245,12 +408,20 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 	}
 
 	if v.GetString("oidc-client-id") != "" {
+		scopes, err := auth.ParseScopes(v.GetString("oidc-scopes"))
+		if err != nil {
+			slog.ErrorContext(ctx, "invalid OIDC configuration", slog.String("error", err.Error()))
+			return err
+		}
+
 		oidcClient, err := auth.NewOIDC(ctx,
 			v.GetString("oidc-issuer"),
 			v.GetString("oidc-client-id"),
 			v.GetString("oidc-client-secret"),
 			v.GetString("oidc-redirect-url"),
 			deriveCookieKey(v.GetString("cookie-key")),
+			auth.WithScopes(scopes),
+			auth.WithUserIDClaim(v.GetString("oidc-user-id-claim")),
 		)
 		if err != nil {
 			slog.ErrorContext(ctx, "failed to create OIDC client", slog.String("error", err.Error()))
@@ -277,6 +448,15 @@ func runServe(cmd *cobra.Command, _ []string, v *viper.Viper) error {
 		)
 	} else {
 		slog.WarnContext(ctx, "INSECURE: running without authentication, all requests accepted as local-user")
+
+		// Without a login, nothing writes the local user into users; tables that refer to users need it.
+		if s.UserRepo != nil {
+			local := auth.NewLocalEnforcer().UserInfo
+			if err := s.UserRepo.Upsert(ctx, local.User, local.Email, local.PreferredUsername); err != nil {
+				slog.ErrorContext(ctx, "failed to write the local user", slog.String("error", err.Error()))
+				return err
+			}
+		}
 	}
 
 	srv, err := server.NewServer(opts...)
@@ -308,4 +488,35 @@ func deriveCookieKey(input string) string {
 	sum := sha256.Sum256([]byte(input))
 
 	return string(sum[:])
+}
+
+// importStagingMaxAge is how long an upload that was never imported is kept.
+const importStagingMaxAge = 24 * time.Hour
+
+// sweepImports marks imports that a stopped server left running as interrupted and removes old
+// uploads, once at startup and then every minute.
+func sweepImports(ctx context.Context, svc *service.ImportService) {
+	if svc == nil {
+		return
+	}
+
+	run := func() {
+		if err := svc.Recover(ctx, importStagingMaxAge); err != nil && !errors.Is(err, context.Canceled) {
+			slog.WarnContext(ctx, "import sweep failed", slog.String("error", err.Error()))
+		}
+	}
+
+	run()
+
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			run()
+		}
+	}
 }

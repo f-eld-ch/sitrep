@@ -11,7 +11,7 @@ Authorization in SitRep has two independent scopes:
 - **Global roles** control who can administrate the system (manage groups, promote other admins).
 - **Incident roles** control who can see and act on a specific incident.
 
-Both are event-sourced: every grant and revocation is a domain event stored in the event log. The access projection materialises those events into flat `readmodel.access_*` tables, and a Casbin enforcer evaluates incoming requests against those tables.
+Both are event-sourced: every grant and revocation is a domain event stored in the event log. The access projection materialises those events into flat `readmodel.access_*` tables (`readmodel_access_*` on SQLite), and a Casbin enforcer evaluates incoming requests against those tables.
 
 ---
 
@@ -56,11 +56,24 @@ A principal holds exactly one role per incident (the domain enforces this — gr
 | Close / reopen incident | | | ✓ | ✓ |
 | Manage access grants (`incident.manage_access`) | | | ✓ | ✓ |
 | Link / unlink parent incident | | ✓ | ✓ | ✓ |
+| Export incident bundle (`incident.export`) | | | ✓ | ✓ |
 | Delete incident (`incident.delete`) | | | | ✓ |
 
-> These permissions apply to **restricted** incidents. On **open_operational** incidents the access checker bypasses Casbin for every action except `incident.delete` (see Access Modes below).
+> These permissions apply to **restricted** incidents. On **open_operational** incidents the access checker bypasses Casbin for every action except `incident.delete` and `incident.export` (see Access Modes below).
 
 **Important:** `NONE` is not a stored role — revoking a grant removes the row entirely. `NONE` appears in the UI as a way to express "revoke whatever role this principal has".
+
+### Granting roles
+
+`AccessService.GrantIncidentRole` requires `incident.manage_access`, which on an open incident every authenticated user holds. The two roles that carry a policy-gated action are therefore handed out only by someone who holds that action, once the incident has an owner (direct or through a group):
+
+| Role granted | Actor must hold |
+|---|---|
+| `owner` | `incident.delete` (an owner) |
+| `manager` | `incident.export` (an owner or manager) |
+| `editor`, `viewer` | nothing beyond `incident.manage_access` |
+
+Without this, anyone could grant themselves `manager` on an open incident and reach `incident.export`. An open incident with no owner stays claimable: any user may grant `owner` or `manager` on it. Which role is gated is decided by `gatedAction` in `internal/core/service/access.go`; add a role that confers a new policy-gated action there.
 
 ### The `all` principal
 
@@ -74,18 +87,18 @@ Every incident has exactly one of two modes:
 
 | Mode | Meaning |
 |---|---|
-| `open_operational` | Every authenticated user can read, write, close, and manage access grants on the incident. **Only `incident.delete` is policy-gated** — it is restricted to owners even on open incidents. |
+| `open_operational` | Every authenticated user can read, write, close, and manage access grants on the incident. **Only `incident.delete` and `incident.export` are policy-gated** — delete is restricted to owners and export to owners and managers, even on open incidents. |
 | `restricted` | Only principals with an explicit grant (user, group, or `all`) can access the incident. All actions are Casbin-enforced. |
 
 ### Open-mode bypass detail
 
-When an incident is `open_operational` and already has at least one owner grant, the access checker short-circuits for every action **except** `incident.delete`, avoiding a Casbin lookup. If no owner grant exists yet (ownerless incident), *all* actions are bypassed — the incident is fully claimable by any authenticated user.
+When an incident is `open_operational` and already has at least one owner grant, the access checker short-circuits for every action **except** `incident.delete` and `incident.export`, avoiding a Casbin lookup. If no owner grant exists yet (ownerless incident), *all* actions are bypassed — the incident is fully claimable by any authenticated user.
 
 When the mode row is missing entirely (projection lag or pre-RBAC incident), the checker treats the incident as ownerless-open and allows all actions.
 
 ### Mode transition invariant
 
-Switching to `restricted` requires at least one owner grant. If the incident has no explicit user owner at the time of the switch, the actor performing the switch is automatically granted `owner` before the mode change event is recorded — both events are emitted in the same aggregate call.
+Switching to `restricted` requires at least one owner grant. If the incident has no owner at all at the time of the switch, the actor performing the switch is automatically granted `owner` before the mode change event is recorded — both events are emitted in the same aggregate call. A group holding `owner` counts as an owner: an incident owned only by a group is not claimable, and the actor who switches it to `restricted` is not granted `owner` (only an existing owner may hand out `owner`, as in `GrantIncidentRole`).
 
 ---
 
@@ -100,7 +113,7 @@ The last active `system_admin` cannot be revoked. This is enforced in the `Globa
 
 ### Bootstrap
 
-On first startup with an empty database, SitRep bootstraps the first authenticated user as `system_admin` under a database advisory lock, provided no users exist yet. On an existing deployment the CLI command `sitrep admin grant-system-admin <sub>` must be used to promote the first admin.
+The first authenticated user to log in to a deployment with no users becomes `system_admin` (`AccessService.BootstrapFirstSystemAdmin`, called from the OIDC login flow). The check runs under the `AccessGuard` so two simultaneous first logins cannot both win. On an existing deployment the CLI command `sitrep admin grant-system-admin <sub>` must be used to promote the first admin.
 
 ---
 
@@ -124,7 +137,7 @@ After every access event, `recompute()` rebuilds `access_policy` from scratch. T
 1. **Direct user grant** — for each `(incidentID, user, role)` grant, emit one policy row per action the role holds (see permission table above).
 2. **Group grant** — for each `(incidentID, group, role)` grant, also enumerate every group member and emit their individual policy rows. Archived groups are excluded.
 3. **`all` grant** — emit a policy row with `subject = 'all'` for every action the role holds. The enforcer rewrites `all` to the actual requesting subject at evaluation time.
-4. **Open-mode optimisation** — when an incident is in `open_operational` mode, only `incident.delete` policies are emitted from grants (owner-only action that remains gated even on open incidents). All other access decisions short-circuit to `true` at the checker level before reaching Casbin.
+4. **Open-mode optimisation** — when an incident is in `open_operational` mode, only `incident.delete` (owners) and `incident.export` (owners and managers) policies are emitted from grants — the actions that remain gated even on open incidents. All other access decisions short-circuit to `true` at the checker level before reaching Casbin.
 5. **Global roles** — emit one policy per action the global role holds, with `domain = 'global'`.
 
 The `AccessHandler` sets `HaltOnError() = true` — a projection failure stops the handler entirely rather than skipping the event. A missed revocation would leave access incorrectly enabled; it is better to halt and require manual intervention.
@@ -143,8 +156,8 @@ GraphQL resolver / service
   │       │       not found        → treat as ownerless-open → return true
   │       │       open_operational → check owner count
   │       │           no owners   → return true (fully claimable)
-  │       │           has owners + action ≠ incident.delete → return true
-  │       │           has owners + action = incident.delete → fall through to Casbin
+  │       │           has owners + action ∉ {incident.delete, incident.export} → return true
+  │       │           has owners + action ∈ {incident.delete, incident.export} → fall through to Casbin
   │       │       restricted       → fall through to Casbin
   │       └── enforce(subject, domain, object, action)
   │               SELECT policies WHERE (subject=$1 OR subject='all') AND domain=$2
@@ -172,7 +185,7 @@ Some invariants span multiple event streams:
 - A group cannot be archived while it has active incident grants.
 - A group-membership change affects all incidents that grant that group.
 
-These checks require reading across streams, which optimistic concurrency alone cannot protect. The `outbound.AccessGuard` port serialises them with an advisory lock in PostgreSQL and a mutex in the in-memory adapter. The service acquires the guard before reading cross-stream state and releases it after saving.
+These checks require reading across streams, which optimistic concurrency alone cannot protect. The `outbound.AccessGuard` port serialises them with an advisory lock in PostgreSQL and a mutex in the SQLite and in-memory adapters. The service acquires the guard before reading cross-stream state and releases it after saving.
 
 ---
 
@@ -203,8 +216,8 @@ The in-memory `AccessHandler` exposes `Policies()`, `Mode()`, `IncidentGrants()`
 ## Adding a New Permission
 
 1. Add the `Action` constant to `internal/core/domain/access/access.go`.
-2. Add it to the relevant role's slice in `incidentActions()` in the `AccessHandler` (`inmem/projection/access.go`). Mirror the change in the postgres `AccessHandler` (`postgres/projection/access.go`).
-3. Increment `AccessHandler.Version()` in both handlers to trigger a projection rebuild on next deploy.
+2. Add it to the relevant role's slice in `incidentActions()` in the in-memory `AccessHandler` (`inmem/projection/access.go`). Mirror the change in the SQL role-to-action tables of the `postgres/projection/access.go` and `sqlite/projection/access.go` handlers.
+3. Increment `AccessHandler.Version()` in all three handlers to trigger a projection rebuild on next deploy.
 4. Add the guard call in the service method that requires the new permission.
 5. Add a test asserting the new action is allowed/denied for each role.
 
@@ -219,10 +232,13 @@ The in-memory `AccessHandler` exposes `Policies()`, `Mode()`, `IncidentGrants()`
 | Access service (`GrantRole`, `RevokeRole`, `ChangeMode`, `CreateGroup`, …) | `internal/core/service/access.go` |
 | In-memory projection handler | `internal/adapter/outbound/eventstore/inmem/projection/access.go` |
 | Postgres projection handler | `internal/adapter/outbound/eventstore/postgres/projection/access.go` |
+| SQLite projection handler | `internal/adapter/outbound/eventstore/sqlite/projection/access.go` |
 | In-memory access checker | `internal/adapter/outbound/eventstore/inmem/access_checker.go` |
 | Postgres access checker | `internal/adapter/outbound/eventstore/postgres/access_checker.go` |
+| SQLite access checker | `internal/adapter/outbound/eventstore/sqlite/access_checker.go` |
 | In-memory read-model queries | `internal/adapter/outbound/queries/inmem/access.go` |
 | Postgres read-model queries | `internal/adapter/outbound/queries/postgres/queries.go` |
+| SQLite read-model queries | `internal/adapter/outbound/queries/sqlite/access.go` |
 | GraphQL resolvers | `internal/adapter/inbound/graphql/schema.resolvers.go`, `access_helpers.go` |
 | Frontend access UI | `ui/src/views/incident/Access.tsx` |
 | Frontend admin UI | `ui/src/views/admin/` |

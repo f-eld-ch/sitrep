@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/kpi"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
 	"github.com/f-eld-ch/sitrep/internal/core/port/outbound"
 	"github.com/f-eld-ch/sitrep/internal/platform/identity"
@@ -50,7 +51,7 @@ func (q *Queries) ListIncidents(ctx context.Context) ([]*outbound.IncidentRM, er
 	slog.DebugContext(ctx, "listing incidents")
 
 	query := `
-		SELECT i.id, i.parent_id, i.name, i.is_closed, i.closed_at, i.created_at, i.updated_at, i.location
+		SELECT i.id, i.parent_id, i.name, i.is_closed, i.closed_at, i.created_at, i.updated_at, i.location, (i.review_summary IS NOT NULL)
 		FROM readmodel.incident i
 		WHERE i.is_deleted = false
 		ORDER BY i.created_at DESC`
@@ -63,7 +64,7 @@ func (q *Queries) ListIncidents(ctx context.Context) ([]*outbound.IncidentRM, er
 		}
 
 		query = `
-			SELECT i.id, i.parent_id, i.name, i.is_closed, i.closed_at, i.created_at, i.updated_at, i.location
+			SELECT i.id, i.parent_id, i.name, i.is_closed, i.closed_at, i.created_at, i.updated_at, i.location, (i.review_summary IS NOT NULL)
 			FROM readmodel.incident i
 			WHERE i.is_deleted = false
 			  AND (NOT EXISTS (SELECT 1 FROM readmodel.incident_access_mode m WHERE m.incident_id = i.id AND m.mode = 'restricted')
@@ -103,11 +104,106 @@ func (q *Queries) ListIncidents(ctx context.Context) ([]*outbound.IncidentRM, er
 	return out, nil
 }
 
+func (q *Queries) ListIncidentMessageIDs(ctx context.Context, incidentID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.pool.Query(ctx, `SELECT id FROM readmodel.message WHERE incident_id = $1`, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []uuid.UUID
+
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		out = append(out, id)
+	}
+
+	return out, rows.Err()
+}
+
+func (q *Queries) ListClosedIncidentsForReview(ctx context.Context, staleBefore int) ([]uuid.UUID, error) {
+	rows, err := q.pool.Query(ctx, `
+		SELECT id FROM readmodel.incident
+		WHERE is_closed = true AND is_deleted = false
+		  AND (review_summary IS NULL OR COALESCE((review_summary->>'version')::int, 0) < $1)
+		ORDER BY closed_at`, staleBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []uuid.UUID
+
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		out = append(out, id)
+	}
+
+	return out, rows.Err()
+}
+
+func (q *Queries) ListReviewSummaries(ctx context.Context) ([]outbound.ReviewSummaryRM, error) {
+	query := `
+		SELECT i.id, i.review_summary
+		FROM readmodel.incident i
+		WHERE i.is_deleted = false AND i.review_summary IS NOT NULL`
+	args := []any{}
+
+	if q.access != nil {
+		actor, err := identity.ActorFrom(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		query += `
+		  AND (NOT EXISTS (SELECT 1 FROM readmodel.incident_access_mode m WHERE m.incident_id = i.id AND m.mode = 'restricted')
+		       OR EXISTS (SELECT 1 FROM readmodel.access_policy p WHERE p.subject = $1 AND p.domain = 'incident:' || i.id AND p.action = 'incident.read'))`
+
+		args = append(args, "user:"+actor.Sub)
+	}
+
+	rows, err := q.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []outbound.ReviewSummaryRM
+
+	for rows.Next() {
+		var (
+			id  uuid.UUID
+			raw []byte
+		)
+
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+
+		var summary kpi.Summary
+		if err := json.Unmarshal(raw, &summary); err != nil {
+			return nil, fmt.Errorf("decode review summary of %s: %w", id, err)
+		}
+
+		out = append(out, outbound.ReviewSummaryRM{IncidentID: id, Summary: summary})
+	}
+
+	return out, rows.Err()
+}
+
 func (q *Queries) GetIncident(ctx context.Context, id uuid.UUID) (*outbound.IncidentRM, error) {
 	slog.DebugContext(ctx, "getting incident", slog.String("id", id.String()))
 
 	query := `
-		SELECT i.id, i.parent_id, i.name, i.is_closed, i.closed_at, i.created_at, i.updated_at, i.location
+		SELECT i.id, i.parent_id, i.name, i.is_closed, i.closed_at, i.created_at, i.updated_at, i.location, (i.review_summary IS NOT NULL)
 		FROM readmodel.incident i
 		WHERE i.id = $1 AND i.is_deleted = false`
 	args := []any{id}
@@ -167,8 +263,19 @@ func scanIncident(row incidentScanner) (*outbound.IncidentRM, error) {
 		createdAt time.Time
 		updatedAt time.Time
 		locJSON   []byte
+		hasReview bool
 	)
-	if err := row.Scan(&id, &parentID, &name, &isClosed, &closedAt, &createdAt, &updatedAt, &locJSON); err != nil {
+	if err := row.Scan(
+		&id,
+		&parentID,
+		&name,
+		&isClosed,
+		&closedAt,
+		&createdAt,
+		&updatedAt,
+		&locJSON,
+		&hasReview,
+	); err != nil {
 		return nil, err
 	}
 
@@ -180,6 +287,7 @@ func scanIncident(row incidentScanner) (*outbound.IncidentRM, error) {
 		ClosedAt:  closedAt,
 		CreatedAt: createdAt,
 		UpdatedAt: updatedAt,
+		HasReview: hasReview,
 	}
 
 	if len(locJSON) > 0 {
@@ -202,7 +310,7 @@ func (q *Queries) ListChildIncidents(ctx context.Context, parentID uuid.UUID) ([
 	}
 
 	rows, err := q.pool.Query(ctx, `
-		SELECT id, parent_id, name, is_closed, closed_at, created_at, updated_at, location
+		SELECT id, parent_id, name, is_closed, closed_at, created_at, updated_at, location, (review_summary IS NOT NULL)
 		FROM readmodel.incident
 		WHERE parent_id = $1 AND is_deleted = false
 		ORDER BY created_at DESC`, parentID)

@@ -35,6 +35,9 @@ lib-cov
 # Dist folder for goreleaser
 dist/**
 
+# ko data files generated at build time (the UI SBOM, see .goreleaser.yaml)
+kodata/
+
 # Coverage directory used by tools like istanbul
 coverage
 
@@ -64,9 +67,12 @@ cert.pem
 
 # local dev artifacts
 .attachments/
+.tiles/
 backup.*.sql
 dataloaders.md
-helm/
 sitrep
+# The protobuf package and its generated code live in directories named sitrep.
+!/api/proto/sitrep/
+!/internal/gen/sitrep/
 plan-*.prompt.md
 dev.sqlite3*

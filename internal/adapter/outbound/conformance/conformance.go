@@ -17,7 +17,11 @@ import (
 // Backend is one fully wired storage stack under test.
 // Nil optional fields skip their sub-suite.
 type Backend struct {
-	Store         outbound.EventStore
+	Store outbound.EventStore
+	// Transfer, when non-nil, runs the event transfer sub-suite (ReadIncident and AppendReplicated).
+	Transfer outbound.EventTransferStore
+	// Counter, when non-nil, runs the message counter sub-suite.
+	Counter       outbound.MessageCounter
 	Transactor    outbound.Transactor
 	Notifier      outbound.EventNotifier
 	Queries       outbound.Queries
@@ -30,6 +34,8 @@ type Backend struct {
 	Lock outbound.ProjectorLock
 	// Users, when non-nil, runs the user repository sub-suite.
 	Users outbound.FirstUserRepository
+	// Tours, when non-nil, runs the tour completion repository sub-suite.
+	Tours outbound.TourCompletionRepository
 
 	// Project drains the event log into every read model synchronously.
 	// Called after each write in query/projection sub-suites.
@@ -39,24 +45,6 @@ type Backend struct {
 	// ApplyEvent applies one event to the named handler in isolation (bypassing
 	// the projector cursor) to verify per-event idempotency.
 	ApplyEvent func(ctx context.Context, handler string, e eventsourcing.Event) error
-
-	// Caps gates assertions for known backend divergences. A false value means
-	// the backend has a known deficiency, not a deliberate design choice.
-	Caps Capabilities
-}
-
-// Capabilities flags known divergences in a backend. Every false value should
-// have an open issue number recorded in the skip message.
-type Capabilities struct {
-	// RevisionIdempotent: layer.revision bumps only when content actually changes.
-	RevisionIdempotent bool
-	// PlaceIntoMissingLayerIsNoop: placing a feature into a non-existent layer
-	// silently succeeds (no error, no dead-letter).
-	PlaceIntoMissingLayerIsNoop bool
-	// FeatureOrderStable: features within a layer are returned in stable z-order.
-	FeatureOrderStable bool
-	// FeatureLookupByID: GetFeatureIncidentID returns the correct incident.
-	FeatureLookupByID bool
 }
 
 // Factory constructs a fresh Backend for each test. It is called once per
@@ -70,6 +58,10 @@ func Run(t *testing.T, f Factory) {
 
 	t.Run("EventStore", func(t *testing.T) {
 		RunEventStore(t, f)
+	})
+
+	t.Run("EventTransfer", func(t *testing.T) {
+		RunEventTransfer(t, f)
 	})
 
 	t.Run("Lock", func(t *testing.T) {
@@ -100,7 +92,23 @@ func Run(t *testing.T, f Factory) {
 		RunFeatureChanges(t, f)
 	})
 
+	t.Run("ReadModels", func(t *testing.T) {
+		RunReadModels(t, f)
+	})
+
+	t.Run("Lifecycles", func(t *testing.T) {
+		RunLifecycles(t, f)
+	})
+
+	t.Run("Access", func(t *testing.T) {
+		RunAccess(t, f)
+	})
+
 	t.Run("Users", func(t *testing.T) {
 		RunUsers(t, f)
+	})
+
+	t.Run("TourCompletions", func(t *testing.T) {
+		RunTourCompletions(t, f)
 	})
 }

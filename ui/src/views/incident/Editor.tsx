@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { useIncidentDetails } from "api";
 import IncidentAccessSection from "./Access";
+import IncidentExportSection from "./Export";
 import { IncidentForm } from "./New";
 
 function Editor() {
@@ -26,6 +27,9 @@ function Editor() {
       </div>
       {incidentId && result.data.incident.canManageAccess && (
         <IncidentAccessSection incidentId={incidentId} />
+      )}
+      {incidentId && result.data.incident.canExport && (
+        <IncidentExportSection incidentId={incidentId} />
       )}
     </>
   );

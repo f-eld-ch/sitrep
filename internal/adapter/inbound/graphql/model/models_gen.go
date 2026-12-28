@@ -66,6 +66,17 @@ type CasualtyDeltasInput struct {
 	Eingeschlossene int `json:"eingeschlossene"`
 }
 
+type ConfirmIncidentImportInput struct {
+	Mode ImportMode `json:"mode"`
+	// Only for COPY.
+	ShiftKind *ImportShiftKind `json:"shiftKind,omitempty"`
+	ShiftTo   *time.Time       `json:"shiftTo,omitempty"`
+	// Keep clock times across daylight saving: the shift is a whole number of days.
+	WholeDays *bool `json:"wholeDays,omitempty"`
+	// Link the imported incident under this one.
+	ParentID *string `json:"parentId,omitempty"`
+}
+
 type CreateIncidentInput struct {
 	Name string `json:"name"`
 	// Access mode for the incident; omitted defaults to OPEN_OPERATIONAL.
@@ -75,7 +86,7 @@ type CreateIncidentInput struct {
 	// Location display name; server creates the Location record.
 	Location  *string          `json:"location,omitempty"`
 	Divisions []*DivisionInput `json:"divisions"`
-	// Map layers to create alongside the incident. Empty → one default layer.
+	// Map layers to create alongside the incident. Empty → none: the message map layer always exists, any other layer is created on request.
 	Layers []*LayerInput `json:"layers"`
 }
 
@@ -155,7 +166,7 @@ type Feature struct {
 	Properties scalar.JSONMap `json:"properties,omitempty"`
 	// When the feature first appeared on the map timeline: the time of the message it was first drawn
 	// for, or the effective time on other layers. Later changes (moved, restyled, restored) do not
-	// move it.
+	// move it; a time given for the feature on another layer does, earlier or later.
 	PlacedAt *time.Time `json:"placedAt,omitempty"`
 }
 
@@ -178,8 +189,11 @@ type FeatureChange struct {
 
 // When a feature change takes effect on the map timeline.
 // On the message map layer, messageId is required and the change takes effect at that message's
-// time. On other layers, messageId is rejected and effectiveAt (never in the future) is optional;
+// time. On other layers, messageId is rejected and effectiveAt (any time up to now) is optional;
 // without it the change takes effect now.
+// For modifyFeature the time given is the feature's time: its start moves there, earlier or later,
+// and changes dated before it count from it (not for a feature drawn for a message, whose time is
+// the message's). A removal or restore is only dated at the time given; it does not move the start.
 type FeatureChangeInput struct {
 	MessageID   *string    `json:"messageId,omitempty"`
 	EffectiveAt *time.Time `json:"effectiveAt,omitempty"`
@@ -215,12 +229,20 @@ type Incident struct {
 	HasCasualtyRecords bool `json:"hasCasualtyRecords"`
 	// All messages for this incident, newest first.
 	Messages []*Message `json:"messages"`
+	// The review of this incident's messages, for the discussion after the operation. Null for an
+	// imported incident, whose message history is not known.
+	Review *IncidentReview `json:"review,omitempty"`
+	// Whether a review has been worked out and kept for this incident. False for an open incident and
+	// for an imported one, whose message history is not known. Cheap, unlike asking for the review.
+	HasReview bool `json:"hasReview"`
 	// Whether the current user has write access to this incident.
 	CanWrite bool `json:"canWrite"`
 	// Whether the current user can close or reopen this incident.
 	CanManage bool `json:"canManage"`
 	// Whether the current user can delete this incident (owner only).
 	CanDelete bool `json:"canDelete"`
+	// Whether the current user can export this incident as a bundle (owners and managers).
+	CanExport bool `json:"canExport"`
 	// Whether the current user can manage access grants for this incident.
 	CanManageAccess bool `json:"canManageAccess"`
 	// Access mode of this incident.
@@ -241,6 +263,119 @@ type IncidentAccessGrant struct {
 	PrincipalID   string              `json:"principalId"`
 	PrincipalName string              `json:"principalName"`
 	Role          IncidentRole        `json:"role"`
+}
+
+// An incident import: an upload, then a preview, then a background job.
+type IncidentImport struct {
+	ID              string                 `json:"id"`
+	State           ImportState            `json:"state"`
+	UploadedBytes   int                    `json:"uploadedBytes"`
+	Preview         *IncidentImportPreview `json:"preview,omitempty"`
+	ProcessedEvents int                    `json:"processedEvents"`
+	TotalEvents     int                    `json:"totalEvents"`
+	// Set once the import is done.
+	IncidentID *string `json:"incidentId,omitempty"`
+	// The incident is complete, even if the import then failed while waiting for the lists. Only an import that is not finalized leaves a partial, invisible incident.
+	Finalized    bool     `json:"finalized"`
+	Warnings     []string `json:"warnings"`
+	ErrorCode    *string  `json:"errorCode,omitempty"`
+	ErrorMessage *string  `json:"errorMessage,omitempty"`
+}
+
+// What reading an uploaded incident bundle found out.
+type IncidentImportPreview struct {
+	SourceInstance      string    `json:"sourceInstance"`
+	SitrepVersion       string    `json:"sitrepVersion"`
+	SourceIncidentID    string    `json:"sourceIncidentId"`
+	IncidentName        string    `json:"incidentName"`
+	ExportedAt          time.Time `json:"exportedAt"`
+	FirstEventAt        time.Time `json:"firstEventAt"`
+	LastEventAt         time.Time `json:"lastEventAt"`
+	Events              int       `json:"events"`
+	Messages            int       `json:"messages"`
+	Layers              int       `json:"layers"`
+	Features            int       `json:"features"`
+	Resources           int       `json:"resources"`
+	Schadenplaetze      int       `json:"schadenplaetze"`
+	Attachments         int       `json:"attachments"`
+	AttachmentBytes     int       `json:"attachmentBytes"`
+	IncludesAttachments bool      `json:"includesAttachments"`
+	// Event types this server does not know; the import is refused while there are any.
+	Unsupported []string `json:"unsupported"`
+	// The incident already exists on this server.
+	Exists bool `json:"exists"`
+	// The bundle carries a signature, whether or not it could be verified.
+	Signed bool `json:"signed"`
+	// What is known about who signed it.
+	Signature ImportSignature `json:"signature"`
+	// The server that signed, as the bundle names it. Only trustworthy when signature is VERIFIED.
+	Signer string `json:"signer"`
+	// The ID (fingerprint) of the key that signed.
+	SignerKeyID string `json:"signerKeyId"`
+	// Why a signature could not be verified.
+	SignatureReason string `json:"signatureReason"`
+}
+
+// The review of an incident's messages, for the discussion after the operation. Computed from the
+// messages' history: for a closed incident it is always the same, for an open one it is an interim
+// status.
+type IncidentReview struct {
+	IncidentID string `json:"incidentId"`
+	// How this incident compares with the other ones. Worked out when asked for.
+	Comparison *ReviewComparison `json:"comparison"`
+	OpenedAt   time.Time         `json:"openedAt"`
+	// Null while the incident is open.
+	ClosedAt *time.Time `json:"closedAt,omitempty"`
+	// The messages the figures are based on.
+	MessageCount int `json:"messageCount"`
+	// From a message being entered to it being triaged. Applies to every message.
+	Triage *KpiMetric `json:"triage"`
+	// From a message being triaged to the Nachrichtenkarte to it being drawn. Applies to the messages
+	// triaged to the Nachrichtenkarte.
+	Draw         *KpiMetric           `json:"draw"`
+	TriageHigh   *ReviewPriorityGroup `json:"triageHigh"`
+	TriageNormal *ReviewPriorityGroup `json:"triageNormal"`
+	// Every division of the incident, with the triaged messages it was given.
+	Divisions []*ReviewDivision `json:"divisions"`
+	// Triaged messages that no division was given.
+	Unassigned int           `json:"unassigned"`
+	Rework     *ReviewRework `json:"rework"`
+	// How long after an event it was entered. Null when there are no messages.
+	ReportingLag *KpiDuration `json:"reportingLag,omitempty"`
+	Load         *ReviewLoad  `json:"load"`
+}
+
+// How many messages took a time within a range.
+type KpiBucket struct {
+	// Included.
+	FromSeconds float64 `json:"fromSeconds"`
+	// Excluded. Null for the last range, which has no upper end.
+	ToSeconds *float64 `json:"toSeconds,omitempty"`
+	Count     int      `json:"count"`
+}
+
+// How long a step took, over the messages that got through it.
+type KpiDuration struct {
+	// How many messages the figures are based on.
+	Count         int     `json:"count"`
+	MedianSeconds float64 `json:"medianSeconds"`
+	// 90 percent of the messages were at least this fast.
+	P90Seconds float64 `json:"p90Seconds"`
+	MaxSeconds float64 `json:"maxSeconds"`
+}
+
+// One key figure of an incident.
+type KpiMetric struct {
+	// How many messages it applies to.
+	Total int `json:"total"`
+	// How many of those got through.
+	Completed int `json:"completed"`
+	// Share of messages that got through, from 0 to 1. Null when none applied.
+	Ratio *float64 `json:"ratio,omitempty"`
+	// How long it took the messages that got through. Null when none did.
+	Duration *KpiDuration `json:"duration,omitempty"`
+	// How many of them took which time, from shortest to longest range. Empty when none got through.
+	Distribution []*KpiBucket `json:"distribution"`
 }
 
 type Layer struct {
@@ -364,6 +499,98 @@ type ResourceHomeLocationInput struct {
 	Lng  *float64 `json:"lng,omitempty"`
 }
 
+// Where one value of an incident lies among the same value of the other incidents the caller can
+// read: the closed ones that kept a review.
+type ReviewBenchmark struct {
+	// This incident's value, null when it has none (no message got that far).
+	Value *float64 `json:"value,omitempty"`
+	// How many other incidents have a value.
+	Peers int `json:"peers"`
+	// Whether there are enough of them to compare with. Without, "betterThan" is null.
+	Sufficient bool `json:"sufficient"`
+	// The lowest value of the other incidents.
+	Lowest float64 `json:"lowest"`
+	// A quarter of the other incidents are at or below this.
+	Q1     float64 `json:"q1"`
+	Median float64 `json:"median"`
+	// Three quarters of the other incidents are at or below this.
+	Q3 float64 `json:"q3"`
+	// The highest value of the other incidents.
+	Highest float64 `json:"highest"`
+	// The share of the other incidents this one beats, from 0 to 1: the faster one for a time, the
+	// higher one for a share of messages. Null without a value or without enough other incidents.
+	BetterThan *float64 `json:"betterThan,omitempty"`
+}
+
+// How an incident's headline compares with the other incidents. Times are in seconds.
+type ReviewComparison struct {
+	// The median time to triage.
+	TriageMedian *ReviewBenchmark `json:"triageMedian"`
+	// The share of messages that were triaged.
+	TriageRatio *ReviewBenchmark `json:"triageRatio"`
+	// The median time to draw.
+	DrawMedian *ReviewBenchmark `json:"drawMedian"`
+	// The share of the messages triaged to the Nachrichtenkarte that were drawn.
+	DrawRatio *ReviewBenchmark `json:"drawRatio"`
+}
+
+// How many messages a division was given, how many it acknowledged, and how long that took.
+type ReviewDivision struct {
+	ID string `json:"id"`
+	// The short name.
+	Name string `json:"name"`
+	// The full name.
+	Description string       `json:"description"`
+	Kind        DivisionKind `json:"kind"`
+	// Triaged messages the division was given.
+	Assigned int `json:"assigned"`
+	// Of those, the ones it acknowledged. For the Nachrichtenkarte, acknowledging is drawing.
+	Acknowledged int `json:"acknowledged"`
+	// From the division being given the message to acknowledging it. Null when none did.
+	Duration *KpiDuration `json:"duration,omitempty"`
+}
+
+// How many messages came in over time, and how many were waiting. It covers the time the messages
+// were handled, from the first one being entered to the last entry or triage, not the time the
+// incident was open.
+type ReviewLoad struct {
+	BucketSeconds int                 `json:"bucketSeconds"`
+	Buckets       []*ReviewLoadBucket `json:"buckets"`
+	PeakEntered   int                 `json:"peakEntered"`
+	PeakEnteredAt *time.Time          `json:"peakEnteredAt,omitempty"`
+	PeakBacklog   int                 `json:"peakBacklog"`
+	PeakBacklogAt *time.Time          `json:"peakBacklogAt,omitempty"`
+}
+
+// One stretch of time on the load chart.
+type ReviewLoadBucket struct {
+	Start time.Time `json:"start"`
+	// Messages entered in it.
+	Entered int `json:"entered"`
+	// Messages that were still waiting for their first triage at its end.
+	Backlog int `json:"backlog"`
+}
+
+// The triage time of the triaged messages of one priority.
+type ReviewPriorityGroup struct {
+	Count int `json:"count"`
+	// Null when none of them has a triage time.
+	Duration *KpiDuration `json:"duration,omitempty"`
+}
+
+// How many messages had to be handled again. A message can be counted in several of them.
+type ReviewRework struct {
+	Total int `json:"total"`
+	// Sent back for more information.
+	MoreInfo int `json:"moreInfo"`
+	// Their triage was reset.
+	Reset int `json:"reset"`
+	// Corrected after they had been triaged.
+	CorrectedAfterTriage int `json:"correctedAfterTriage"`
+	// Messages with any of the above.
+	Reworked int `json:"reworked"`
+}
+
 // A geographic damage site owned by an incident.
 type Schadenplatz struct {
 	ID         string `json:"id"`
@@ -387,6 +614,13 @@ type SchadenplatzCasualtyEntry struct {
 	Verletzte       int    `json:"verletzte"`
 	Obdachlose      int    `json:"obdachlose"`
 	Eingeschlossene int    `json:"eingeschlossene"`
+}
+
+// The newest version of a tour of the UI that the logged-in user has completed.
+type TourCompletion struct {
+	TourID      string    `json:"tourId"`
+	Version     int       `json:"version"`
+	CompletedAt time.Time `json:"completedAt"`
 }
 
 type TriageMessageInput struct {
@@ -703,6 +937,257 @@ func (e *GlobalRole) UnmarshalJSON(b []byte) error {
 }
 
 func (e GlobalRole) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How an imported incident is placed on this server.
+type ImportMode string
+
+const (
+	// Keep every ID. Refused when the incident already exists here.
+	ImportModeVerbatim ImportMode = "VERBATIM"
+	// Give the incident and everything in it new IDs.
+	ImportModeCopy ImportMode = "COPY"
+)
+
+var AllImportMode = []ImportMode{
+	ImportModeVerbatim,
+	ImportModeCopy,
+}
+
+func (e ImportMode) IsValid() bool {
+	switch e {
+	case ImportModeVerbatim, ImportModeCopy:
+		return true
+	}
+	return false
+}
+
+func (e ImportMode) String() string {
+	return string(e)
+}
+
+func (e *ImportMode) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportMode(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportMode", str)
+	}
+	return nil
+}
+
+func (e ImportMode) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportMode) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How the times of an imported copy move.
+type ImportShiftKind string
+
+const (
+	ImportShiftKindNone ImportShiftKind = "NONE"
+	// Move the newest entry to now.
+	ImportShiftKindToNow ImportShiftKind = "TO_NOW"
+	// Move the newest entry to a chosen time.
+	ImportShiftKindToTime ImportShiftKind = "TO_TIME"
+)
+
+var AllImportShiftKind = []ImportShiftKind{
+	ImportShiftKindNone,
+	ImportShiftKindToNow,
+	ImportShiftKindToTime,
+}
+
+func (e ImportShiftKind) IsValid() bool {
+	switch e {
+	case ImportShiftKindNone, ImportShiftKindToNow, ImportShiftKindToTime:
+		return true
+	}
+	return false
+}
+
+func (e ImportShiftKind) String() string {
+	return string(e)
+}
+
+func (e *ImportShiftKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportShiftKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportShiftKind", str)
+	}
+	return nil
+}
+
+func (e ImportShiftKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportShiftKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportShiftKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Whether and how the signature of an incident bundle was verified.
+type ImportSignature string
+
+const (
+	// Not signed.
+	ImportSignatureNone ImportSignature = "NONE"
+	// Signed, and it matches the key the signing server publishes.
+	ImportSignatureVerified ImportSignature = "VERIFIED"
+	// Signed, but the signing server's key could not be fetched, so the signature was not checked.
+	ImportSignatureUnverifiable ImportSignature = "UNVERIFIABLE"
+	// Signed, and the signature does not match. Such a bundle is refused before a preview exists.
+	ImportSignatureInvalid ImportSignature = "INVALID"
+)
+
+var AllImportSignature = []ImportSignature{
+	ImportSignatureNone,
+	ImportSignatureVerified,
+	ImportSignatureUnverifiable,
+	ImportSignatureInvalid,
+}
+
+func (e ImportSignature) IsValid() bool {
+	switch e {
+	case ImportSignatureNone, ImportSignatureVerified, ImportSignatureUnverifiable, ImportSignatureInvalid:
+		return true
+	}
+	return false
+}
+
+func (e ImportSignature) String() string {
+	return string(e)
+}
+
+func (e *ImportSignature) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportSignature(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportSignature", str)
+	}
+	return nil
+}
+
+func (e ImportSignature) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportSignature) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportSignature) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where an import is in its life.
+type ImportState string
+
+const (
+	ImportStateUploading ImportState = "UPLOADING"
+	ImportStateUploaded  ImportState = "UPLOADED"
+	ImportStateReady     ImportState = "READY"
+	ImportStateImporting ImportState = "IMPORTING"
+	// Everything is written; the read models are catching up.
+	ImportStateProjecting  ImportState = "PROJECTING"
+	ImportStateDone        ImportState = "DONE"
+	ImportStateFailed      ImportState = "FAILED"
+	ImportStateInterrupted ImportState = "INTERRUPTED"
+)
+
+var AllImportState = []ImportState{
+	ImportStateUploading,
+	ImportStateUploaded,
+	ImportStateReady,
+	ImportStateImporting,
+	ImportStateProjecting,
+	ImportStateDone,
+	ImportStateFailed,
+	ImportStateInterrupted,
+}
+
+func (e ImportState) IsValid() bool {
+	switch e {
+	case ImportStateUploading, ImportStateUploaded, ImportStateReady, ImportStateImporting, ImportStateProjecting, ImportStateDone, ImportStateFailed, ImportStateInterrupted:
+		return true
+	}
+	return false
+}
+
+func (e ImportState) String() string {
+	return string(e)
+}
+
+func (e *ImportState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportState", str)
+	}
+	return nil
+}
+
+func (e ImportState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

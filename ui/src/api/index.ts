@@ -55,6 +55,7 @@ export {
 export type {
   CreateIncidentArgs,
   IncidentDetailsData,
+  IncidentReviewData,
   IncidentsData,
   LinkIncidentParentArgs,
   UnlinkIncidentParentArgs,
@@ -66,12 +67,25 @@ export {
   useCreateIncident,
   useDeleteIncident,
   useIncidentDetails,
+  useIncidentReview,
   useIncidents,
   useLinkIncidentParent,
   useReopenIncident,
   useUnlinkIncidentParent,
   useUpdateIncident,
 } from "./incident";
+
+// Incident export and import
+export type { ConfirmImportArgs, UploadImportArgs, UploadState } from "./transfer";
+export {
+  incidentExportUrl,
+  useBeginImport,
+  useConfirmImport,
+  useDiscardImport,
+  useImportStatus,
+  usePreviewImport,
+  useUploadImport,
+} from "./transfer";
 
 // Message aggregate
 export type {
@@ -124,11 +138,16 @@ export {
   useUpdateContact,
   useUpdateDeploymentLocation,
   useUpdatePersonnelCount,
+  useRenameResource,
 } from "./resource";
 
 // Schadenplatz aggregate
 export type { CasualtyDeltas as SchadenplatzCasualtyDeltas } from "./schadenplatz";
 export { useCreateSchadenplatz, useRecordCasualties } from "./schadenplatz";
+
+// Completed tours of the UI
+export type { RecordTourCompletionArgs, TourCompletionsData } from "./tour";
+export { useRecordTourCompletion, useTourCompletions } from "./tour";
 
 // Layer aggregate
 export type {

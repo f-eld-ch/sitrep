@@ -6,6 +6,7 @@ package inmem
 
 import (
 	"context"
+	"encoding/json/v2"
 	"log/slog"
 	"sort"
 	"time"
@@ -90,6 +91,47 @@ func (q *Queries) ListIncidents(ctx context.Context) ([]*outbound.IncidentRM, er
 	return out, nil
 }
 
+func (q *Queries) ListClosedIncidentsForReview(_ context.Context, staleBefore int) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+
+	for _, row := range q.incidents.All() {
+		if row.IsClosed && !row.IsDeleted && (row.ReviewSummary == nil || row.ReviewSummary.Version < staleBefore) {
+			out = append(out, row.ID)
+		}
+	}
+
+	return out, nil
+}
+
+func (q *Queries) ListIncidentMessageIDs(_ context.Context, incidentID uuid.UUID) ([]uuid.UUID, error) {
+	rows := q.messages.ForIncident(incidentID)
+
+	out := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.ID)
+	}
+
+	return out, nil
+}
+
+func (q *Queries) ListReviewSummaries(ctx context.Context) ([]outbound.ReviewSummaryRM, error) {
+	var out []outbound.ReviewSummaryRM
+
+	for _, row := range q.incidents.All() {
+		if row.IsDeleted || row.ReviewSummary == nil {
+			continue
+		}
+
+		if !q.canRead(ctx, shared.IncidentID(row.ID)) {
+			continue
+		}
+
+		out = append(out, outbound.ReviewSummaryRM{IncidentID: row.ID, Summary: *row.ReviewSummary})
+	}
+
+	return out, nil
+}
+
 func (q *Queries) GetIncident(ctx context.Context, id uuid.UUID) (*outbound.IncidentRM, error) {
 	slog.DebugContext(ctx, "getting incident", slog.String("id", id.String()))
 
@@ -114,7 +156,11 @@ func (q *Queries) toIncidentRM(row *projection.IncidentRow) *outbound.IncidentRM
 		ClosedAt:  row.ClosedAt,
 		CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt,
+		HasReview: row.ReviewSummary != nil,
 	}
+
+	inc.Location = parseLocation(row.Location)
+
 	for _, div := range q.divisions.ForIncident(row.ID) {
 		inc.Divisions = append(inc.Divisions, &outbound.DivisionRM{
 			ID:          div.ID,
@@ -377,9 +423,9 @@ func (q *Queries) layerRowsToRM(rows []*projection.LayerRow, viewedIncidentID *u
 // Schadenplatz
 // ──────────────────────────────────────────────────────────────────────────────
 
-func (q *Queries) GetSchadenplatz(_ context.Context, id uuid.UUID) (*outbound.SchadenplatzRM, error) {
+func (q *Queries) GetSchadenplatz(ctx context.Context, id uuid.UUID) (*outbound.SchadenplatzRM, error) {
 	row := q.schadenplatz.Get(id)
-	if row == nil {
+	if row == nil || !q.canRead(ctx, shared.IncidentID(row.IncidentID)) {
 		return nil, shared.ErrNotFound
 	}
 
@@ -435,9 +481,9 @@ func (q *Queries) HasCasualtyRecords(_ context.Context, incidentID uuid.UUID) (b
 // Resource
 // ──────────────────────────────────────────────────────────────────────────────
 
-func (q *Queries) GetResource(_ context.Context, id uuid.UUID) (*outbound.ResourceRM, error) {
+func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (*outbound.ResourceRM, error) {
 	row := q.resources.Get(id)
-	if row == nil {
+	if row == nil || !q.canRead(ctx, shared.IncidentID(row.IncidentID)) {
 		return nil, shared.ErrNotFound
 	}
 
@@ -445,14 +491,16 @@ func (q *Queries) GetResource(_ context.Context, id uuid.UUID) (*outbound.Resour
 }
 
 func (q *Queries) ListResourcesForSchadenplatz(
-	_ context.Context,
+	ctx context.Context,
 	schadenplatzID uuid.UUID,
 ) ([]*outbound.ResourceRM, error) {
 	rows := q.resources.ForSchadenplatz(schadenplatzID)
 
 	out := make([]*outbound.ResourceRM, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, resourceRowToRM(row))
+		if q.canRead(ctx, shared.IncidentID(row.IncidentID)) {
+			out = append(out, resourceRowToRM(row))
+		}
 	}
 
 	return out, nil
@@ -645,4 +693,24 @@ func (q *Queries) ListFeatureMessages(ctx context.Context, featureID uuid.UUID) 
 	}
 
 	return out, nil
+}
+
+// parseLocation decodes the stored location, {"name":"...","coordinates":[lon,lat]}, into a
+// LocationRM. An incident without a location has none, or a JSON null.
+func parseLocation(b []byte) *outbound.LocationRM {
+	if len(b) == 0 || string(b) == "null" {
+		return nil
+	}
+
+	var raw struct {
+		Name        string      `json:"name"`
+		Coordinates *[2]float64 `json:"coordinates"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		slog.Warn("in-memory incident has an unreadable location", slog.String("error", err.Error()))
+
+		return nil
+	}
+
+	return &outbound.LocationRM{Name: raw.Name, Coordinates: raw.Coordinates}
 }

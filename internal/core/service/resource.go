@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
@@ -91,6 +91,12 @@ func (s *ResourceService) AlertResource(
 		}
 
 		schadenplatzID := input.SchadenplatzID
+		if schadenplatzID != nil {
+			if err := s.requireSchadenplatzOf(ctx, input.IncidentID, *schadenplatzID); err != nil {
+				return err
+			}
+		}
+
 		if schadenplatzID == nil {
 			defID := inc.DefaultSchadenplatzID()
 			if defID == nil {
@@ -124,7 +130,7 @@ func (s *ResourceService) AlertResource(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.ResourceState{}, err
 	}
@@ -208,7 +214,7 @@ func (s *ResourceService) ReactivateResource(
 		id,
 		at,
 		actor,
-		func(res *resource.Resource, inc *incident.Incident, t time.Time) error {
+		func(_ context.Context, res *resource.Resource, inc *incident.Incident, t time.Time) error {
 			defID := inc.DefaultSchadenplatzID()
 			if defID == nil {
 				return shared.ValidationError{
@@ -269,7 +275,7 @@ func (s *ResourceService) RelieveResource(
 
 		// Link the predecessor on the successor resource if provided.
 		if successorID != nil {
-			successor, err := s.repo.Load(ctx, *successorID)
+			successor, err := s.loadSuccessorOf(ctx, res.IncidentID(), *successorID)
 			if err != nil {
 				return err
 			}
@@ -287,7 +293,7 @@ func (s *ResourceService) RelieveResource(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.ResourceState{}, err
 	}
@@ -305,13 +311,17 @@ func (s *ResourceService) ReassignResource(
 	at *time.Time,
 	actor identity.Actor,
 ) (inbound.ResourceState, error) {
-	return s.simpleTransition(
+	return s.transitionWithIncident(
 		ctx,
 		"ResourceService.ReassignResource",
 		id,
 		at,
 		actor,
-		func(res *resource.Resource, t time.Time) error {
+		func(ctx context.Context, res *resource.Resource, _ *incident.Incident, t time.Time) error {
+			if err := s.requireSchadenplatzOf(ctx, res.IncidentID(), schadenplatzID); err != nil {
+				return err
+			}
+
 			return res.Reassign(schadenplatzID, actor.Sub, t)
 		},
 	)
@@ -397,12 +407,89 @@ func (s *ResourceService) UpdatePersonnelCount(
 	)
 }
 
+// Rename corrects the resource's name.
+func (s *ResourceService) Rename(
+	ctx context.Context,
+	id shared.ResourceID,
+	name string,
+	at *time.Time,
+	actor identity.Actor,
+) (inbound.ResourceState, error) {
+	return s.simpleTransition(
+		ctx,
+		"ResourceService.Rename",
+		id,
+		at,
+		actor,
+		func(res *resource.Resource, t time.Time) error {
+			return res.Rename(name, actor.Sub, t)
+		},
+	)
+}
+
 func (s *ResourceService) resolveAt(at *time.Time) time.Time {
 	if at != nil {
 		return *at
 	}
 
 	return s.clock.Now()
+}
+
+// requireSchadenplatzOf makes sure the Schadenplatz exists, belongs to the incident and is not
+// merged. An id that matches no site, or a site of another incident, is invalid input; the two
+// cases are not told apart so that the existence of another incident's sites is not revealed.
+func (s *ResourceService) requireSchadenplatzOf(
+	ctx context.Context,
+	incidentID shared.IncidentID,
+	id shared.SchadenplatzID,
+) error {
+	notFound := shared.ValidationError{Field: "schadenplatzId", Message: "Schadenplatz not found in this incident"}
+
+	sp, err := s.schadenplaetze.Load(ctx, id)
+	if err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return notFound
+		}
+
+		return err
+	}
+
+	if sp.IncidentID() != incidentID {
+		return notFound
+	}
+
+	// A merged Schadenplatz is closed for changes; its work continues on the default one.
+	if sp.IsMerged() {
+		return shared.ValidationError{Field: "schadenplatzId", Message: "Schadenplatz was merged into another one"}
+	}
+
+	return nil
+}
+
+// loadSuccessorOf loads the resource that takes over from a resource of the incident. The actor
+// was only checked for access to that incident, so a resource of another incident must not be
+// changed or returned. An id that matches no resource and a resource of another incident fail
+// with the same bare shared.ErrNotFound, text included (the repository's own error names the id),
+// so that the existence of another incident's resources is not revealed.
+func (s *ResourceService) loadSuccessorOf(
+	ctx context.Context,
+	incidentID shared.IncidentID,
+	id shared.ResourceID,
+) (*resource.Resource, error) {
+	successor, err := s.repo.Load(ctx, id)
+	if err != nil {
+		if errors.Is(err, shared.ErrNotFound) {
+			return nil, shared.ErrNotFound
+		}
+
+		return nil, err
+	}
+
+	if successor.IncidentID() != incidentID {
+		return nil, shared.ErrNotFound
+	}
+
+	return successor, nil
 }
 
 // simpleTransition handles the common load-access-mutate-save pattern for resource commands.
@@ -415,7 +502,7 @@ func (s *ResourceService) simpleTransition(
 	fn func(*resource.Resource, time.Time) error,
 ) (inbound.ResourceState, error) {
 	return s.transitionWithIncident(ctx, spanName, id, at, actor,
-		func(res *resource.Resource, _ *incident.Incident, t time.Time) error {
+		func(_ context.Context, res *resource.Resource, _ *incident.Incident, t time.Time) error {
 			return fn(res, t)
 		})
 }
@@ -428,7 +515,7 @@ func (s *ResourceService) transitionWithIncident(
 	id shared.ResourceID,
 	at *time.Time,
 	actor identity.Actor,
-	fn func(*resource.Resource, *incident.Incident, time.Time) error,
+	fn func(context.Context, *resource.Resource, *incident.Incident, time.Time) error,
 ) (inbound.ResourceState, error) {
 	ctx, span := s.tracer.Start(ctx, spanName,
 		trace.WithAttributes(attribute.String("resource.id", id.String())))
@@ -459,7 +546,7 @@ func (s *ResourceService) transitionWithIncident(
 			return shared.ErrIncidentNotOpen
 		}
 
-		if err := fn(res, inc, resolvedAt); err != nil {
+		if err := fn(ctx, res, inc, resolvedAt); err != nil {
 			return err
 		}
 
@@ -469,7 +556,7 @@ func (s *ResourceService) transitionWithIncident(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.ResourceState{}, err
 	}
@@ -527,7 +614,7 @@ func (s *ResourceService) HandOver(
 			return shared.ErrIncidentNotOpen
 		}
 
-		successor, err = s.repo.Load(ctx, successorID)
+		successor, err = s.loadSuccessorOf(ctx, predecessor.IncidentID(), successorID)
 		if err != nil {
 			return err
 		}
@@ -562,7 +649,7 @@ func (s *ResourceService) HandOver(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.HandOverState{}, err
 	}

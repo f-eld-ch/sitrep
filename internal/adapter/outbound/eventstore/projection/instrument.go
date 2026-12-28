@@ -76,3 +76,15 @@ func (ip *InstrumentedProjector) Unregister() {
 		_ = ip.reg.Unregister()
 	}
 }
+
+// Applied passes the question on to the wrapped projector. A projector that cannot answer it is
+// treated as caught up, so that nothing waits for a progress it cannot report.
+func (p *InstrumentedProjector) Applied(ctx context.Context, cursor outbound.Cursor) (bool, error) {
+	if progress, ok := p.inner.(outbound.ProjectionProgress); ok {
+		return progress.Applied(ctx, cursor)
+	}
+
+	return true, nil
+}
+
+var _ outbound.ProjectionProgress = (*InstrumentedProjector)(nil)

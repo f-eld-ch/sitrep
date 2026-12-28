@@ -1,0 +1,290 @@
+# Default values for the SitRep chart.
+
+image:
+  repository: ghcr.io/f-eld-ch/sitrep
+  # Defaults to the chart's appVersion. Kargo/ArgoCD promote by overriding `tag` (or `digest`).
+  tag: ""
+  # When set, takes precedence over `tag`: image is pulled as repository@digest.
+  digest: ""
+  # "" = automatic: Always for mutable tags (develop, stable, latest, pr-*), IfNotPresent for
+  # versioned tags and digests.
+  pullPolicy: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Ignored when autoscaling.enabled=true (the HPA owns the replica count).
+replicaCount: 1
+
+containerPort: 4180
+logLevel: info
+terminationGracePeriodSeconds: 30
+# preStop delay so Service endpoints drop the pod before it stops accepting connections
+# (the server closes its listener immediately on SIGTERM). Needs Kubernetes >= 1.34. 0 disables.
+preStopSleepSeconds: 5
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+database:
+  # postgres: supports multiple replicas and autoscaling.
+  # sqlite:   single replica only, needs a persistent volume.
+  type: postgres
+  postgres:
+    # Plain connection URL. Stored in a chart-managed Secret; prefer an existing Secret
+    # (below) so credentials stay out of Git.
+    url: ""
+    # Read the URL from a Secret that something else creates, e.g. the connection Secret of a
+    # managed database (VSHN AppCat writes POSTGRESQL_URL). Empty = the Secret from
+    # secrets.existingSecret (or the chart-managed one), key `database-url`.
+    existingSecret: ""
+    urlKey: database-url
+  sqlite:
+    # File name inside persistence.mountPath.
+    file: sitrep.db
+
+# ---------------------------------------------------------------------------
+# Secrets
+# ---------------------------------------------------------------------------
+secrets:
+  # Name of an existing Secret (External Secrets, Sealed Secrets, ...) with the keys:
+  #   database-url         (postgres)
+  #   oidc-client-secret   (when oidc.clientId is set)
+  #   cookie-key           (required for more than one replica)
+  #   signing-key-encryption-key   (optional; encrypts the signing key of the server in the database)
+  existingSecret: ""
+  # Only used when existingSecret is empty. Rendered into a chart-managed Secret.
+  oidcClientSecret: ""
+  # Session cookie signing key. Must be identical on all replicas.
+  cookieKey: ""
+  # Encrypts the private signing key of the server in the database (32 bytes, base64; generate with
+  # `openssl rand -base64 32`). Keep it stable: the server refuses to start if it cannot decrypt its key.
+  # Without it the key is stored in the clear.
+  signingKeyEncryptionKey: ""
+  # Pods read the Secret only at start. After rotating secrets.existingSecret, change this value
+  # (any string) to roll them; it is a pod annotation, so the change is visible in Git/ArgoCD.
+  # A rollout-on-change controller can be used instead via podAnnotations.
+  version: ""
+
+# OIDC login. Leave clientId empty only together with insecureLocalAuth.
+oidc:
+  clientId: ""
+  issuer: ""
+  redirectUrl: ""
+  # Scopes requested at login, separated by spaces. Empty = the app default "openid profile email offline_access".
+  # offline_access asks for a refresh token that outlives the SSO session of the provider. Keycloak refuses it
+  # (invalid_scope) unless it is assigned to the client; leave it out ("openid profile email") if the provider cannot
+  # grant it. Then the session ends with the SSO session (Keycloak) or the ID token (ZITADEL needs the scope for refresh).
+  scopes: ""
+
+# DEVELOPMENT ONLY: accept every request as a hard-coded local user.
+insecureLocalAuth: false
+
+allowedOrigins: []
+autoCloseIncidents: 0
+autoArchiveIncidents: 0
+
+attachments:
+  enabled: true
+  # "" = database (postgres/sqlite). "filesystem" needs persistence and a single replica.
+  backend: ""
+  maxSize: 25mb
+
+# Public address of the server, e.g. https://sitrep.example.ch. It names the server in exported incident
+# files (and, later, in connections between servers). Empty = derived from the first ingress host when
+# the ingress is enabled.
+publicUrl: ""
+
+# Incident import: an uploaded incident file waits in a staging directory until it is imported.
+incidentImport:
+  maxSize: 1gb
+  # An import that was started but never finished is removed after this time (a duration such as 72h or 168h).
+  # Discarding an import removes it within the hour regardless. 0 keeps unfinished imports until they are discarded.
+  unfinishedMaxAge: 168h
+  staging:
+    # Where the staging volume is mounted (when persistence below is enabled).
+    mountPath: /var/lib/sitrep-import
+    # Where the staging directory lives:
+    #   - persistence.enabled=true below: a volume of its own. With more than one replica this is required,
+    #     and it must be ReadWriteMany, because the chunks of one upload (and the later steps) can reach any
+    #     pod. The storage must have close-to-open consistency (NFS, CephFS and the cloud file services do).
+    #   - otherwise, with the main `persistence` enabled and one replica, or several replicas when it is
+    #     ReadWriteMany (persistence.accessMode): the directory `import` on that volume.
+    #   - otherwise: the pod's temporary storage. An upload and the means to continue an interrupted import
+    #     are lost when the pod is replaced, and with more than one replica the parts of an upload can reach
+    #     different pods, so importing does not work. The chart does not refuse this (it would break the
+    #     upgrade of installations that do not import), but NOTES.txt warns.
+    persistence:
+      enabled: false
+      # Use a claim that exists already.
+      existingClaim: ""
+      storageClass: ""
+      # ReadWriteMany is what several replicas need. ReadWriteOnce works for one replica only (the
+      # rollout then uses `Recreate`).
+      accessMode: ReadWriteMany
+      # At least incidentImport.maxSize, plus room for the imports that run at the same time.
+      size: 5Gi
+      annotations: {}
+
+telemetry:
+  disabled: false
+
+# ---------------------------------------------------------------------------
+# Migrations
+# ---------------------------------------------------------------------------
+migrations:
+  # auto    -> Helm/ArgoCD pre-upgrade Job for postgres, --migrate-on-startup for sqlite
+  # job     -> always a pre-upgrade hook Job (not usable with sqlite's RWO volume)
+  # startup -> run in the server at boot (single replica only)
+  # disabled-> never migrate (you run `sitrep migrate up` yourself)
+  mode: auto
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  resources: {}
+
+# ---------------------------------------------------------------------------
+# Horizontal Pod Autoscaling (opt-in, postgres only)
+# ---------------------------------------------------------------------------
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+  # targetMemoryUtilizationPercentage: 80
+  # behavior:
+  #   scaleDown:
+  #     stabilizationWindowSeconds: 300
+  behavior: {}
+
+podDisruptionBudget:
+  # Only rendered when more than one replica can run.
+  enabled: true
+  minAvailable: ""
+  maxUnavailable: 1
+
+# Needed by the HPA: utilization is measured against the CPU request.
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 1Gi
+
+# ---------------------------------------------------------------------------
+# Persistence (sqlite database file or filesystem attachments)
+# ---------------------------------------------------------------------------
+persistence:
+  enabled: false
+  mountPath: /var/lib/sitrep
+  existingClaim: ""
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 5Gi
+  annotations: {}
+
+# ---------------------------------------------------------------------------
+# Map tiles (swisstopo vector tiles served by sitrep, so the map works offline)
+# ---------------------------------------------------------------------------
+# Off: the map loads its tiles from swisstopo online. On: each pod downloads the two swisstopo
+# archives (about 2.5 GB) into its own volume, keeps them up to date and serves tiles from there;
+# until a download is complete it uses swisstopo online. Needs egress to vectortiles.geo.admin.ch
+# (TCP 443) when networkPolicy.enabled. Every pod has its own copy, so no shared storage is needed.
+# The satellite map has no offline tiles and stays online-only.
+mapTiles:
+  enabled: false
+  # Must not overlap persistence.mountPath.
+  mountPath: /var/lib/sitrep-tiles
+  # Download and update the archives in the background. When false the volume is mounted read-only
+  # and you put the files there yourself (single replica with a PVC only).
+  autoDownload: true
+  # How often to check swisstopo for a newer version (at least 1m).
+  updateInterval: 24h
+  persistence:
+    # auto:      a PVC for one replica, a per-pod ephemeral volume when several can run.
+    # pvc:       a PVC (one replica only). Survives restarts, so the tiles are downloaded once.
+    #            The rollout then uses `Recreate`: a ReadWriteOnce volume cannot be attached by the
+    #            old and the new pod at once, so a rolling update would hang.
+    # ephemeral: a volume created with each pod and deleted with it (every new pod downloads again).
+    #            Keeps the zero-downtime rolling update.
+    # data:      no volume of its own: the directory `tiles` of the main volume (`persistence`, which must be
+    #            enabled; with an existingClaim nothing new is requested). Several replicas need a ReadWriteMany main
+    #            volume (persistence.accessMode): one of them downloads, the others use the same files. mountPath, size,
+    #            storageClass and existingClaim below do not apply. The rollout strategy follows the main volume.
+    type: auto
+    # Use a PVC that exists already (type pvc only).
+    existingClaim: ""
+    storageClass: ""
+    # Both archives (about 2.5 GB) plus the one being replaced during an update.
+    size: 6Gi
+    # Keep the PVC when the release is uninstalled: downloading again costs 2.5 GB.
+    annotations:
+      helm.sh/resource-policy: keep
+
+
+# ---------------------------------------------------------------------------
+# Kubernetes plumbing
+# ---------------------------------------------------------------------------
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# TLS is expected to terminate at the ingress; the chart does not configure ACME.
+ingress:
+  enabled: false
+  className: ""
+  # Attachments go up to 25 MB; raise the controller's request body limit accordingly,
+  # e.g. for ingress-nginx:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: 30m
+  annotations: {}
+  hosts:
+    - host: sitrep.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Opt-in NetworkPolicy: ingress only from the listed peers, egress only to DNS plus the listed peers.
+networkPolicy:
+  enabled: false
+  # Peers allowed to reach the pod, e.g. the ingress controller namespace:
+  #   - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+  # Empty = any source.
+  ingressFrom: []
+  # Extra egress rules (database, OIDC provider, telemetry endpoint, ...). Required once enabled:
+  #   - to: [{ipBlock: {cidr: 10.0.0.0/8}}]
+  #     ports: [{port: 5432}]
+  #   - ports: [{port: 443}]
+  egress: []
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+extraEnv: []
+volumes: []
+volumeMounts: []
+nodeSelector: {}
+tolerations: []
+affinity: {}
+# Empty = soft spread across nodes whenever more than one replica can run.
+topologySpreadConstraints: []

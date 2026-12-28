@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FeatureHalo } from "api";
 import type { Layer } from "types/layer";
 import { LayerContext, type LayerState, type RemovedFeature } from "../LayerContext";
 import { MapSelectionContext } from "../MapSelectionContext";
 import { MapTimeContext } from "../MapTimeContext";
+import { clearCreatedForMessage, markCreatedForMessage } from "../pending";
 import { MessageHighlight, MessageHighlightToggle } from "./MessageHighlight";
 
 vi.mock("react-i18next", () => ({
@@ -20,7 +21,11 @@ const mocks = vi.hoisted(() => ({
   clickHandlers: [] as ((e: unknown) => void)[],
   hit: { current: undefined as unknown },
   fitBounds: vi.fn(),
-  slot: { container: document.createElement("div") },
+  slot: {
+    instance: undefined as
+      | { container: HTMLElement; onAdd: () => HTMLElement; onRemove: () => void }
+      | undefined,
+  },
 }));
 
 vi.mock("api", async (importOriginal) => ({
@@ -35,8 +40,23 @@ vi.mock("react-map-gl/maplibre", () => ({
     </div>
   ),
   Layer: ({ id }: { id: string }) => <i data-testid={`layer-${id}`} />,
-  Popup: ({ children }: { children: ReactNode }) => <div data-testid="popup">{children}</div>,
-  useControl: () => mocks.slot,
+  Popup: ({ children, onClose }: { children: ReactNode; onClose?: () => void }) => (
+    <div data-testid="popup">
+      <button type="button" onClick={onClose}>
+        popup-closed-by-map
+      </button>
+      {children}
+    </div>
+  ),
+  // The real control slot, put in the page as the map would put it in a corner.
+  useControl: (factory: () => NonNullable<typeof mocks.slot.instance>) => {
+    if (!mocks.slot.instance) {
+      mocks.slot.instance = factory();
+      document.body.append(mocks.slot.instance.onAdd());
+    }
+
+    return mocks.slot.instance;
+  },
   useMap: () => ({
     current: {
       on: (_: string, handler: (e: unknown) => void) => mocks.clickHandlers.push(handler),
@@ -62,6 +82,7 @@ function state(overrides: Partial<LayerState> = {}): LayerState {
     layers: [{ layer: layer([{ id: "added" }, { id: "kept" }]), isVisible: true }],
     pendingFeatures: [],
     removedFeatures: [],
+    draftFeatures: [],
     activeLayer: "map-layer",
     selectedFeature: undefined,
     draw: undefined,
@@ -122,11 +143,6 @@ const sourceFeatures = () =>
     properties: { halo: string; featureId?: string };
   }[];
 
-beforeAll(() => {
-  // The corner slot the toggle is rendered into belongs to the map; here it just has to be in the page.
-  document.body.append(mocks.slot.container);
-});
-
 beforeEach(() => {
   mocks.halos.current = new Map();
   mocks.halos.ready = true;
@@ -137,6 +153,7 @@ beforeEach(() => {
   dispatch.mockReset();
   onDrawingChange.mockReset();
   renderRemoved.mockClear();
+  clearCreatedForMessage();
 });
 
 describe("MessageHighlight halos", () => {
@@ -152,6 +169,69 @@ describe("MessageHighlight halos", () => {
       ["added", "added"],
       ["kept", "modified"],
     ]);
+  });
+
+  it("marks what is being drawn for the message from the moment it is drawn", () => {
+    setup({
+      layerState: state({
+        pendingFeatures: [
+          { id: "drawn", layerId: "map-layer", geometry: point, properties: { icon: "x" } },
+          { id: "elsewhere", layerId: "other-layer", geometry: point, properties: {} },
+        ],
+      }),
+    });
+
+    expect(sourceFeatures().map((f) => [f.id, f.properties.halo])).toEqual([["drawn", "added"]]);
+  });
+
+  it("draws the halo of a zone drawn as a curve around the curve, not the straight edges", () => {
+    const square = [
+      [8, 47],
+      [8.1, 47],
+      [8.1, 47.1],
+      [8, 47.1],
+      [8, 47],
+    ];
+    mocks.halos.current = new Map([["flood", halo("added")]]);
+    setup({
+      layerState: state({
+        layers: [
+          {
+            layer: {
+              id: "map-layer",
+              kind: "MESSAGE_MAP",
+              features: [
+                {
+                  id: "flood",
+                  geometry: { type: "Polygon", coordinates: [square] },
+                  properties: { zoneType: "UeberschwemmtesGebiet" },
+                },
+              ],
+            } as unknown as Layer,
+            isVisible: true,
+          },
+        ],
+      }),
+    });
+
+    const [flood] = JSON.parse(
+      screen.getByTestId("source-message-highlight").dataset.features ?? "{}",
+    ).features as { geometry: { coordinates: number[][][] } }[];
+    expect(flood.geometry.coordinates[0].length).toBeGreaterThan(square.length * 5);
+  });
+
+  it("does not mark a feature created for another message", () => {
+    markCreatedForMessage("kept", "msg-other");
+    setup();
+
+    expect(screen.queryByTestId("source-message-highlight")).not.toBeInTheDocument();
+  });
+
+  it("marks a feature created a moment ago before the history lists it", () => {
+    markCreatedForMessage("kept", "msg-1");
+    setup();
+
+    expect(sourceFeatures().map((f) => [f.id, f.properties.halo])).toEqual([["kept", "added"]]);
   });
 
   it("marks removed features where they last were, and draws them again as they looked", () => {
@@ -328,6 +408,16 @@ describe("MessageHighlight restore", () => {
     expect(screen.queryByTestId("popup")).toBeNull();
   });
 
+  it("forgets the clicked feature when the map closes the popup", () => {
+    mocks.halos.current = ghostHalos();
+    setup();
+    clickGhost();
+
+    fireEvent.click(screen.getByRole("button", { name: "popup-closed-by-map" }));
+
+    expect(screen.queryByTestId("popup")).toBeNull();
+  });
+
   it("cannot restore while the message is locked or the overlay is off", () => {
     mocks.halos.current = ghostHalos();
     const { unmount } = setup({ locked: true });
@@ -346,9 +436,40 @@ describe("MessageHighlightToggle", () => {
 
     const button = screen.getByRole("button", { name: "messageMap.highlight" });
     expect(button).toHaveAttribute("aria-pressed", "true");
-    expect(mocks.slot.container).toContainElement(button);
+    expect(mocks.slot.instance?.container).toContainElement(button);
+    expect(mocks.slot.instance?.container).toHaveClass("maplibregl-ctrl-group");
 
     fireEvent.click(button);
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when the overlay is off", () => {
+    render(<MessageHighlightToggle enabled={false} onToggle={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "messageMap.highlight" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("goes first among the controls of its corner", () => {
+    render(<MessageHighlightToggle enabled onToggle={vi.fn()} />);
+    const corner = document.createElement("div");
+    const other = document.createElement("div");
+    corner.append(other, mocks.slot.instance?.container as HTMLElement);
+
+    // the effect runs when the toggle mounts: mount again with the slot inside a corner
+    render(<MessageHighlightToggle enabled onToggle={vi.fn()} />);
+
+    expect(corner.firstElementChild).toBe(mocks.slot.instance?.container);
+  });
+
+  it("leaves the map when it is removed", () => {
+    render(<MessageHighlightToggle enabled onToggle={vi.fn()} />);
+    const container = mocks.slot.instance?.container as HTMLElement;
+
+    mocks.slot.instance?.onRemove();
+
+    expect(container).not.toBeInTheDocument();
   });
 });

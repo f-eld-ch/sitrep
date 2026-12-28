@@ -18,27 +18,11 @@ jobs:
     name: "Go Lint and Test"
     permissions:
       contents: read
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: sitrep
-          POSTGRES_PASSWORD: sitrep
-          POSTGRES_DB: sitrep_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      TEST_DATABASE_URL: postgres://sitrep:sitrep@localhost:5432/sitrep_test?sslmode=disable
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: chainguard-actions/actions-checkout@37298d8de412b35988dd165ffae45f45b329d365 # v7.0.1
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: chainguard-actions/actions-setup-go@653fb0ad2513758bae09b6d1e1939a17fe9e5e00 # v7.1.0
         with:
           go-version: "stable"
 
@@ -52,7 +36,7 @@ jobs:
         run: go mod download
 
       - name: Install Go Linter
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: chainguard-actions/golangci-golangci-lint-action@19fd8d70e2a76a006594d47be4671e97acace458 # v10.0.0
         with:
           install-only: true
           version: v2.14.0
@@ -63,23 +47,44 @@ jobs:
         run: golangci-lint fmt --diff ./...
 
       - name: Go Lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: chainguard-actions/golangci-golangci-lint-action@19fd8d70e2a76a006594d47be4671e97acace458 # v10.0.0
         with:
           version: v2.14.0
           args: --timeout=5m ./...
 
       - name: Go Test
-        run: go test -coverprofile=go-coverage.out ./...
+        env:
+          # The tests start PostgreSQL containers (see internal/testutil/pgtest). The reaper container
+          # removes them if the test process is killed; it is one more image to pull, and the runner is
+          # discarded after the job anyway.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        # -coverpkg=./... credits a test for the code it runs in any package, not only its own:
+        # the resolver and service tests drive the domain and the adapters. The profile then holds
+        # every block once per test binary; gocover-cobertura adds the hits up per line, so a line
+        # counts as covered when any of them ran it.
+        # -race runs the tests under the race detector, which is the project's dynamic analysis
+        # (coverage is then recorded in atomic mode).
+        # -tags integration also runs the tests that need PostgreSQL: they start their own container with
+        # testcontainers (the runner has Docker), so no database service is configured here.
+        run: go test -tags integration -race -coverpkg=./... -coverprofile=go-coverage.out ./...
 
       - name: Convert Go coverage to Cobertura
         if: inputs.coverage
+        env:
+          # The profile includes files that only build with the integration tag (the PostgreSQL tests and
+          # their helper). gocover-cobertura resolves source files with go/packages, so it needs the same tag
+          # or it fails with "unable to determine file path".
+          GOFLAGS: -tags=integration
         run: |
           go install github.com/boumenot/gocover-cobertura@4afa1205ab3b54ae098dd4724c1657aad10f7484
-          gocover-cobertura < go-coverage.out > go-cobertura.xml
+          # Generated code (gqlgen's generated.go) is not ours to test; leaving it in roughly
+          # halves the reported coverage. -ignore-gen-files drops files with a "Code generated ...
+          # DO NOT EDIT." header.
+          gocover-cobertura -ignore-gen-files < go-coverage.out > go-cobertura.xml
 
       - name: Upload Go coverage artifact
         if: inputs.coverage
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: chainguard-actions/actions-upload-artifact@c91615377dcc230c6b156542d25044f9b8d80dd8 # v7.0.2
         with:
           name: coverage-report-go
           path: go-cobertura.xml

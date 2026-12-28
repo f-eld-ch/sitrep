@@ -2,11 +2,11 @@ import {
   type BabsCategoryNumber,
   type BabsIconId,
   getIcon,
-  isBabsIconId,
   listIcons,
+  resolveIconId as resolveCatalogueId,
 } from "@f-eld-ch/babs-core";
 import type { ExpressionSpecification } from "maplibre-gl";
-import { LEGACY_ICON_IDS, type LegacyIconName } from "./legacyIconNames";
+import { LEGACY_ICON_IDS, type LegacyIconName, RETIRED_ICON_IDS } from "./legacyIconNames";
 
 /**
  * Sprite id under which the BABS atlas is registered on the map style.
@@ -57,13 +57,6 @@ for (const [legacyName, id] of Object.entries(LEGACY_ICON_IDS)) {
   else legacyNamesById.set(id, [legacyName]);
 }
 
-/** alias (`babsBeschaedigung`) and export name (`babs1101`) → id. */
-const idByName = new Map<string, BabsIconId>();
-for (const meta of ICONS) {
-  idByName.set(meta.alias, meta.id);
-  idByName.set(meta.export, meta.id);
-}
-
 /**
  * Every identifier that can denote one of the given icons — alias, bare id, and any legacy
  * German name mapping to it.
@@ -80,6 +73,9 @@ export function iconIdentifiers(ids: readonly BabsIconId[]): string[] {
     const meta = ICONS.find((m) => m.id === id);
     if (meta) identifiers.add(meta.alias);
     for (const legacyName of legacyNamesById.get(id) ?? []) identifiers.add(legacyName);
+    for (const [retired, target] of Object.entries(RETIRED_ICON_IDS)) {
+      if (target === id) identifiers.add(retired);
+    }
   }
   return [...identifiers];
 }
@@ -87,15 +83,18 @@ export function iconIdentifiers(ids: readonly BabsIconId[]): string[] {
 /**
  * Resolves any identifier this application has ever persisted into a catalogue id.
  *
- * Accepts, in order of precedence: a bare catalogue id (`"1101"`), an alias
- * (`"babsBeschaedigung"`), an export name (`"babs1101"`), or a legacy German name
- * (`"Beschaedigung"`). Returns `undefined` for anything unrecognised, so callers can
+ * Accepts: a bare catalogue id (`"1101"`), an alias
+ * (`"babsBeschaedigung"`), an export name (`"babs1101"`), a legacy German name
+ * (`"Beschaedigung"`), or the id of an icon that was removed upstream (`"8333"`, which now
+ * resolves to the icon that replaced it). Returns `undefined` for anything unrecognised, so callers can
  * fall back deliberately rather than rendering a broken image.
  */
 export function resolveIconId(value: string | undefined): BabsIconId | undefined {
-  if (!value) return undefined;
-  if (isBabsIconId(value)) return value;
-  return idByName.get(value) ?? LEGACY_ICON_IDS[value as LegacyIconName];
+  return value
+    ? (resolveCatalogueId(value) ??
+        LEGACY_ICON_IDS[value as LegacyIconName] ??
+        RETIRED_ICON_IDS[value])
+    : undefined;
 }
 
 /**
@@ -118,7 +117,9 @@ export const aliasFor = (id: BabsIconId): string => {
  * Builds the `match` expression that maps a stored `icon` property onto a sprite key.
  *
  * Covers both data generations at once — legacy German names and current aliases — so
- * old and new features coexist with no cutover and no data migration.
+ * old and new features coexist with no cutover and no data migration. Ids that were
+ * removed upstream (`RETIRED_ICON_IDS`) are remapped here too, which is how stored data
+ * moves from a removed icon to its replacement without being rewritten.
  *
  * `match` compiles to a hash lookup, so the pair count does not affect evaluation cost.
  * The export name (`babs1101`) is deliberately omitted: nothing ever persists it, and it
@@ -136,6 +137,10 @@ export function legacyIconMatchExpression(propPrefix: string): ExpressionSpecifi
     for (const legacyName of legacyNamesById.get(meta.id) ?? []) {
       pairs.push(legacyName, target);
     }
+  }
+  // Ids removed upstream keep rendering as the icon that replaced them.
+  for (const [retired, replacement] of Object.entries(RETIRED_ICON_IDS)) {
+    pairs.push(retired, babsImage(replacement));
   }
   return [
     "match",

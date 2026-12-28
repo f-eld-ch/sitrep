@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -58,6 +59,7 @@ func uintOption(name string, defaultValue uint, description string, legacyEnv ..
 	}
 }
 
+//nolint:unparam // defaultValue is false for every option today; the signature matches the other option constructors.
 func boolOption(name string, defaultValue bool, description string, legacyEnv ...string) configOption {
 	return configOption{
 		name:        name,
@@ -72,6 +74,8 @@ func boolOption(name string, defaultValue bool, description string, legacyEnv ..
 
 // stringOptionF creates an option whose viper key (name) differs from its pflag name (flag).
 // Used for dotted viper keys like "storage.attachments.enabled" → flag "attachments-enabled".
+//
+//nolint:unparam // legacyEnv is unused by the current options; the signature matches the other option constructors.
 func stringOptionF(viperKey, flagName, defaultValue, description string, legacyEnv ...string) configOption {
 	return configOption{
 		name:        viperKey,
@@ -178,6 +182,8 @@ func NewRootCmd() (*cobra.Command, error) {
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(newMigrateCmd(v))
 	rootCmd.AddCommand(newAccessCmd(v))
+	rootCmd.AddCommand(newReviewCmd(v))
+	rootCmd.AddCommand(newTilesCmd(v))
 
 	return rootCmd, nil
 }
@@ -259,6 +265,24 @@ func validateConfig(v *viper.Viper) error {
 	}
 
 	// Validate attachment config only when attachments are enabled.
+	if raw := v.GetString("public-url"); raw != "" && hostOfURL(raw) == "" {
+		return fmt.Errorf("invalid public-url %q: use an http or https address such as https://sitrep.example.ch", raw)
+	}
+
+	if raw := v.GetString("import.unfinished-max-age"); raw != "" && raw != "0" {
+		if d, err := time.ParseDuration(raw); err != nil || d < 0 {
+			return fmt.Errorf("invalid import.unfinished-max-age %q: use a duration such as 72h or 168h, or 0", raw)
+		}
+	}
+
+	rawImportSize := v.GetString("import.max-size")
+	if !validSizePattern.MatchString(rawImportSize) || v.GetSizeInBytes("import.max-size") == 0 {
+		return fmt.Errorf(
+			"invalid import.max-size %q: use bytes or a kb/mb/gb suffix greater than zero (e.g. 1gb)",
+			rawImportSize,
+		)
+	}
+
 	if v.GetBool("storage.attachments.enabled") {
 		backend := v.GetString("storage.attachments.backend")
 		switch backend {

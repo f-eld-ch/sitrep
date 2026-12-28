@@ -1,5 +1,6 @@
 import {
   faArrowRightFromBracket,
+  faChartColumn,
   faEdit,
   faEye,
   faEyeLowVision,
@@ -11,6 +12,7 @@ import {
   faTrash,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { clsx } from "clsx";
 import { Spinner } from "components";
 import { Button, Notification, PageTitle, Tag } from "components/ui";
@@ -19,6 +21,8 @@ import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { IncidentContext } from "utils";
+import ImportButton from "./ImportButton";
+import { IncidentListTour } from "./tour";
 import type { Incident } from "../../types";
 import { useCloseIncident, useDeleteIncident, useIncidents, useReopenIncident } from "api";
 
@@ -50,6 +54,7 @@ function List() {
       <div className="mb-4 flex gap-2">
         <Button
           type="button"
+          data-tour="incident-create"
           variant="success"
           size="xs"
           rounded
@@ -62,6 +67,7 @@ function List() {
         </Button>
         <Button
           type="button"
+          data-tour="incident-show-closed"
           variant="warning"
           size="xs"
           rounded
@@ -71,6 +77,7 @@ function List() {
           <FontAwesomeIcon icon={filterClosed ? faEye : faEyeLowVision} />
           <span>{filterClosed ? t("showClosed") : t("hideClosed")}</span>
         </Button>
+        <ImportButton />
       </div>
       <IncidentCards
         incidents={result.data.incidents}
@@ -107,9 +114,20 @@ export function IncidentCards(props: {
 
   const isVisible = (incident: Incident) => !hideClosed || incident.closedAt === null;
   const topLevelIncidents = activeIncidents.filter((incident) => !incident.parentId);
+  // Children whose parent is not in the list are shown on their own.
+  const orphans = activeIncidents
+    .filter((incident) => incident.parentId && !incidentIDs.has(incident.parentId))
+    .filter(isVisible);
+  const showsCards =
+    orphans.length > 0 ||
+    topLevelIncidents.some(
+      (incident) =>
+        isVisible(incident) || (childrenByParent.get(incident.id) ?? []).some(isVisible),
+    );
 
   return (
     <div>
+      {showsCards && <IncidentListTour />}
       {topLevelIncidents.map((incident) => {
         const children = childrenByParent.get(incident.id) ?? [];
         const visibleChildren = children.filter(isVisible);
@@ -144,19 +162,16 @@ export function IncidentCards(props: {
           </div>
         );
       })}
-      {activeIncidents
-        .filter((incident) => incident.parentId && !incidentIDs.has(incident.parentId))
-        .filter(isVisible)
-        .map((incident) => (
-          <IncidentCard
-            key={incident.id}
-            incident={incident}
-            closeIncident={closeIncident}
-            reopenIncident={reopenIncident}
-            deleteIncident={deleteIncident}
-            isChild={true}
-          />
-        ))}
+      {orphans.map((incident) => (
+        <IncidentCard
+          key={incident.id}
+          incident={incident}
+          closeIncident={closeIncident}
+          reopenIncident={reopenIncident}
+          deleteIncident={deleteIncident}
+          isChild={true}
+        />
+      ))}
     </div>
   );
 }
@@ -184,6 +199,10 @@ export function IncidentCard(props: {
   const navigate = useNavigate();
   const { dispatch } = useContext(IncidentContext);
   const { t } = useTranslation();
+  // An open incident always links its interim review; a closed one only when a review was kept (an
+  // imported incident has none).
+  // The review of an incident is being rolled out; remove the flag once it is released to everyone.
+  const showReview = useBooleanFlagValue("incident-review", false);
 
   const cardClass = clsx(
     "mb-3 rounded border border-border shadow-md dark:border-white/10 dark:shadow-[0_4px_20px_rgba(0,0,0,0.5)]",
@@ -195,7 +214,7 @@ export function IncidentCard(props: {
   );
 
   return (
-    <div className={cardClass}>
+    <div className={cardClass} data-tour="incident-card">
       <div className="p-4">
         <div className="text-sm">
           <h4 className={clsx("mb-2 font-bold", isChild ? "text-lg" : "text-xl")}>
@@ -233,7 +252,10 @@ export function IncidentCard(props: {
         </div>
       </div>
       {!contextOnly && (
-        <footer className="flex flex-wrap divide-x divide-border border-t border-border">
+        <footer
+          className="flex flex-wrap divide-x divide-border border-t border-border"
+          data-tour="incident-actions"
+        >
           <button
             type="button"
             data-testid="enter-button"
@@ -246,6 +268,24 @@ export function IncidentCard(props: {
             <FontAwesomeIcon icon={faArrowRightFromBracket} />
             <span>{t("enter")}</span>
           </button>
+          {showReview && (incident.closedAt === null || incident.hasReview) && (
+            <button
+              type="button"
+              data-testid="review-button"
+              className={footerItem}
+              onClick={() => {
+                navigate(`../${props.incident.id}/review`);
+                dispatch({
+                  type: "SET_INCIDENT",
+                  payload: props.incident,
+                  forId: props.incident.id,
+                });
+              }}
+            >
+              <FontAwesomeIcon icon={faChartColumn} />
+              <span>{t("review.title")}</span>
+            </button>
+          )}
           {incident.canWrite && incident.closedAt === null && (
             <button
               type="button"

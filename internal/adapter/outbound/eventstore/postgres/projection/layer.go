@@ -30,7 +30,7 @@ func NewLayerFeaturesHandler(pool *pgxpool.Pool) *LayerFeaturesHandler {
 }
 
 func (h *LayerFeaturesHandler) Name() string { return "readmodel.layer_features" }
-func (h *LayerFeaturesHandler) Version() int { return 4 }
+func (h *LayerFeaturesHandler) Version() int { return 7 }
 func (h *LayerFeaturesHandler) Reset(ctx context.Context) error {
 	_, err := h.pool.Exec(ctx, `TRUNCATE readmodel.layer_features, readmodel.feature_change`)
 	return err
@@ -45,7 +45,7 @@ func (h *LayerFeaturesHandler) Handles(st, t string) bool {
 		}
 	case "Feature":
 		switch t {
-		case "Placed", "Moved", "Restyled", "Imported", "Removed", "Restored":
+		case "Placed", "Backdated", "Moved", "Restyled", "Imported", "Removed", "Restored":
 			return true
 		}
 	}
@@ -74,9 +74,10 @@ func (h *LayerFeaturesHandler) applyLayerEvent(ctx context.Context, tx pgx.Tx, e
 	switch e.EventType {
 	case "Created", "Imported":
 		type created struct {
-			IncidentID string `json:"incidentId"`
-			Name       string `json:"name"`
-			Kind       string `json:"kind"`
+			IncidentID string     `json:"incidentId"`
+			Name       string     `json:"name"`
+			Kind       string     `json:"kind"`
+			DeletedAt  *time.Time `json:"deletedAt"`
 		}
 
 		var d created
@@ -84,11 +85,15 @@ func (h *LayerFeaturesHandler) applyLayerEvent(ctx context.Context, tx pgx.Tx, e
 			return err
 		}
 
+		// An imported layer can arrive already deleted.
+		removed := e.EventType == "Imported" && d.DeletedAt != nil
+
 		err := exec(tx, ctx, `
 			INSERT INTO readmodel.layer_features (id, incident_id, name, kind, geojson, revision, removed)
-			VALUES ($1, $2, $3, $4, '{"type":"FeatureCollection","features":[]}'::jsonb, 0, false)
-			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind`,
-			id, d.IncidentID, d.Name, d.Kind)
+			VALUES ($1, $2, $3, $4, '{"type":"FeatureCollection","features":[]}'::jsonb, 0, $5)
+			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind,
+			                               removed = layer_features.removed OR EXCLUDED.removed`,
+			id, d.IncidentID, d.Name, d.Kind, removed)
 
 		return err
 
@@ -253,6 +258,20 @@ func (h *LayerFeaturesHandler) applyFeatureEvent(ctx context.Context, tx pgx.Tx,
 func recordFeatureChange(ctx context.Context, tx pgx.Tx, e eventsourcing.Event) (bool, error) {
 	c, ok, err := featurechange.Decode(e)
 	if err != nil || !ok {
+		return false, err
+	}
+
+	// A re-dating (the Backdated event) moves the placement; it is not a change of its own. Setting the time is
+	// idempotent, and so is raising the changes that are older than it.
+	if c.Kind == featurechange.Backdated {
+		// The placement moves to the time, and the geometry and properties changes older than it
+		// count from it, as in the aggregate. A removal keeps its time: the aggregate does too.
+		_, err := tx.Exec(ctx, `
+			UPDATE readmodel.feature_change SET effective_at = $2
+			WHERE feature_id = $1
+			  AND (change = 'placed' OR (change IN ('moved', 'restyled', 'restored') AND effective_at < $2))`,
+			e.StreamID, c.EffectiveAt)
+
 		return false, err
 	}
 

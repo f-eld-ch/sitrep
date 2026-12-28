@@ -1,0 +1,46 @@
+SitRep {{ .Values.image.tag | default .Chart.AppVersion }} deployed ({{ .Values.database.type }}).
+{{- if .Values.autoscaling.enabled }}
+Horizontal autoscaling: {{ .Values.autoscaling.minReplicas }}-{{ .Values.autoscaling.maxReplicas }} replicas.
+{{- end }}
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+URL: http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+Reach it locally with:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "sitrep.fullname" . }} 8080:{{ .Values.service.port }}
+{{- end }}
+{{- if .Values.insecureLocalAuth }}
+
+WARNING: insecureLocalAuth is enabled. Every request is accepted without authentication.
+{{- end }}
+{{- if .Values.mapTiles.enabled }}
+
+Map tiles: the swisstopo vector tiles are served from {{ include "sitrep.tilesDir" . }}
+{{- if eq (include "sitrep.tilesVolumeKind" .) "data" }}
+(a directory on the main volume).
+{{- else }}
+({{ include "sitrep.tilesVolumeKind" . }} volume, {{ .Values.mapTiles.persistence.size }}).
+{{- end }}
+{{- if .Values.mapTiles.autoDownload }}
+Each pod downloads the archives (about 2.5 GB) on first start and checks for updates every {{ .Values.mapTiles.updateInterval }};
+until a download is complete the map uses swisstopo online. Watch it with:
+  kubectl --namespace {{ .Release.Namespace }} logs deploy/{{ include "sitrep.fullname" . }} | grep -E "tile (archive|sync)"
+{{- if .Values.networkPolicy.enabled }}
+The downloader needs egress to vectortiles.geo.admin.ch (TCP 443): make sure networkPolicy.egress allows it.
+{{- end }}
+{{- else }}
+Downloading is off: put the archives into the volume yourself (see the sitrep documentation).
+{{- end }}
+{{- if and .Values.autoscaling.enabled .Values.autoscaling.targetMemoryUtilizationPercentage }}
+Note: serving tiles fills the page cache, which counts towards memory utilization. Prefer targetCPUUtilizationPercentage
+for autoscaling when map tiles are enabled.
+{{- end }}
+{{- end }}
+{{- if and (include "sitrep.multiReplica" .) (eq (include "sitrep.importStagingKind" .) "tmp") }}
+
+WARNING: more than one replica can run and incidentImport.staging.persistence is not enabled. The parts of an
+uploaded incident file can reach different pods, so importing an incident will not work. Enable it with a
+ReadWriteMany volume (incidentImport.staging.persistence.enabled=true and a storageClass, or an existingClaim),
+or keep it on the main volume (persistence.enabled=true with persistence.accessMode=ReadWriteMany).
+{{- end }}

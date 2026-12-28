@@ -2,8 +2,8 @@
   "actions": "azioni",
   "add": "aggiungere",
   "devisionAdd": "Aggiungi nuovo settore",
+  "removeDivision": "Rimuovi settore",
   "all": "tutti",
-  "assignPriority": "assegnare la priorità",
   "close": "chiudere",
   "cancel": "Annulla",
   "closedAt": "chiuso",
@@ -64,9 +64,84 @@
   },
   "noNewMessagesAbove": "Nessun nuovo messaggio",
   "triageCaughtUp": "Tutto triaggiato!",
+  "triageSaved": "Triage salvato",
+  "triageSavedHint": "Il messaggio n. {{number}} è stato valutato.",
+  "triageNextPending": "Prossimo messaggio in attesa (n. {{number}})",
+  "triageAdjust": "Modificare il triage",
+  "triagePendingCount": "{{count}} messaggi in attesa",
   "triageNoMessages": "Ancora nessun messaggio registrato",
   "triageNoMessagesHint": "Nessun messaggio è ancora stato creato. Crea i messaggi nell’editor e appariranno qui per il triage.",
   "triageIncidentClosed": "Questo evento è chiuso. Il triage non è più possibile.",
+  "review": {
+    "title": "Valutazione",
+    "pdf": "Salva come PDF",
+    "pdfHint": "Apre la finestra di stampa. Scegliere «Salva come PDF».",
+    "interim": "Stato intermedio: l'evento è ancora aperto, i dati sono definitivi solo alla chiusura.",
+    "notAvailable": "Per questo evento non c'è una valutazione perché è stato ripreso da un sistema precedente.",
+    "duration": "Durata",
+    "messages": "Messaggi",
+    "closed": "Chiuso",
+    "open": "Aperto",
+    "flow": "Flusso dei messaggi",
+    "priority": "Triage per priorità",
+    "divisions": "Distribuzione tra i settori",
+    "load": "Carico di messaggi",
+    "rework": "Rielaborazione",
+    "lag": "Ritardo di registrazione",
+    "distribution": "Distribuzione dei tempi",
+    "distributionHint": "Quanti messaggi hanno impiegato quanto tempo",
+    "comparisonTitle": "Confronto con altri eventi",
+    "shareLabel": "Quota",
+    "noPeers": "Nessun dato per il confronto",
+    "fewPeers": "Troppo pochi dati per confrontare ({{peers}} altri eventi)",
+    "typical": "tipico {{value}}",
+    "peers": "{{count}} altri eventi",
+    "fasterThan": "Più rapido del {{percent}}% degli altri eventi",
+    "higherThan": "Quota più alta del {{percent}}% degli altri eventi",
+    "legendThis": "Questo evento",
+    "legendRange": "Metà centrale degli altri",
+    "legendMedian": "Mediana degli altri",
+    "timeToTriage": "Tempo fino al triage",
+    "timeToDraw": "Tempo fino al disegno",
+    "median": "Mediana",
+    "p90": "90% entro",
+    "max": "Massimo",
+    "triaged": "{{completed}} messaggi su {{total}} valutati",
+    "drawn": "{{completed}} messaggi su {{total}} disegnati",
+    "neverTriaged": "{{count}} mai valutati",
+    "neverDrawn": "{{count}} mai disegnati",
+    "noMessages": "Nessun messaggio registrato",
+    "noDrawMessages": "Nessun messaggio assegnato alla mappa dei messaggi",
+    "priorityHigh": "Priorità alta",
+    "priorityNormal": "Priorità normale",
+    "priorityShare": "{{count}} messaggi ({{percent}}%)",
+    "priorityHint": "Tempo fino al triage, solo messaggi valutati",
+    "messageCount": "{{count}} messaggi",
+    "noneTriaged": "Nessuno valutato",
+    "assigned": "{{count}} assegnati",
+    "acknowledged": "{{acknowledged}} su {{assigned}} confermati",
+    "drawnOf": "{{acknowledged}} su {{assigned}} disegnati",
+    "unassigned": "Senza assegnazione",
+    "unassignedHint": "valutati, ma assegnati a nessun settore",
+    "divisionsHint": "Un messaggio può andare a più settori, quindi le barre superano il totale. Confermato: tempo dall'assegnazione alla conferma.",
+    "noTriaged": "Nessun messaggio valutato",
+    "entered": "Messaggi registrati per {{bucket}}",
+    "backlog": "Messaggi ancora in attesa alla fine del periodo",
+    "peakEntered": "Picco: {{count}} messaggi alle {{time}}",
+    "peakBacklog": "Massimo: {{count}} in attesa alle {{time}}",
+    "showTable": "Mostra la tabella",
+    "time": "Ora",
+    "enteredShort": "Registrati",
+    "backlogShort": "In attesa",
+    "bucketMinutes": "{{count}} min",
+    "bucketHours": "{{count}} h",
+    "reworkSummary": "{{reworked}} messaggi su {{total}} hanno dovuto essere rielaborati",
+    "noRework": "Nessun messaggio ha dovuto essere rielaborato",
+    "moreInfo": "Rinviato per ulteriori informazioni",
+    "reset": "Triage reimpostato",
+    "corrected": "Corretto dopo il triage",
+    "lagHint": "Tempo tra l'evento riportato da un messaggio e la sua registrazione"
+  },
   "keybindings": {
     "title": "Scorciatoie da tastiera",
     "nextStep": "Passo successivo / Salva triage",
@@ -81,6 +156,7 @@
   "map": "Aggiornamento grafico",
   "mapview": {
     "rotate": "Direzione di rotazione",
+    "arrowPosition": "Posizione della freccia lungo la linea",
     "rotation": "Rotazione",
     "layer": "Livello",
     "unlock": "Rilasciare il segno fissato",
@@ -90,6 +166,18 @@
       "noLayersFound": "Nessun livello compatibile trovato. Il server WMS deve supportare la proiezione EPSG:3857."
     },
     "back": "Indietro",
+    "iconPicker": {
+      "search": "Cerca un simbolo",
+      "placeholder": "Cerca un simbolo …",
+      "clear": "Cancella la ricerca",
+      "results_one": "{{count}} risultato",
+      "results_other": "{{count}} risultati",
+      "none": "Nessun simbolo per «{{query}}»",
+      "recent": "Usati di recente",
+      "categories": "Categorie",
+      "change": "Modifica",
+      "hint": "Digitare per cercare. Scegliere con ↑ ↓, Invio inserisce il simbolo, Esc torna indietro."
+    },
     "labels": {
       "kennzeichnung": "Designazione",
       "ortsbezeichnung": "Luogo",
@@ -102,9 +190,22 @@
       "stoffnummerPlaceholder": "Numero ONU a 4 cifre",
       "stoffbezeichnung": "Nome della sostanza"
     },
+    "freeColor": {
+      "title": "Colore libero",
+      "filled": "Con riempimento",
+      "outline": "Solo contorno",
+      "colors": {
+        "blue": "Blu",
+        "red": "Rosso",
+        "orange": "Arancione",
+        "black": "Nero",
+        "yellow": "Giallo",
+        "green": "Verde"
+      }
+    },
     "changeTime": {
       "label": "Valido dal",
-      "hint": "La modifica vale da questo momento sulla linea temporale."
+      "hint": "L'oggetto è collocato in questo momento sulla linea temporale, prima o dopo, ma non nel futuro."
     },
     "selectionRing": "Evidenzia l'oggetto selezionato",
     "pending": {
@@ -147,7 +248,6 @@
   },
   "messageFlow": "Flusso dei messaggi",
   "messageSheet": "Modulo di notifica",
-  "messageTriageTitle": "valuta il messaggio",
   "messageTimeLocked": "L'orario non può più essere modificato perché il messaggio è già stato smistato.",
   "messageTimeTooFarInFuture": "L'orario del messaggio non può essere più di cinque minuti nel futuro.",
   "name": "nome",
@@ -176,8 +276,6 @@
   "save": "salvare",
   "saveMoreInfo": "Ha bisogno di più informazioni",
   "saveTriage": "Completare il triage",
-  "triageAdjust": "Modificare il triage",
-  "triageMessage": "Triage",
   "short": "abbreviazione",
   "showClosed": "mostra chiusa",
   "state": "stava in piedi",
@@ -229,9 +327,74 @@
   "write": "scrivere",
   "updateNotification": "È disponibile una nuova versione dell'applicazione. Si prega di aggiornare la pagina con il pulsante di aggiornamento.",
   "viewChangelog": "Mostra il log delle modifiche",
+  "documentation": "Documentazione",
+  "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "Il dashboard mostra la situazione dell'incidente a colpo d'occhio."
+      },
+      "messages": {
+        "title": "Messaggi prioritari",
+        "description": "Qui trova i messaggi triati con priorità alta. Ne scelga uno per vederlo per intero."
+      },
+      "map": {
+        "title": "Aggiornamento grafico",
+        "description": "L'aggiornamento grafico mostra la situazione sulla carta. Scelga un oggetto per vedere i messaggi dell'oggetto."
+      },
+      "timeline": {
+        "title": "Momento nello svolgimento dell'intervento",
+        "description": "Trascini il cursore per vedere tutto il dashboard in un momento precedente. «In diretta» torna al presente."
+      },
+      "figures": {
+        "title": "Persone e mezzi",
+        "description": "Appena sono registrate persone o mezzi, il dashboard ne mostra i numeri."
+      }
+    },
+    "start": "Visita guidata di questa pagina",
+    "next": "Avanti",
+    "previous": "Indietro",
+    "done": "Fine",
+    "close": "Chiudi la visita guidata",
+    "progress": "{{current}} di {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Incidenti",
+        "description": "Qui trova tutti gli incidenti a cui ha accesso. Ne scelga uno per lavorarci."
+      },
+      "create": {
+        "title": "Creare un incidente",
+        "description": "Qui apre un nuovo incidente."
+      },
+      "showClosed": {
+        "title": "Incidenti chiusi",
+        "description": "Gli incidenti chiusi sono nascosti. Qui può mostrarli, ad esempio per consultare un incidente passato."
+      },
+      "card": {
+        "title": "Un incidente",
+        "description": "Ogni scheda mostra il nome, la posizione e l'apertura di un incidente. Il lucchetto indica se l'accesso è limitato. Gli incidenti subordinati sono rientrati sotto di esso."
+      },
+      "actions": {
+        "title": "Lavorare sull'incidente",
+        "description": "«Accedere» apre il quadro dell'incidente. In base ai Suoi diritti, qui può anche modificarlo o chiuderlo."
+      }
+    }
+  },
   "reloadNow": "Aggiorna ora",
   "applyNextVisit": "Da utilizzare alla prossima visita",
   "later": "Più tardi",
+  "mapSearch": {
+    "label": "Cercare un luogo o delle coordinate",
+    "placeholder": "Luogo o coordinate",
+    "searching": "Ricerca in corso…",
+    "noResults": "Nessun risultato",
+    "error": "La ricerca non è riuscita. Riprovare più tardi.",
+    "kind": {
+      "kantone": "Cantone",
+      "gg25": "Comune",
+      "zipcode": "NPA"
+    }
+  },
   "wmsLayerMenu": {
     "selectServer": "Selezionare il server WMS",
     "customServer": "Server personalizzato",
@@ -239,7 +402,28 @@
     "fetchLayers": "Recuperare il livello",
     "selectLayer": "Selezionare il livello"
   },
+  "exportHeader": {
+    "title": "Intestazione della mappa",
+    "classification": "Classificazione",
+    "classifications": {
+      "intern": "Interno",
+      "vertraulich": "Confidenziale",
+      "geheim": "Segreto"
+    },
+    "messageMap": "Carta dei messaggi",
+    "commandMap": "Carta di condotta",
+    "baseMap": "Carta nazionale swisstopo",
+    "state": "Stato",
+    "keeper": "Tenuta della carta",
+    "hint": "L'intestazione si trova in alto a sinistra sulla mappa, per PDF, PNG, JPEG e WEBP.",
+    "unavailable": "Non possibile per l'esportazione vettoriale",
+    "baseMapLabel": "Carta di base",
+    "scaleLabel": "Scala",
+    "organisation": "Organizzazione"
+  },
   "layerControl": {
+    "messageMapHint": "Disegnato tramite i messaggi",
+    "activeLayerReadOnly": "Sola lettura",
     "layers": "Livelli",
     "currentIncidentLayers": "Evento attuale",
     "addLayer": "Aggiungi livello",
@@ -251,6 +435,7 @@
   "styleController": {
     "autoFrame": "Inquadra automaticamente",
     "maps": "Mappe",
+    "notAvailableOffline": "Non disponibile offline",
     "Basiskarte": "Mappa di base leggera",
     "Satellit": "Mappa satellitare"
   },
@@ -321,7 +506,13 @@
     "FEATURE_NOT_REMOVED": "L'oggetto non è stato rimosso.",
     "BEFORE_FEATURE_REMOVED": "L'oggetto non può essere ripristinato prima della sua rimozione.",
     "MESSAGE_TIME_LOCKED": "L'orario di un messaggio smistato non può essere modificato.",
-    "UNKNOWN": "Si è verificato un errore imprevisto."
+    "SCHADENPLATZ_MERGED": "La zona sinistrata è stata unita a un'altra e non può più essere modificata.",
+    "UNKNOWN": "Si è verificato un errore imprevisto.",
+    "IMPORT_INVALID": "Il file dell'intervento è danneggiato o incompleto.",
+    "IMPORT_UNSUPPORTED": "Il file dell'intervento richiede una versione più recente di questo server.",
+    "IMPORT_EXISTS": "Questo intervento esiste già su questo server. Importalo come copia.",
+    "IMPORT_TOO_LARGE": "Il file dell'intervento supera la dimensione accettata da questo server.",
+    "NOT_SUPPORTED": "Non è attivato su questo server."
   },
   "incidentAccess": {
     "title": "Accesso all'evento",
@@ -372,7 +563,6 @@
     "title": "Gruppi",
     "newGroup": "Nuovo gruppo",
     "name": "Nome del gruppo",
-    "namePlaceholder": "Nome del gruppo",
     "description": "Descrizione",
     "create": "Crea",
     "cancel": "Annulla",
@@ -460,10 +650,13 @@
       "relieve": "Avvicendare",
       "dismiss": "Congedare",
       "alert": "Allertare",
-      "reactivate": "Riattivare"
+      "reactivate": "Riattivare",
+      "addToMessage": "Aggiungi al messaggio"
     },
+    "editDetails": "Correggere i dati",
     "fields": {
       "name": "Denominazione",
+      "namePlaceholder": "Nome del mezzo",
       "formation": "Formazione",
       "partner": "Partner",
       "size": "Dimensione unità",
@@ -502,6 +695,8 @@
     "deployedAt": "Impiegato",
     "relievedAt": "Avvicendato",
     "validation": {
+      "nameRequired": "Il nome è obbligatorio",
+      "personnelCountMin": "Almeno 1 persona",
       "hauptaufgabeRequired": "Il compito principale è obbligatorio per l'impiego",
       "einsatzortRequired": "Il luogo di impiego è obbligatorio per l'impiego",
       "duplicateIdentity": "Esiste già un mezzo attivo con la stessa formazione/luogo, tipo di formazione e nome.",
@@ -520,5 +715,75 @@
     "revokeFailed": "Revoca del ruolo predefinito non riuscita.",
     "grantFailed": "Assegnazione del ruolo predefinito non riuscita.",
     "roleChangeFailed": "Modifica del ruolo predefinito non riuscita."
+  },
+  "incidentTransfer": {
+    "importButton": "Importa",
+    "importTitle": "Importare un intervento",
+    "importIntro": "Carica un file di intervento (.sitrep) esportato da questo o da un altro server SitRep.",
+    "chooseFile": "File dell'intervento",
+    "startUpload": "Carica e verifica",
+    "uploading": "Caricamento… {{percent}} %",
+    "checking": "Verifica del file…",
+    "previewTitle": "Questo file contiene",
+    "incidentName": "Intervento",
+    "source": "Esportato da",
+    "sitrepVersion": "Versione",
+    "exportedAt": "Esportato",
+    "timeSpan": "Voci dal",
+    "messages": "Messaggi",
+    "layers": "Livelli",
+    "features": "Oggetti disegnati",
+    "resources": "Mezzi",
+    "schadenplaetze": "Luoghi del sinistro",
+    "attachments": "Allegati",
+    "unsigned": "Questo file non è firmato, la sua origine non può essere verificata.",
+    "unsupported": "Questo file usa funzioni che questo server non conosce ancora ({{types}}). Aggiorna il server per importarlo.",
+    "exists": "Questo intervento esiste già su questo server. Importalo come copia.",
+    "mode": "Come importare?",
+    "modeCopy": "Come copia con nuovi ID",
+    "modeCopyHelp": "Crea un secondo intervento indipendente. Utile per esercitarsi con un intervento passato.",
+    "modeVerbatim": "Senza modifiche",
+    "modeVerbatimHelp": "Mantiene tutti gli ID, per ripristinare un intervento su un server che non lo ha.",
+    "shift": "Orari",
+    "shiftNone": "Mantieni gli orari originali",
+    "shiftToNow": "Sposta la voce più recente a adesso",
+    "shiftToTime": "Sposta la voce più recente a un orario scelto",
+    "wholeDays": "Sposta di giorni interi (l'ora del giorno resta uguale in UTC, in ora locale può differire di un'ora dopo un cambio dell'ora legale)",
+    "parent": "Collega sotto l'intervento",
+    "parentNone": "Nessun intervento superiore",
+    "confirm": "Importa",
+    "cancel": "Annulla",
+    "importing": "Importazione delle voci ({{done}} di {{total}})",
+    "done": "L'intervento è stato importato.",
+    "openIncident": "Apri l'intervento",
+    "importAnother": "Importa un altro file",
+    "failed": "L'importazione non è riuscita.",
+    "interrupted": "L'importazione è stata interrotta.",
+    "retry": "Continua l'importazione",
+    "discard": "Scarta l'importazione",
+    "warnings": "Note",
+    "exportTitle": "Esporta",
+    "exportHelp": "Scarica questo intervento come file importabile su questo o su un altro server.",
+    "exportAttachments": "Includi gli allegati",
+    "exportDownload": "Scarica il file dell'intervento",
+    "exportPrivacy": "Il file contiene tutti i messaggi con i loro autori e tutti gli oggetti disegnati. Condividilo solo con chi può vedere questo intervento.",
+    "dropOrChoose": "Trascina qui il file dell'intervento o clicca per sceglierlo",
+    "dropHere": "Rilascia qui il file",
+    "notABundle": "Si possono importare solo file di intervento (.sitrep).",
+    "projecting": "Elaborazione dell'intervento sul server…",
+    "stepUpload": "Carica",
+    "stepReview": "Verifica",
+    "stepImport": "Importa",
+    "chooseAnother": "Scegli un altro file",
+    "signatureVerified": "Firmato da {{signer}}. La firma è valida: il file proviene da quel server e non è stato modificato.",
+    "signatureUnverifiable": "Firmato da {{signer}}, ma la chiave di quel server non ha potuto essere verificata. L'origine non è confermata.",
+    "signatureKey": "ID della chiave",
+    "signatureTitleVerified": "Firma verificata",
+    "signatureTitleUnverifiable": "Firma non verificata",
+    "signatureTitleNone": "Non firmato",
+    "existsTitle": "Già su questo server",
+    "unsupportedTitle": "Serve una versione più recente",
+    "discardNote": "Scartando si rimuove anche l'intervento importato in parte. Succede entro un'ora; fino ad allora resta invisibile.",
+    "finalizedNote": "L'intervento è stato importato per intero e resta. È fallita solo l'attesa dell'aggiornamento degli elenchi; riprova o chiudi questo."
   }
 }

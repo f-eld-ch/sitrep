@@ -5,12 +5,17 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	httphelper "github.com/zitadel/oidc/v3/pkg/http"
-	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/securecookie"
@@ -31,6 +36,7 @@ type OIDCClient struct {
 	secureCookie *securecookie.SecureCookie
 	users        outbound.UserRepository
 	bootstrap    func(context.Context, string, identity.Actor) error
+	userIDClaim  string
 }
 
 // WithUserRepository attaches a UserRepository so profiles are upserted on login.
@@ -60,9 +66,112 @@ func deriveSecureCookieKeys(key string) ([]byte, []byte) {
 	return hashKey, blockKey
 }
 
+// DefaultOIDCScopes are requested at login unless the deployment sets its own list (oidc-scopes).
+//
+// offline_access asks for a refresh token that does not depend on the SSO session of the provider. Providers differ:
+// Keycloak refuses a scope that is not assigned to the client (invalid_scope), ZITADEL only issues a refresh token
+// when the scope is requested.
+const DefaultOIDCScopes = "openid profile email offline_access"
+
+// ParseScopes splits a list of OIDC scopes separated by spaces or commas. It drops duplicates and requires the
+// openid scope, without which the request is not an OpenID Connect request. An empty list stands for the default.
+func ParseScopes(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		raw = DefaultOIDCScopes
+	}
+
+	fields := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	scopes := make([]string, 0, len(fields))
+	seen := make(map[string]bool, len(fields))
+
+	for _, f := range fields {
+		if seen[f] {
+			continue
+		}
+
+		seen[f] = true
+
+		scopes = append(scopes, f)
+	}
+
+	if !seen["openid"] {
+		return nil, errors.New("the OIDC scopes must contain openid")
+	}
+
+	return scopes, nil
+}
+
+// OIDCOption customises NewOIDC.
+type OIDCOption func(*oidcSettings)
+
+type oidcSettings struct {
+	scopes      []string
+	userIDClaim string
+}
+
+// DefaultUserIDClaim is the ID token claim that identifies a user unless the deployment names another one.
+const DefaultUserIDClaim = "sub"
+
+// maxSafeInteger is 2^53, the first integer a float64 (how JSON numbers are decoded) cannot tell from its successor.
+// Claims at or above it are refused: 2^53 and 2^53+1 decode to the same value.
+const maxSafeInteger = 1 << 53
+
+// WithUserIDClaim sets the ID token claim that holds the user identifier. Without it, the standard sub claim is used.
+// A token without the claim, or with a claim that is not a non-empty string or an integer, is refused at login.
+func WithUserIDClaim(claim string) OIDCOption {
+	return func(s *oidcSettings) {
+		if c := strings.TrimSpace(claim); c != "" {
+			s.userIDClaim = c
+		}
+	}
+}
+
+// userIDFrom returns the user identifier of the ID token claims: the configured claim, or sub by default.
+func (o *OIDCClient) userIDFrom(claims *oidc.IDTokenClaims) (string, error) {
+	if o.userIDClaim == "" || o.userIDClaim == DefaultUserIDClaim {
+		if claims.Subject == "" {
+			return "", errors.New("the ID token has no sub claim")
+		}
+
+		return claims.Subject, nil
+	}
+
+	switch v := claims.Claims[o.userIDClaim].(type) {
+	case string:
+		if v = strings.TrimSpace(v); v != "" {
+			return v, nil
+		}
+	case float64:
+		// JSON numbers arrive as float64: from 2^53 on distinct integers collapse into one value.
+		if v == math.Trunc(v) && math.Abs(v) < maxSafeInteger {
+			return strconv.FormatInt(int64(v), 10), nil
+		}
+	}
+
+	return "", fmt.Errorf("the ID token has no usable %q claim", o.userIDClaim)
+}
+
+// WithScopes sets the scopes requested at login. Without it, DefaultOIDCScopes are used. An empty list is ignored.
+func WithScopes(scopes []string) OIDCOption {
+	return func(s *oidcSettings) {
+		if len(scopes) > 0 {
+			s.scopes = scopes
+		}
+	}
+}
+
 // NewOIDC returns a new OIDCClient
-func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, redirectURI, key string) (*OIDCClient, error) {
+func NewOIDC(
+	ctx context.Context, issuer, clientID, clientSecret, redirectURI, key string, opts ...OIDCOption,
+) (*OIDCClient, error) {
 	var err error
+
+	defaults, _ := ParseScopes(DefaultOIDCScopes)
+	settings := oidcSettings{scopes: defaults, userIDClaim: DefaultUserIDClaim}
+
+	for _, opt := range opts {
+		opt(&settings)
+	}
 
 	hashKey, blockKey := deriveSecureCookieKeys(key)
 	s := securecookie.New(hashKey, blockKey)
@@ -70,6 +179,7 @@ func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, redirectURI, k
 	o := &OIDCClient{
 		logger:       slog.Default().WithGroup("oidc_client"),
 		secureCookie: s,
+		userIDClaim:  settings.userIDClaim,
 	}
 	// enable outgoing request logging
 	client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
@@ -84,8 +194,7 @@ func NewOIDC(ctx context.Context, issuer, clientID, clientSecret, redirectURI, k
 		rp.WithPKCE(cookieHandler),
 	}
 
-	scopes := []string{"openid", "profile", "email", "offline_access"}
-	o.rp, err = rp.NewRelyingPartyOIDC(ctx, issuer, clientID, clientSecret, redirectURI, scopes, options...)
+	o.rp, err = rp.NewRelyingPartyOIDC(ctx, issuer, clientID, clientSecret, redirectURI, settings.scopes, options...)
 
 	return o, err
 }
@@ -126,6 +235,28 @@ func (o *OIDCClient) marshalUserinfo(
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 
 			return
+		}
+
+		// Refuse the login before any cookie is set, whether or not profiles are stored.
+		if tokens.IDTokenClaims == nil {
+			o.logger.WarnContext(r.Context(), "no ID token claims found in callback")
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		userID, idErr := o.userIDFrom(tokens.IDTokenClaims)
+		if idErr != nil {
+			o.logger.WarnContext(r.Context(), "failed to read user id from id_token",
+				slog.String("claim", o.userIDClaim), slog.String("error", idErr.Error()))
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		if info != nil {
+			// The userinfo endpoint reports sub; the user is known by the configured claim of the ID token instead.
+			info.Subject = userID
 		}
 
 		if tokens.AccessToken != "" {
@@ -347,6 +478,9 @@ func (o *OIDCClient) userInfoFrom(c *echo.Context) (*UserInfo, error) {
 
 		idToken = tokens.IDToken
 
+		// parse into fresh claims: a claim the refreshed token omits must not survive from the old token
+		claims = &oidc.IDTokenClaims{}
+
 		_, err = oidc.ParseToken(idToken, claims)
 		if err != nil {
 			o.logger.Error("failed to parse id_token", slog.String("error", err.Error()))
@@ -374,9 +508,17 @@ func (o *OIDCClient) userInfoFrom(c *echo.Context) (*UserInfo, error) {
 		}
 	}
 
+	userID, err := o.userIDFrom(claims)
+	if err != nil {
+		o.logger.ErrorContext(c.Request().Context(), "failed to read user id from id_token",
+			slog.String("claim", o.userIDClaim), slog.String("error", err.Error()))
+
+		return nil, ErrUnauthorized
+	}
+
 	return &UserInfo{
 		Name:              claims.Name,
-		User:              claims.Subject,
+		User:              userID,
 		Email:             claims.Email,
 		PreferredUsername: claims.PreferredUsername,
 		IDToken:           idToken,
@@ -467,8 +609,8 @@ func (o *OIDCClient) RequireLogin(next echo.HandlerFunc) echo.HandlerFunc {
 
 		span := trace.SpanFromContext(c.Request().Context())
 		span.SetAttributes(
-			semconv.EnduserID(userInfo.Email),
-			semconv.EnduserPseudoID(userInfo.User),
+			semconv.UserEmail(userInfo.Email),
+			semconv.UserID(userInfo.User),
 			semconv.SessionID(userInfo.SessionID),
 		)
 

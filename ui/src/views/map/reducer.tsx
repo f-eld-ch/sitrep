@@ -1,12 +1,12 @@
 import type MapboxDraw from "@mapbox/mapbox-gl-draw";
 import type { GeoJsonProperties, Geometry } from "geojson";
-import { first } from "lodash";
 import type { Layer } from "types/layer";
 import type {
   ActiveLayerState,
   DrawState,
   LayersState,
   PendingFeature,
+  DraftFeature,
   RemovedFeature,
   SelectedFeatureState,
   WMSLayer,
@@ -27,6 +27,9 @@ export type LayersAction =
   | RemovePendingFeatureAction
   | AddRemovedFeatureAction
   | ClearRemovedFeatureAction
+  | ClearPendingFeaturesAction
+  | SetDraftFeatureAction
+  | ClearDraftFeatureAction
   | SetDrawLayer
   | AddWMSLayerAction
   | UpdateWMSLayerOpacityAction
@@ -71,6 +74,22 @@ export interface UpdatePendingFeatureAction {
 export interface RemovePendingFeatureAction {
   type: "REMOVE_PENDING_FEATURE";
   payload: { id: string };
+}
+
+export interface SetDraftFeatureAction {
+  type: "SET_DRAFT_FEATURE";
+  /** Only the given parts change: an edit of the geometry leaves the properties alone, and vice versa. */
+  payload: { id: string; geometry?: Geometry; properties?: GeoJsonProperties };
+}
+
+export interface ClearDraftFeatureAction {
+  type: "CLEAR_DRAFT_FEATURE";
+  payload: { id: string };
+}
+
+export interface ClearPendingFeaturesAction {
+  type: "CLEAR_PENDING_FEATURES";
+  payload: null;
 }
 
 export interface AddRemovedFeatureAction {
@@ -248,6 +267,40 @@ export const pendingFeaturesReducer = (state: PendingFeature[], action: LayersAc
       );
     case "REMOVE_PENDING_FEATURE":
       return state.filter((p) => p.id !== action.payload.id);
+    case "CLEAR_PENDING_FEATURES":
+      return state.length === 0 ? state : [];
+    default:
+      return state;
+  }
+};
+
+/**
+ * Changes to a saved feature that have not been sent yet. The map shows them at once; they are
+ * sent when the user saves and dropped when the selection moves on.
+ */
+export const draftFeaturesReducer = (state: DraftFeature[], action: LayersAction) => {
+  switch (action.type) {
+    case "SET_DRAFT_FEATURE": {
+      const { id, geometry, properties } = action.payload;
+      const existing = state.find((d) => d.id === id);
+      const next: DraftFeature = {
+        id,
+        geometry: geometry ?? existing?.geometry,
+        properties: properties ?? existing?.properties,
+      };
+
+      return [...state.filter((d) => d.id !== id), next];
+    }
+    case "CLEAR_DRAFT_FEATURE":
+      return state.some((d) => d.id === action.payload.id)
+        ? state.filter((d) => d.id !== action.payload.id)
+        : state;
+    case "DESELECT_FEATURE":
+      return state.length === 0 ? state : [];
+    case "SELECT_FEATURE": {
+      const kept = state.filter((d) => d.id === action.payload.id);
+      return kept.length === state.length ? state : kept;
+    }
     default:
       return state;
   }
@@ -286,7 +339,7 @@ export const activeLayerReducer = (state: ActiveLayerState, action: LayersAction
           layer.sourceIncidentId === action.payload.viewedIncidentId,
       );
       const firstEditableLayer = (
-        ownLayers.find((layer) => layer.kind === action.payload.preferredKind) ?? first(ownLayers)
+        ownLayers.find((layer) => layer.kind === action.payload.preferredKind) ?? ownLayers.at(0)
       )?.id;
 
       if (state === undefined) {
@@ -375,15 +428,17 @@ export const wmsReducer = (state: WMSState, action: LayersAction) => {
         servers: [...state.servers, action.payload.server],
         currentServer: action.payload.server.url,
       };
-    case "REMOVE_WMS_SERVER":
+    case "REMOVE_WMS_SERVER": {
+      const servers = state.servers.filter((server) => server.url !== action.payload.server);
       return {
         ...state,
-        servers: state.servers.filter((server) => server.url !== action.payload.server),
+        servers,
         availableLayers: Object.fromEntries(
           Object.entries(state.availableLayers).filter(([key]) => key !== action.payload.server),
         ),
-        currentServer: state.servers.length > 0 ? state.servers[0].url : "",
+        currentServer: servers.length > 0 ? servers[0].url : "",
       };
+    }
     default:
       return state;
   }

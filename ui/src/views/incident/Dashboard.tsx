@@ -14,14 +14,14 @@ import { useTranslation } from "react-i18next";
 import type { Message } from "types/journal";
 import { clsx } from "clsx";
 import dayjs from "dayjs";
-import { useContext, useState } from "react";
-import { useBooleanFlagValue } from "@openfeature/react-sdk";
+import { useCallback, useContext, useState } from "react";
 import { PriorityStatus } from "types";
 import { buildMessageList } from "views/journal/listUtils";
 import { IncidentContext } from "utils";
 import { TimelineSlider } from "views/map/controls/TimelineSlider";
 import { useFeatureMessageIds } from "views/map/useFeatureMessageIds";
 import { deployedPersonnel } from "views/resource/personnel";
+import { DashboardTour } from "./dashboardTour";
 
 const RESOURCE_STATUS_ORDER: ResourceStatus[] = [
   "AUFGEBOTEN",
@@ -210,13 +210,28 @@ export default function Dashboard() {
   const resourcesResult = useIncidentResources(incidentId, asOf);
   const messagesResult = useIncidentMessages(incidentId ?? "");
   const { state: incidentState } = useContext(IncidentContext);
-  const showTimeline = useBooleanFlagValue("new-triage-view", false);
   // The feature selected on the map: its messages take over the stack until it is deselected.
-  const [focusFeatureId, setFocusFeatureId] = useState<string | undefined>();
+  const [focusFeature, setFocusFeature] = useState<
+    { id: string; incidentId?: string } | undefined
+  >();
+  const focusFeatureId = focusFeature?.id;
+  const selectFeature = useCallback(
+    (id: string | undefined, sourceIncidentId?: string) =>
+      setFocusFeature(id === undefined ? undefined : { id, incidentId: sourceIncidentId }),
+    [],
+  );
+  // In a parent incident the map shows the layers of its sub-incidents: the messages of such a
+  // feature are in the incident that drew it, not in the one being viewed.
+  const foreignIncidentId =
+    focusFeature?.incidentId !== undefined && focusFeature.incidentId !== incidentId
+      ? focusFeature.incidentId
+      : undefined;
+  const foreignMessagesResult = useIncidentMessages(foreignIncidentId ?? "", {
+    skip: foreignIncidentId === undefined,
+  });
   const [deselectToken, setDeselectToken] = useState(0);
   const featureMessageIds = useFeatureMessageIds(focusFeatureId);
   const iconsLoaded = useBabsIcons();
-  const showResources = useBooleanFlagValue("show-resources", false);
   // Tracks a user's explicit selection together with the key message that was
   // active when they made it. If a new key message arrives (keyId changes),
   // the override is invalidated and we fall back to the latest key message.
@@ -282,11 +297,20 @@ export default function Dashboard() {
 
   // With a feature selected the newest of its messages is shown, unless one was picked in the stack.
   const [focusPick, setFocusPick] = useState<{ featureId: string; messageId: string } | null>(null);
+  // By default the stack lists this incident's messages. Only the messages of a feature selected
+  // on the map come from the incident that drew it, which in a parent incident can be a sub-incident.
+  const stackMessages =
+    foreignIncidentId !== undefined && featureMessageIds !== undefined
+      ? (foreignMessagesResult.status === "ready"
+          ? foreignMessagesResult.data.messages
+          : []
+        ).filter((message) => asOf === undefined || message.time.getTime() <= asOf.getTime())
+      : allMessages;
   const focusedMessages =
     featureMessageIds === undefined
       ? undefined
       : buildMessageList(
-          allMessages.filter((message) => featureMessageIds.includes(message.id)),
+          stackMessages.filter((message) => featureMessageIds.includes(message.id)),
           { triage: "all", priority: "all", assignment: "all", author: "all" },
         );
 
@@ -318,7 +342,7 @@ export default function Dashboard() {
   };
 
   const clearFocus = () => {
-    setFocusFeatureId(undefined);
+    setFocusFeature(undefined);
     setDeselectToken((token) => token + 1);
   };
 
@@ -329,16 +353,16 @@ export default function Dashboard() {
 
   if (!incidentId) return <Spinner />;
 
-  const selectedMessage = allMessages.find((message) => message.id === effectiveSelectedId);
+  const selectedMessage = stackMessages.find((message) => message.id === effectiveSelectedId);
 
   // Nothing to put in the KPI column once it is known that there are neither casualties nor
   // resources: the map then takes the space. Until loaded, the column shows its spinner.
   const kpis = resourcesResult.status === "ready" ? kpiSummary(resourcesResult.data) : undefined;
-  const showKpiColumn =
-    showResources && (kpis === undefined || kpis.hasCasualties || kpis.formationGroups.length > 0);
+  const showKpiColumn = kpis === undefined || kpis.hasCasualties || kpis.formationGroups.length > 0;
 
   return (
     <BabsIconProvider lang={i18n.resolvedLanguage ?? i18n.language}>
+      {messagesResult.status === "ready" && resourcesResult.status === "ready" && <DashboardTour />}
       <div className="flex flex-1 flex-col pt-[3.5rem] pr-3 pb-3 xl:min-h-0">
         <PageTitle className="mb-0 shrink-0 pl-3">{title}</PageTitle>
         <div
@@ -350,7 +374,7 @@ export default function Dashboard() {
           )}
         >
           {/* Message stack — last on mobile, first column on desktop */}
-          <div className="order-3 flex min-h-0 flex-col xl:order-1">
+          <div className="order-3 flex min-h-0 flex-col xl:order-1" data-tour="dashboard-messages">
             {messagesResult.status === "loading" ? (
               <Spinner />
             ) : messagesResult.status === "error" ? (
@@ -359,7 +383,7 @@ export default function Dashboard() {
               </Notification>
             ) : (
               <PriorityMessageStack
-                messages={allMessages}
+                messages={stackMessages}
                 selectedMessageId={effectiveSelectedId}
                 onSelect={handleSelect}
                 focusMessageIds={featureMessageIds}
@@ -381,16 +405,19 @@ export default function Dashboard() {
                 />
               </div>
             )}
-            <div className="min-h-[18rem] flex-1 overflow-hidden rounded border border-border bg-bg-elevated">
+            <div
+              className="min-h-[18rem] flex-1 overflow-hidden rounded border border-border bg-bg-elevated"
+              data-tour="dashboard-map"
+            >
               <IncidentMap
                 embedded
                 readOnly
                 asOf={asOf}
-                onFeatureSelect={setFocusFeatureId}
+                onFeatureSelect={selectFeature}
                 deselectToken={deselectToken}
               />
             </div>
-            {showTimeline && (
+            <div data-tour="dashboard-timeline">
               <TimelineSlider
                 framed={false}
                 asOf={asOf}
@@ -398,11 +425,11 @@ export default function Dashboard() {
                 start={timelineStart}
                 tickTimes={tickTimes}
               />
-            )}
+            </div>
           </section>
           {/* KPIs — first on mobile, last column on desktop */}
           {showKpiColumn && (
-            <div className="order-1 xl:order-3 xl:pt-[28px]">
+            <div className="order-1 xl:order-3 xl:pt-[28px]" data-tour="dashboard-figures">
               <DashboardKpis resourcesResult={resourcesResult} iconsLoaded={iconsLoaded} />
             </div>
           )}

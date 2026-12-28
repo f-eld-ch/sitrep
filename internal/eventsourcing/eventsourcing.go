@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"reflect"
 	"time"
 
@@ -98,6 +99,18 @@ func TypeFor(a Aggregate, eventType string) (reflect.Type, bool) {
 	t, ok := root.registry[eventType]
 
 	return t, ok
+}
+
+// RegisteredTypes returns a copy of the event types registered for a, keyed by the
+// unqualified event type name (the same name the store persists). It lets code that
+// works across aggregates (schema checks, import, replication) enumerate what an
+// aggregate understands without a global registry.
+func RegisteredTypes(a Aggregate) map[string]reflect.Type {
+	registry := a.Root().registry
+	out := make(map[string]reflect.Type, len(registry))
+	maps.Copy(out, registry)
+
+	return out
 }
 
 // TrackChange records a new event and immediately applies it to update in-memory

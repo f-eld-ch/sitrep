@@ -5,19 +5,22 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/incident"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/kpi"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/layer"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
@@ -36,6 +39,8 @@ type IncidentService struct {
 	access         outbound.IncidentAccessChecker
 	accessRepo     outbound.IncidentAccessRepository
 	accessQueries  outbound.AccessQueries
+	queries        outbound.Queries
+	messages       outbound.MessageRepository
 	clock          outbound.Clock
 	ids            outbound.IDs
 	notifier       outbound.EventNotifier
@@ -71,6 +76,13 @@ func NewIncidentService(
 // can auto-create the default Schadenplatz on incident open.
 func (s *IncidentService) WithSchadenplatzRepository(repo outbound.SchadenplatzRepository) {
 	s.schadenplaetze = repo
+}
+
+// WithMessageSource injects what is needed to review an incident's messages: the read model to
+// find them and the repository to replay their history. Without it there is no review.
+func (s *IncidentService) WithMessageSource(queries outbound.Queries, messages outbound.MessageRepository) {
+	s.queries = queries
+	s.messages = messages
 }
 
 // CreateIncident opens a new incident, creates its divisions, and creates the
@@ -156,13 +168,11 @@ func (s *IncidentService) CreateIncidentWithParentMode(
 		slog.String("name", name), parentAttr, slog.String("actor", actor.Sub))
 
 	// The message map layer is always created by the backend; clients that still
-	// send the legacy "Nachrichtenkarte" layer name must not get a duplicate.
+	// send the legacy "Nachrichtenkarte" layer name must not get a duplicate. No other
+	// layer is created unless asked for: a new incident starts with the message map only.
 	layerNames = slices.DeleteFunc(slices.Clone(layerNames), func(n string) bool {
 		return n == shared.MessageMapLayerName
 	})
-	if len(layerNames) == 0 {
-		layerNames = []string{"Lage"}
-	}
 
 	incID := shared.IncidentID(s.ids.New())
 	at := s.clock.Now()
@@ -192,6 +202,10 @@ func (s *IncidentService) CreateIncidentWithParentMode(
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		if parentID != nil {
+			if err := s.requireWritableParent(ctx, actor, *parentID); err != nil {
+				return err
+			}
+
 			release, err := s.lockHierarchy(ctx)
 			if err != nil {
 				return err
@@ -296,7 +310,7 @@ func (s *IncidentService) CreateIncidentWithParentMode(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 		logIfUnexpected(ctx, "CreateIncident", err, slog.String("name", name))
 
 		return inbound.CreateIncidentResult{}, err
@@ -364,10 +378,19 @@ func (s *IncidentService) UpdateIncident(
 		}
 
 		if divisions != nil {
-			// pre-generate IDs for new divisions
+			// Only an empty id creates a division, and the server generates its id. An id the
+			// caller names must already belong to this incident: the read models key divisions
+			// by id alone, so an id taken from another incident (or derived, like the message map
+			// division's) would overwrite or remove that incident's division.
 			for i := range divisions {
 				if divisions[i].ID == (shared.DivisionID{}) {
 					divisions[i].ID = shared.DivisionID(s.ids.New())
+
+					continue
+				}
+
+				if _, ok := inc.Division(divisions[i].ID); !ok {
+					return shared.ValidationError{Field: "division.id", Message: "unknown division"}
 				}
 			}
 
@@ -386,7 +409,7 @@ func (s *IncidentService) UpdateIncident(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 		logIfUnexpected(ctx, "UpdateIncident", err, slog.String("id", id.String()))
 
 		return inbound.IncidentState{}, err
@@ -415,14 +438,260 @@ func (s *IncidentService) CloseIncident(
 			return err
 		}
 
-		return inc.Close(shared.ReasonManual, actor.Sub, s.clock.Now())
+		at := s.clock.Now()
+		if err := inc.Close(shared.ReasonManual, actor.Sub, at); err != nil {
+			return err
+		}
+
+		s.recordReviewSummary(ctx, id, inc, actor.Sub, at)
+
+		return nil
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 	}
 
 	return state, err
+}
+
+// recordReviewSummary keeps the headline of the incident's review with the incident, to compare it
+// with other incidents. It is best effort: it only serves the comparison, so closing the incident
+// must not fail for it. Without it the incident is left out of comparisons until the summary is
+// worked out afterwards (BackfillReviewSummaries).
+func (s *IncidentService) recordReviewSummary(
+	ctx context.Context,
+	id shared.IncidentID,
+	inc *incident.Incident,
+	actor string,
+	at time.Time,
+) {
+	report, err := s.computeReview(ctx, id, inc)
+	if err != nil {
+		slog.WarnContext(ctx, "review summary not recorded: could not work out the review",
+			slog.String("incident_id", id.String()), slog.String("error", err.Error()))
+
+		return
+	}
+
+	if report == nil {
+		return
+	}
+
+	if err := inc.RecordReviewSummary(kpi.Summarize(*report), actor, at); err != nil {
+		slog.WarnContext(ctx, "review summary not recorded",
+			slog.String("incident_id", id.String()), slog.String("error", err.Error()))
+	}
+}
+
+// IncidentReview works out the review of the incident's messages as it is now: how fast they were
+// triaged and drawn, how they were spread over the divisions, how much had to be done again and
+// when the load was highest.
+//
+// The figures only depend on the messages' history, so for a closed incident, whose messages can
+// no longer change, they are always the same, and for an open one they are an interim status.
+// Nil for an incident that comes from the legacy import, whose message history is not known, and
+// when the service has no message source. The caller has to have checked that the actor may read
+// the incident.
+func (s *IncidentService) IncidentReview(ctx context.Context, id shared.IncidentID) (*kpi.Report, error) {
+	ctx, span := s.tracer.Start(ctx, "IncidentService.IncidentReview",
+		trace.WithAttributes(attribute.String("incident.id", id.String())))
+	defer span.End()
+
+	fail := func(err error) (*kpi.Report, error) {
+		span.RecordError(err)
+		recordSpanError(span, err)
+
+		return nil, err
+	}
+
+	inc, err := s.repo.Load(ctx, id)
+	if err != nil {
+		return fail(err)
+	}
+
+	report, err := s.computeReview(ctx, id, inc)
+	if err != nil {
+		return fail(err)
+	}
+
+	return report, nil
+}
+
+// computeReview works out the review of an incident's messages. Nil for an incident that comes from
+// the legacy import and when the service has no message source.
+//
+//nolint:nilnil // no review is a normal outcome (imported incident), not an error
+func (s *IncidentService) computeReview(
+	ctx context.Context,
+	id shared.IncidentID,
+	inc *incident.Incident,
+) (*kpi.Report, error) {
+	if s.queries == nil || s.messages == nil || inc.IsImported() {
+		return nil, nil
+	}
+
+	// Not ListMessages: that checks the access of the user in the context, and the server works out
+	// reviews on its own, without one. Whoever serves a user has checked access before.
+	rows, err := s.queries.ListIncidentMessageIDs(ctx, uuid.UUID(id))
+	if err != nil {
+		return nil, fmt.Errorf("review: list messages: %w", err)
+	}
+
+	ids := make([]shared.MessageID, len(rows))
+	for i, row := range rows {
+		ids[i] = shared.MessageID(row)
+	}
+
+	messages, err := s.messages.LoadMany(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("review: load messages: %w", err)
+	}
+
+	divisions := make([]kpi.Division, 0, len(inc.Divisions()))
+	for _, d := range inc.Divisions() {
+		divisions = append(divisions, kpi.Division{ID: d.ID, Name: d.Name, Description: d.Description, Kind: d.Kind})
+	}
+
+	slices.SortFunc(divisions, func(a, b kpi.Division) int { return strings.Compare(a.Name, b.Name) })
+
+	report := kpi.Compute(kpi.Input{
+		OpenedAt:  inc.CreatedAt(),
+		ClosedAt:  inc.ClosedAt(),
+		Divisions: divisions,
+		Messages:  messages,
+	})
+
+	return &report, nil
+}
+
+// CompareIncident sets an incident's review headline against the other incidents' the actor can
+// read: the ones that were closed and kept theirs. `current` is the incident's own headline as
+// it is now, so an open incident can be compared too. The caller has to have checked that the
+// actor may read the incident.
+func (s *IncidentService) CompareIncident(
+	ctx context.Context,
+	id shared.IncidentID,
+	current kpi.Summary,
+) (kpi.Comparison, error) {
+	ctx, span := s.tracer.Start(ctx, "IncidentService.CompareIncident",
+		trace.WithAttributes(attribute.String("incident.id", id.String())))
+	defer span.End()
+
+	if s.queries == nil {
+		return kpi.Compare(current, nil), nil
+	}
+
+	rows, err := s.queries.ListReviewSummaries(ctx)
+	if err != nil {
+		span.RecordError(err)
+		recordSpanError(span, err)
+
+		return kpi.Comparison{}, fmt.Errorf("compare: list review summaries: %w", err)
+	}
+
+	peers := make([]kpi.Summary, 0, len(rows))
+
+	for _, row := range rows {
+		if row.IncidentID != uuid.UUID(id) {
+			peers = append(peers, row.Summary)
+		}
+	}
+
+	span.SetAttributes(attribute.Int("compare.peers", len(peers)))
+
+	return kpi.Compare(current, peers), nil
+}
+
+// BackfillReviewSummaries works out and keeps the review headline of every closed incident that
+// has none, those closed before it was kept, and of those whose headline was worked out in a way
+// that has changed since (an older kpi.SummaryVersion), so they take part in comparisons. With
+// `force`, every closed incident gets a new one. Incidents that come from the legacy import have
+// no message history and are left out. It can be run again: incidents that are up to date are not
+// touched. A failure with one incident does not stop the others.
+func (s *IncidentService) BackfillReviewSummaries(
+	ctx context.Context,
+	actor string,
+	force bool,
+) (inbound.BackfillResult, error) {
+	ctx, span := s.tracer.Start(ctx, "IncidentService.BackfillReviewSummaries")
+	defer span.End()
+
+	var result inbound.BackfillResult
+
+	if s.queries == nil || s.messages == nil {
+		err := errors.New("review backfill: no message source")
+		span.RecordError(err)
+		recordSpanError(span, err)
+
+		return result, err
+	}
+
+	// Every headline is older than a version that is higher than all of them.
+	staleBefore := kpi.SummaryVersion
+	if force {
+		staleBefore = math.MaxInt32
+	}
+
+	ids, err := s.queries.ListClosedIncidentsForReview(ctx, staleBefore)
+	if err != nil {
+		span.RecordError(err)
+		recordSpanError(span, err)
+
+		return result, fmt.Errorf("review backfill: list incidents: %w", err)
+	}
+
+	for _, raw := range ids {
+		id := shared.IncidentID(raw)
+
+		recorded, err := s.backfillReviewSummary(ctx, id, actor)
+
+		switch {
+		case err != nil:
+			result.Failed++
+
+			slog.WarnContext(ctx, "review summary not backfilled",
+				slog.String("incident_id", id.String()), slog.String("error", err.Error()))
+		case recorded:
+			result.Recorded++
+		default:
+			result.Skipped++
+		}
+	}
+
+	span.SetAttributes(
+		attribute.Int("backfill.recorded", result.Recorded),
+		attribute.Int("backfill.skipped", result.Skipped),
+		attribute.Int("backfill.failed", result.Failed),
+	)
+
+	return result, nil
+}
+
+// backfillReviewSummary keeps the review headline of one closed incident. It reports false for an
+// incident there is nothing to keep for.
+func (s *IncidentService) backfillReviewSummary(
+	ctx context.Context,
+	id shared.IncidentID,
+	actor string,
+) (bool, error) {
+	inc, err := s.repo.Load(ctx, id)
+	if err != nil {
+		return false, err
+	}
+
+	report, err := s.computeReview(ctx, id, inc)
+	if err != nil || report == nil {
+		return false, err
+	}
+
+	summary := kpi.Summarize(*report)
+
+	_, err = s.writeIncident(ctx, id, func(inc *incident.Incident) error {
+		return inc.RecordReviewSummary(summary, actor, s.clock.Now())
+	})
+
+	return err == nil, err
 }
 
 // ReopenIncident reopens a closed incident.
@@ -447,7 +716,7 @@ func (s *IncidentService) ReopenIncident(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 	}
 
 	return state, err
@@ -471,7 +740,7 @@ func (s *IncidentService) DeleteIncident(ctx context.Context, id shared.Incident
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 	}
 
 	return err
@@ -481,6 +750,42 @@ func (s *IncidentService) LinkIncidentParent(
 	ctx context.Context,
 	childID, parentID shared.IncidentID,
 	actor identity.Actor,
+) (inbound.IncidentState, error) {
+	return s.linkParent(ctx, childID, parentID, actor, true)
+}
+
+// LinkImportedIncident links an incident that was just imported under a parent. The importer is
+// not checked against the child: its access grants are written in the same step and the access
+// read model has not caught up yet. Nor is it checked against the parent. The caller has checked
+// the importer's right to import.
+func (s *IncidentService) LinkImportedIncident(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+) (outbound.Cursor, error) {
+	var cursor outbound.Cursor
+
+	_, err := s.linkParentAt(ctx, childID, parentID, actor, false, &cursor)
+
+	return cursor, err
+}
+
+func (s *IncidentService) linkParent(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+	checkAccess bool,
+) (inbound.IncidentState, error) {
+	return s.linkParentAt(ctx, childID, parentID, actor, checkAccess, nil)
+}
+
+// linkParentAt links the parent and, when cursor is not nil, reports the position of the write.
+func (s *IncidentService) linkParentAt(
+	ctx context.Context,
+	childID, parentID shared.IncidentID,
+	actor identity.Actor,
+	checkAccess bool,
+	cursor *outbound.Cursor,
 ) (inbound.IncidentState, error) {
 	ctx, span := s.tracer.Start(ctx, "IncidentService.LinkIncidentParent",
 		trace.WithAttributes(
@@ -499,8 +804,14 @@ func (s *IncidentService) LinkIncidentParent(
 	var state inbound.IncidentState
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
-			return err
+		if checkAccess {
+			if err := requireIncidentAccess(ctx, s.access, actor, childID, access.IncidentLinkParent); err != nil {
+				return err
+			}
+
+			if err := s.requireWritableParent(ctx, actor, parentID); err != nil {
+				return err
+			}
 		}
 
 		release, err := s.lockHierarchy(ctx)
@@ -522,8 +833,13 @@ func (s *IncidentService) LinkIncidentParent(
 			return err
 		}
 
-		if _, err = s.repo.Save(ctx, child); err != nil {
+		c, err := s.repo.Save(ctx, child)
+		if err != nil {
 			return err
+		}
+
+		if cursor != nil {
+			*cursor = c
 		}
 
 		state = incidentToState(child, at)
@@ -532,7 +848,7 @@ func (s *IncidentService) LinkIncidentParent(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 		logIfUnexpected(ctx, "LinkIncidentParent", err,
 			slog.String("child_id", childID.String()), slog.String("parent_id", parentID.String()))
 
@@ -590,7 +906,7 @@ func (s *IncidentService) UnlinkIncidentParent(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 		logIfUnexpected(ctx, "UnlinkIncidentParent", err, slog.String("child_id", childID.String()))
 
 		return inbound.IncidentState{}, err
@@ -666,7 +982,35 @@ func (s *IncidentService) writeIncident(
 	return state, nil
 }
 
+// errNoHierarchyGuard is returned when a parent link is requested but the service was built
+// without an IncidentHierarchyGuard: the two-level rule cannot be checked across streams then,
+// so the link is refused instead of being written unchecked.
+var errNoHierarchyGuard = errors.New("incident hierarchy guard is not configured")
+
+// requireWritableParent checks that the actor may write to the incident they attach a child to:
+// the parent's map shows the layers, features and resources of every child, so a link changes the
+// parent. It runs before anything of the parent is loaded, and a parent the actor may not write to
+// is reported exactly like one that does not exist (same sentinel and same text as the repository
+// gives), so the answer does not tell whether the id names an incident, nor whether it is deleted
+// or already a child.
+func (s *IncidentService) requireWritableParent(
+	ctx context.Context,
+	actor identity.Actor,
+	parentID shared.IncidentID,
+) error {
+	err := requireIncidentAccess(ctx, s.access, actor, parentID, access.IncidentWrite)
+	if errors.Is(err, shared.ErrForbidden) {
+		return fmt.Errorf("incident repository load %s: %w", parentID, shared.ErrNotFound)
+	}
+
+	return err
+}
+
 func (s *IncidentService) requireValidParent(ctx context.Context, childID, parentID shared.IncidentID) error {
+	if s.hierarchy == nil {
+		return errNoHierarchyGuard
+	}
+
 	hasChildren, err := s.hierarchy.HasChildren(ctx, childID)
 	if err != nil {
 		return err

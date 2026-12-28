@@ -43,6 +43,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		"eventsourcing_incident_counters",
 		"eventsourcing_projection_checkpoint",
 		"eventsourcing_projection_dead_letter",
+		"instance_key",
 		"readmodel_access_group",
 		"readmodel_access_group_member",
 		"readmodel_access_policy",
@@ -58,6 +59,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		"readmodel_message_casualties",
 		"readmodel_resource",
 		"readmodel_schadenplatz",
+		"user_tour_completions",
 		"users",
 	}
 	assertTables(t, db, wantTables)

@@ -16,6 +16,12 @@ port: 4180
 # Log level: debug, info, warn, error.
 log-level: info
 
+# Public address of this server. Its domain names the server in exported incident files, and it is
+# the address other SitRep servers will use to reach this one. Use the address people use in the
+# browser, including https://.
+# Env: SITREP_PUBLIC_URL
+#public-url: "https://sitrep.example.org"
+
 # ── Database ─────────────────────────────────────────────────────────────────
 
 # SQLite database file (default for single-machine deployments).
@@ -47,6 +53,18 @@ migrate-on-startup: false
 # Key used to sign session cookies. Generate with: openssl rand -base64 32
 #cookie-key: "CHANGE_ME"
 
+# Encrypts the private key this server signs with (an Ed25519 key, created on first start) in the
+# database. 32 bytes, base64: generate with `openssl rand -base64 32`. Without it the key is stored in
+# the clear and the server logs a warning. Keep it stable: the server refuses to start if it cannot
+# decrypt its key. Turning it on later encrypts the existing key; the public key stays the same.
+# Env: SITREP_SIGNING_KEY_ENCRYPTION_KEY
+#signing-key-encryption-key: "CHANGE_ME"
+
+# Look up the signing keys of other servers on private addresses and over plain http, to verify the incident
+# files they signed. Off (the default): only public https servers are asked. Turn it on for servers inside a
+# private network, or for development. Env: SITREP_KEY_DISCOVERY_ALLOW_PRIVATE
+#key-discovery-allow-private: false
+
 # ── Retention ────────────────────────────────────────────────────────────────
 
 # Automatically close incidents that stayed open this many days (0 disables).
@@ -75,6 +93,44 @@ storage:
       # systemd creates /var/lib/sitrep via StateDirectory=sitrep before the process starts.
       # Env: SITREP_STORAGE_ATTACHMENTS_FILESYSTEM_DIR
       dir: "/var/lib/sitrep/attachments"
+
+# ── Incident import ──────────────────────────────────────────────────────────
+
+# Uploaded incident files are kept in this directory until they are imported (or for 24 hours).
+# Default: a directory under the system temp dir. With several instances it must be shared.
+# Env: SITREP_IMPORT_STAGING_DIR
+#import:
+#  staging-dir: "/var/lib/sitrep/import"
+#  # Largest incident file that can be uploaded. Accepts a plain byte count or a kb/mb/gb suffix.
+#  # Env: SITREP_IMPORT_MAX_SIZE
+#  max-size: 1gb
+#  # A partly imported incident that was never finished is removed after this time. Discarding an
+#  # import removes it within the hour regardless. 0 keeps unfinished imports until they are discarded.
+#  # Env: SITREP_IMPORT_UNFINISHED_MAX_AGE
+#  unfinished-max-age: 168h
+
+# ── Map tiles ────────────────────────────────────────────────────────────────
+
+# Directory with swisstopo vector tiles as MBTiles archives, laid out as
+# <dir>/<tileset>/<version>/<tileset>.mbtiles (e.g. ch.swisstopo.base.vt/v1.0.0/ch.swisstopo.base.vt.mbtiles).
+# When the files are present the map is served from them, which works without internet access;
+# when they are missing it uses the public swisstopo tiles. The files are only read.
+# Env: SITREP_MAP_TILES_DIR
+map:
+  tiles:
+    dir: "/var/lib/sitrep/tiles"
+    # Download the archives from swisstopo (about 2.5 GB) into dir and keep them up to date. Off by
+    # default: the map then uses the public swisstopo tiles until the files are put there, either by
+    # `sitrep tiles download` or by copying them. At most one archive and one partial download are
+    # kept per tileset; needs about 4 GB free while an update is downloading.
+    # Env: SITREP_MAP_TILES_AUTO_DOWNLOAD
+    #auto-download: false
+    # How often to check swisstopo for a newer version (at least 1m).
+    # Env: SITREP_MAP_TILES_UPDATE_INTERVAL
+    #update-interval: 24h
+    # Remove interrupted downloads that did not progress for this long.
+    # Env: SITREP_MAP_TILES_PART_MAX_AGE
+    #part-max-age: 168h
 
 # ── Telemetry ────────────────────────────────────────────────────────────────
 

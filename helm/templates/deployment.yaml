@@ -1,0 +1,289 @@
+{{- include "sitrep.validate" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sitrep.fullname" . }}
+  labels:
+    {{- include "sitrep.labels" . | nindent 4 }}
+spec:
+  {{- /* With an HPA the controller owns the replica count; setting it here would reset it on every sync. */}}
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- if eq .Values.database.type "sqlite" }}
+  # The SQLite file is single-writer and the volume is ReadWriteOnce: never run old and new pods together.
+  strategy:
+    type: Recreate
+  {{- else if eq (include "sitrep.tilesVolumeKind" .) "pvc" }}
+  # The tile volume is a ReadWriteOnce PVC: the old and the new pod cannot both attach it, so a
+  # rolling update would wait forever. (mapTiles.persistence.type=ephemeral keeps rolling updates.)
+  strategy:
+    type: Recreate
+  {{- else if and (eq (include "sitrep.tilesVolumeKind" .) "data") (ne .Values.persistence.accessMode "ReadWriteMany") }}
+  # The tiles live on the main volume, which is not ReadWriteMany: the old and the new pod cannot both attach it.
+  # (With ReadWriteMany the rolling update below is kept.)
+  strategy:
+    type: Recreate
+  {{- else if and (eq (include "sitrep.importStagingKind" .) "pvc") (ne .Values.incidentImport.staging.persistence.accessMode "ReadWriteMany") }}
+  # The import staging volume is ReadWriteOnce: the old and the new pod cannot both attach it.
+  strategy:
+    type: Recreate
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "sitrep.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- if include "sitrep.createSecret" . }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.secrets.version }}
+        # Bump to roll the pods after rotating an existing Secret (the chart cannot see its content).
+        sitrep.ch/secret-version: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "sitrep.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "sitrep.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: sitrep
+          image: {{ include "sitrep.image" . | quote }}
+          imagePullPolicy: {{ include "sitrep.pullPolicy" . }}
+          {{- if eq (include "sitrep.migrationMode" .) "startup" }}
+          args: ["serve", "--migrate-on-startup"]
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
+          env:
+            {{- include "sitrep.env" . | nindent 12 }}
+            {{- with .Values.oidc }}
+            {{- if .clientId }}
+            - name: SITREP_OIDC_CLIENT_ID
+              value: {{ .clientId | quote }}
+            - name: SITREP_OIDC_ISSUER
+              value: {{ required "oidc.issuer is required when oidc.clientId is set" .issuer | quote }}
+            - name: SITREP_OIDC_REDIRECT_URL
+              value: {{ required "oidc.redirectUrl is required when oidc.clientId is set" .redirectUrl | quote }}
+            {{- with .scopes }}
+            - name: SITREP_OIDC_SCOPES
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SITREP_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sitrep.secretName" $ }}
+                  key: oidc-client-secret
+            {{- end }}
+            {{- end }}
+            {{- if or .Values.secrets.cookieKey .Values.secrets.existingSecret }}
+            - name: SITREP_COOKIE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sitrep.secretName" . }}
+                  key: cookie-key
+                  optional: true
+            {{- end }}
+            {{- if or .Values.secrets.signingKeyEncryptionKey .Values.secrets.existingSecret }}
+            - name: SITREP_SIGNING_KEY_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sitrep.secretName" . }}
+                  key: signing-key-encryption-key
+                  optional: true
+            {{- end }}
+            {{- if .Values.insecureLocalAuth }}
+            - name: SITREP_INSECURE_LOCAL_AUTH
+              value: "true"
+            {{- end }}
+            {{- with .Values.allowedOrigins }}
+            - name: SITREP_ALLOWED_ORIGINS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            - name: SITREP_AUTO_CLOSE_INCIDENTS
+              value: {{ .Values.autoCloseIncidents | quote }}
+            - name: SITREP_AUTO_ARCHIVE_INCIDENTS
+              value: {{ .Values.autoArchiveIncidents | quote }}
+            {{- $publicUrl := .Values.publicUrl }}
+            {{- if and (not $publicUrl) .Values.ingress.enabled .Values.ingress.hosts }}
+            {{- $publicUrl = printf "%s://%s" (ternary "https" "http" (not (empty .Values.ingress.tls))) (index .Values.ingress.hosts 0).host }}
+            {{- end }}
+            {{- with $publicUrl }}
+            - name: SITREP_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SITREP_IMPORT_MAX_SIZE
+              value: {{ .Values.incidentImport.maxSize | quote }}
+            - name: SITREP_IMPORT_UNFINISHED_MAX_AGE
+              value: {{ .Values.incidentImport.unfinishedMaxAge | quote }}
+            {{- with (include "sitrep.importStagingDir" .) }}
+            - name: SITREP_IMPORT_STAGING_DIR
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SITREP_STORAGE_ATTACHMENTS_ENABLED
+              value: {{ .Values.attachments.enabled | quote }}
+            {{- with .Values.attachments.backend }}
+            - name: SITREP_STORAGE_ATTACHMENTS_BACKEND
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SITREP_STORAGE_ATTACHMENTS_MAX_SIZE
+              value: {{ .Values.attachments.maxSize | quote }}
+            {{- if eq .Values.attachments.backend "filesystem" }}
+            - name: SITREP_STORAGE_ATTACHMENTS_FILESYSTEM_DIR
+              value: {{ printf "%s/attachments" (.Values.persistence.mountPath | trimSuffix "/") | quote }}
+            {{- end }}
+            {{- if .Values.mapTiles.enabled }}
+            - name: SITREP_MAP_TILES_DIR
+              value: {{ include "sitrep.tilesDir" . | quote }}
+            - name: SITREP_MAP_TILES_AUTO_DOWNLOAD
+              value: {{ .Values.mapTiles.autoDownload | quote }}
+            - name: SITREP_MAP_TILES_UPDATE_INTERVAL
+              value: {{ .Values.mapTiles.updateInterval | quote }}
+            {{- if and (eq (include "sitrep.tilesVolumeKind" .) "data") (eq .Values.database.type "postgres") (or (include "sitrep.multiReplica" .) (eq .Values.persistence.accessMode "ReadWriteMany")) }}
+            # One directory for all pods: only the pod that holds the leader lock downloads. Also with one
+            # replica on a ReadWriteMany volume, because a rolling update runs the old and the new pod together.
+            - name: SITREP_MAP_TILES_LEADER_ONLY
+              value: "true"
+            {{- end }}
+            {{- end }}
+            {{- if .Values.telemetry.disabled }}
+            - name: SITREP_TELEMETRY_DISABLED
+              value: "true"
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              # Keeps serving while the endpoint removal propagates; the image has no shell for `sleep`.
+              sleep:
+                seconds: {{ .Values.preStopSleepSeconds }}
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.persistence.enabled }}
+            - name: data
+              mountPath: {{ .Values.persistence.mountPath }}
+            {{- end }}
+            {{- if eq (include "sitrep.importStagingKind" .) "pvc" }}
+            - name: import
+              mountPath: {{ .Values.incidentImport.staging.mountPath }}
+            {{- end }}
+            {{- if and .Values.mapTiles.enabled (ne (include "sitrep.tilesVolumeKind" .) "data") }}
+            - name: tiles
+              mountPath: {{ .Values.mapTiles.mountPath }}
+              {{- if not .Values.mapTiles.autoDownload }}
+              readOnly: true
+              {{- end }}
+            {{- end }}
+            {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" (include "sitrep.fullname" .)) .Values.persistence.existingClaim }}
+        {{- end }}
+        {{- if eq (include "sitrep.importStagingKind" .) "pvc" }}
+        - name: import
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-import" (include "sitrep.fullname" .)) .Values.incidentImport.staging.persistence.existingClaim }}
+        {{- end }}
+        {{- if and .Values.mapTiles.enabled (ne (include "sitrep.tilesVolumeKind" .) "data") }}
+        - name: tiles
+          {{- if eq (include "sitrep.tilesVolumeKind" .) "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-tiles" (include "sitrep.fullname" .)) .Values.mapTiles.persistence.existingClaim }}
+          {{- else }}
+          # One volume per pod, created with the pod and deleted with it: no shared storage needed.
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                labels:
+                  {{- include "sitrep.selectorLabels" . | nindent 18 }}
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                {{- with .Values.mapTiles.persistence.storageClass }}
+                storageClassName: {{ . | quote }}
+                {{- end }}
+                resources:
+                  requests:
+                    storage: {{ .Values.mapTiles.persistence.size }}
+          {{- end }}
+        {{- end }}
+        {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml .Values.topologySpreadConstraints | nindent 8 }}
+      {{- else if include "sitrep.multiReplica" . }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "sitrep.selectorLabels" . | nindent 14 }}
+      {{- end }}

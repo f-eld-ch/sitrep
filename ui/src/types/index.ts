@@ -10,7 +10,29 @@ export type {
   IncidentAccessMode,
   IncidentRole,
 } from "./access";
-export type { Incident, Location } from "./incident";
+export type {
+  ImportMode,
+  ImportPreview,
+  ImportSignature,
+  ImportShiftKind,
+  ImportState,
+  IncidentImport,
+} from "./transfer";
+export type {
+  Incident,
+  IncidentReview,
+  KpiBucket,
+  KpiDuration,
+  KpiMetric,
+  Location,
+  ReviewBenchmark,
+  ReviewComparison,
+  ReviewDivision,
+  ReviewLoad,
+  ReviewLoadBucket,
+  ReviewPriorityGroup,
+  ReviewRework,
+} from "./incident";
 export type {
   Attachment,
   Division,
@@ -22,3 +44,4 @@ export type {
   Triage,
 } from "./journal";
 export { Medium, PriorityStatus, TriageStatus } from "./journal";
+export type { TourCompletion } from "./tour";

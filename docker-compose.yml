@@ -3,7 +3,7 @@ services:
   postgres:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    image: postgres:16
+    image: cgr.dev/chainguard/postgres:latest
     networks:
       default: null
     restart: always

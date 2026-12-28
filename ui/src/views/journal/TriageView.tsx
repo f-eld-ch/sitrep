@@ -11,10 +11,9 @@ import {
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { clsx } from "clsx";
-import reject from "lodash/reject";
-import union from "lodash/union";
 import {
   Fragment,
+  type ReactNode,
   Suspense,
   ViewTransition,
   lazy,
@@ -41,7 +40,6 @@ import {
   useIncidentMessages,
   useTriageMessage,
   useIncidentResources,
-  useCreateSchadenplatz,
   useMessageForTriage,
   useRecordCasualties,
   useAlertResource,
@@ -66,18 +64,20 @@ import type {
   SchadenplatzCasualtyInput,
 } from "api";
 import { type MessageEditorFormHandle } from "./editorState";
+import { ResourceDetailsForm } from "./ResourceDetailsForm";
 import { type MessageFilters } from "./listUtils";
 import { NewForm as TaskNew } from "../measures/tasks";
 const MessageEditorForm = lazy(() =>
   import("./Editor").then((m) => ({ default: m.MessageEditorForm })),
 );
-import { default as JournalMessage } from "./Message";
+import { default as JournalMessage, PrintSheetAction } from "./Message";
 
 import { buildMessageList } from "./listUtils";
 import { FilterableMessageStack } from "./FilterableMessageStack";
-import { TriageCanvas } from "./TriageCanvas";
+import { TriageCanvas, TriageSaved } from "./TriageCanvas";
 import { IncidentContext } from "utils";
 import { divisionLongLabel } from "utils/divisionLabel";
+import { schadenplatzLabel } from "utils/schadenplatz";
 import { useBabsIcons } from "components/babs/useBabsIcons";
 import { BabsIcon, BabsIconProvider } from "@f-eld-ch/babs-react";
 
@@ -171,6 +171,7 @@ function TriageSummary(props: {
     onAdjust,
   } = props;
   const { t, i18n } = useTranslation();
+  const { state: incidentState } = useContext(IncidentContext);
 
   // allResources is the flat incident-level list that includes ABGELOEST units;
   // fall back to schadenplaetze resources for any id not found there.
@@ -214,7 +215,6 @@ function TriageSummary(props: {
             message={message}
             divisions={incidentDivisions}
             setEditorMessage={undefined}
-            setTriageMessage={undefined}
           />
         </div>
 
@@ -254,10 +254,14 @@ function TriageSummary(props: {
                     >
                       <div className="border-b border-border px-3 py-1">
                         <p className="text-[10px] font-medium tracking-wide text-fg-muted/60 uppercase">
-                          Schadenplatz
+                          {sp.isDefault ? t("incident") : "Schadenplatz"}
                         </p>
                         <p className="truncate text-xs font-semibold text-fg-muted">
-                          {sp.isDefault ? t("schadenplatz.defaultHint") : sp.name}
+                          {schadenplatzLabel(
+                            sp,
+                            incidentState.incident?.name,
+                            t("schadenplatz.defaultHint"),
+                          )}
                         </p>
                       </div>
                       <div className="divide-y divide-border px-3">
@@ -366,23 +370,21 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
   const { state: incidentState } = useContext(IncidentContext);
   const incidentDivisions = incidentState.incident?.divisions ?? [];
   const showTasks = useBooleanFlagValue("show-tasks", false);
-  const showResources = useBooleanFlagValue("show-resources", false);
 
   const [triageMessage, triageState] = useTriageMessage();
   const [recordCasualties] = useRecordCasualties();
   const [reactivateResource] = useReactivateResource();
   const resourcesResult = useIncidentResources(incidentId);
-  const [createSchadenplatz] = useCreateSchadenplatz();
   const iconsLoaded = useBabsIcons();
   const [stepError, setStepError] = useState<ApiError | undefined>(undefined);
 
   const isTriaged =
     message.triageId !== TriageStatus.Pending && message.triageId !== TriageStatus.Reset;
   const [editing, setEditing] = useState(!isTriaged);
+  // The "new resource" form hides the list of existing resources while it is open.
+  const [alertOpen, setAlertOpen] = useState(false);
 
   const [priority, setPriority] = useState<PriorityStatus>(message.priorityId);
-  // Named Schadenplätz selected in the dedicated Schadenplatz step. Default is never in this list.
-  const [selectedSpIds, setSelectedSpIds] = useState<string[]>([]);
   // Per-Schadenplatz casualty deltas — pre-populated from previous triage when available.
   const [casualtiesBySpId, setCasualtiesBySpId] = useState<Record<string, CasualtyDeltas>>({});
   const casualtiesInitialized = useRef(false);
@@ -453,10 +455,18 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
   const schadenplaetze =
     resourcesResult.status === "ready" ? resourcesResult.data.schadenplaetze : [];
   const defaultSp = schadenplaetze.find((s) => s.isDefault);
-  const namedSchadenplaetze = schadenplaetze.filter((s) => !s.isDefault);
+  // Schadenplätze can no longer be chosen or created while triaging, so everything goes to the
+  // default one. Named ones (from earlier triages) only stay in play for a message that already
+  // recorded casualties on them, so those can still be adjusted or cleared.
+  const selectedSpIds = useMemo(
+    () =>
+      defaultSp
+        ? previousCasualties.map((e) => e.schadenplatzId).filter((id) => id !== defaultSp.id)
+        : [],
+    [defaultSp, previousCasualties],
+  );
 
-  // Pre-populate casualties and SP selection from previous triage (once per mount).
-  // Waits for both previousCasualties and defaultSp so we can exclude the default from selectedSpIds.
+  // Pre-populate casualties from previous triage (once per mount).
   useEffect(() => {
     if (casualtiesInitialized.current || previousCasualties.length === 0 || !defaultSp) return;
     casualtiesInitialized.current = true;
@@ -473,12 +483,6 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
     }
     // eslint-disable-next-line react/set-state-in-effect -- initializes local edit state from previous triage query data once.
     setCasualtiesBySpId(initial);
-
-    const namedSpIds = previousCasualties
-      .map((e) => e.schadenplatzId)
-      .filter((id) => id !== defaultSp.id);
-    // eslint-disable-next-line react/set-state-in-effect -- initializes local edit state from previous triage query data once.
-    if (namedSpIds.length > 0) setSelectedSpIds(namedSpIds);
   }, [previousCasualties, defaultSp]);
 
   // Personen step: selected named SPs first (in selection order), then default SP.
@@ -489,8 +493,6 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
     ],
     [defaultSp, selectedSpIds],
   );
-  const toggleSpId = (id: string) =>
-    setSelectedSpIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const getSpCasualties = useCallback(
     (spId: string): CasualtyDeltas =>
@@ -510,9 +512,8 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
   const steps: StepDef[] = [
     ...(isPending ? [{ key: "meldung", label: t("stepMeldung") }] : []),
     { key: "meldefluss", label: t("messageFlow") },
-    ...(showResources ? [{ key: "schadenplatz", label: t("stepSchadenplatz") }] : []),
-    ...(showResources ? [{ key: "personen", label: t("stepPersonen") }] : []),
-    ...(showResources ? [{ key: "mittel", label: t("stepMittel") }] : []),
+    { key: "personen", label: t("stepPersonen") },
+    { key: "mittel", label: t("stepMittel") },
   ];
 
   // In the mittel step, restrict resource picker to selected named SPs plus the default SP.
@@ -553,6 +554,7 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
         onSaved();
         return;
       }
+      setStepError(undefined);
       try {
         await triageMessage({
           incidentId,
@@ -564,8 +566,10 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
           linkedResourceIds: Array.from(selectedResourceIds),
         });
         onSaved();
-      } catch {
-        // triageState.error is set by useMutation and displayed in the step notification
+      } catch (e) {
+        // The hook's error state shows the failure too, but it is only set for Apollo errors:
+        // whatever else rejects must not leave the user without a message.
+        setStepError(isApiError(e) ? e : new ApiError("UNKNOWN"));
       }
     },
     [
@@ -670,7 +674,6 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
             message={previewMessage}
             divisions={incidentDivisions}
             setEditorMessage={undefined}
-            setTriageMessage={undefined}
           />
         </div>
 
@@ -679,7 +682,12 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
           <Stepper steps={steps} current={safeIndex} onChange={setStepIndex} />
 
           {/* Step content */}
-          <div className="flex-1 overflow-y-auto p-5">
+          <div
+            className={clsx(
+              "flex-1 overflow-y-auto p-5",
+              currentStep.key === "mittel" && "flex flex-col",
+            )}
+          >
             {(triageState.error ?? stepError) &&
               (() => {
                 const err = triageState.error ?? stepError!;
@@ -740,46 +748,11 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
 
                   <div className="min-w-0">
                     <h3 className="mb-3 text-base font-bold">{t("messageFlow")}</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {incidentDivisions.map((d) => {
-                        const isPresent = assignments.some((e) => e.name === d.name);
-                        return (
-                          <div
-                            key={d.name}
-                            className="flex overflow-hidden rounded text-xs font-semibold"
-                          >
-                            <span
-                              className={
-                                isPresent
-                                  ? "bg-primary px-3 py-0.5 text-white"
-                                  : "bg-fg px-3 py-0.5 text-bg"
-                              }
-                            >
-                              {d.description || d.name}
-                            </span>
-                            {isPresent ? (
-                              <button
-                                type="button"
-                                className="bg-primary/20 px-2 py-0.5 text-primary transition-colors hover:bg-primary/30"
-                                onClick={() =>
-                                  setAssignments(reject(assignments, (e) => e.id === d.id))
-                                }
-                              >
-                                <FontAwesomeIcon icon={faMinus} />
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="bg-success/20 px-2 py-0.5 text-success transition-colors hover:bg-success/30"
-                                onClick={() => setAssignments(union(assignments, [d]))}
-                              >
-                                <FontAwesomeIcon icon={faPlus} />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <DivisionFlowChips
+                      divisions={incidentDivisions}
+                      assignments={assignments}
+                      onChange={setAssignments}
+                    />
                   </div>
                 </div>
 
@@ -792,30 +765,17 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
               </div>
             )}
 
-            {currentStep.key === "schadenplatz" && (
-              <SchadenplatzSelectStep
-                namedSchadenplaetze={namedSchadenplaetze}
-                selectedIds={selectedSpIds}
-                onToggle={toggleSpId}
-                incidentId={incidentId}
-                onCreated={(id) => setSelectedSpIds((prev) => [...prev, id])}
-                onReplaced={(tempId, realId) =>
-                  setSelectedSpIds((prev) => prev.map((id) => (id === tempId ? realId : id)))
-                }
-                onCancelled={(tempId) =>
-                  setSelectedSpIds((prev) => prev.filter((id) => id !== tempId))
-                }
-                createSchadenplatz={(args) =>
-                  createSchadenplatz({ ...args, occurredAt: message.time })
-                }
-              />
-            )}
-
             {currentStep.key === "personen" && (
               <div className="space-y-6">
                 {personenSpIds.map((spId) => {
                   const sp = schadenplaetze.find((s) => s.id === spId);
-                  const label = sp?.isDefault ? t("schadenplatz.defaultHint") : (sp?.name ?? spId);
+                  const label = sp
+                    ? schadenplatzLabel(
+                        sp,
+                        incidentState.incident?.name,
+                        t("schadenplatz.defaultHint"),
+                      )
+                    : spId;
                   return (
                     <div key={spId}>
                       <h3 className="mb-3 text-sm font-semibold tracking-wide text-fg-muted uppercase">
@@ -834,7 +794,7 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
             )}
 
             {currentStep.key === "mittel" && (
-              <div className="space-y-3">
+              <div className="flex flex-1 flex-col gap-3">
                 {resourcesResult.status === "loading" ? (
                   <Spinner />
                 ) : (
@@ -854,35 +814,39 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
                       iconsLoaded={iconsLoaded}
                       messageTime={message.time}
                       prioritySpIds={selectedSpIds}
-                    />
-                    <AlertResourceForm
-                      incidentId={incidentId}
-                      schadenplaetze={effectiveSchadenplaetze}
-                      sourceMessageId={message.id}
-                      messageTime={message.time}
-                      iconsLoaded={iconsLoaded}
-                      existingResources={schadenplaetze.flatMap((sp) => sp.resources)}
-                      relievedResources={relievedResources}
-                      onReactivate={reactivateAndSelect}
-                      onAlerted={(tempId) => {
-                        setSelectedResourceIds((prev) => new Set([...prev, tempId]));
-                      }}
-                      onReplaced={(tempId, realId) => {
-                        setSelectedResourceIds((prev) => {
-                          const next = new Set(prev);
-                          next.delete(tempId);
-                          next.add(realId);
-                          return next;
-                        });
-                      }}
-                      onCancelled={(tempId) => {
-                        setSelectedResourceIds((prev) => {
-                          const next = new Set(prev);
-                          next.delete(tempId);
-                          return next;
-                        });
-                      }}
-                    />
+                      hideAvailable={alertOpen}
+                    >
+                      <AlertResourceForm
+                        incidentId={incidentId}
+                        schadenplaetze={effectiveSchadenplaetze}
+                        sourceMessageId={message.id}
+                        messageTime={message.time}
+                        iconsLoaded={iconsLoaded}
+                        existingResources={schadenplaetze.flatMap((sp) => sp.resources)}
+                        relievedResources={relievedResources}
+                        onReactivate={reactivateAndSelect}
+                        open={alertOpen}
+                        onOpenChange={setAlertOpen}
+                        onAlerted={(tempId) => {
+                          setSelectedResourceIds((prev) => new Set([...prev, tempId]));
+                        }}
+                        onReplaced={(tempId, realId) => {
+                          setSelectedResourceIds((prev) => {
+                            const next = new Set(prev);
+                            next.delete(tempId);
+                            next.add(realId);
+                            return next;
+                          });
+                        }}
+                        onCancelled={(tempId) => {
+                          setSelectedResourceIds((prev) => {
+                            const next = new Set(prev);
+                            next.delete(tempId);
+                            return next;
+                          });
+                        }}
+                      />
+                    </ResourcePicker>
                   </>
                 )}
               </div>
@@ -914,6 +878,7 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
             </Button>
           )}
           <div className="flex-1" />
+          <PrintSheetAction asButton message={previewMessage} divisions={incidentDivisions} />
           {!isLast ? (
             <Button type="button" variant="primary" size="sm" onClick={() => void handleNext()}>
               {t("next")}
@@ -959,6 +924,9 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
   // ID of the most-recently saved message. Auto-lock skips this ID so the cache's
   // stale pending status doesn't immediately re-lock to the just-triaged message.
   const [justSavedId, setJustSavedId] = useState<string | undefined>(undefined);
+  // Message whose triage was just saved. While set, the canvas shows a confirmation and waits for
+  // the operator to choose the next step instead of jumping to the next message on its own.
+  const [savedId, setSavedId] = useState<string | undefined>(undefined);
 
   const result = useIncidentMessages(incidentId ?? "");
 
@@ -1018,22 +986,24 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
       }
       if (!e.ctrlKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
       e.preventDefault();
-      const idx = messages.findIndex((m) => m.id === effectiveId);
+      const idx = messages.findIndex((m) => m.id === (savedId ?? effectiveId));
       const next = e.key === "ArrowUp" ? messages[idx - 1] : messages[idx + 1];
       if (!next) return;
       startTransition(() => {
         setCaughtUp(false);
+        setSavedId(undefined);
         setSelectedId(next.id);
       });
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [messages, effectiveId, startTransition]);
+  }, [messages, effectiveId, savedId, startTransition]);
 
   const handleSelect = useCallback(
     (id: string | undefined) => {
       startTransition(() => {
         setCaughtUp(false);
+        setSavedId(undefined);
         // On mobile: tapping the auto-locked row calls onSelect(undefined) because it
         // already appears selected. Treat that as an explicit selection so the panel opens.
         if (
@@ -1079,11 +1049,24 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
     setJustSavedId(currentId);
     setAutoLockedId(undefined); // evict immediately so the stale cache can't keep it locked
     startTransition(() => {
-      const nextId = getNextUntriaged(currentId);
-      setSelectedId(nextId); // undefined → auto-selects new oldest pending via defaultId
-      setCaughtUp(nextId === undefined);
+      setSavedId(currentId);
+      setSelectedId(undefined);
+      setCaughtUp(getNextUntriaged(currentId) === undefined);
     });
   };
+
+  // Leave the confirmation for the next pending message (or the one just saved, to adjust it).
+  const goTo = (id: string | undefined) => {
+    startTransition(() => {
+      setSavedId(undefined);
+      setCaughtUp(id === undefined);
+      setSelectedId(id);
+    });
+  };
+
+  const savedMessage = savedId === undefined ? undefined : messages.find((m) => m.id === savedId);
+  const nextPendingId = savedId === undefined ? undefined : getNextUntriaged(savedId);
+  const nextPendingMessage = messages.find((m) => m.id === nextPendingId);
 
   const selectedMessage = messages.find((m) => m.id === effectiveId);
 
@@ -1092,25 +1075,29 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
       {/* Stack: full-width on mobile when nothing selected, sidebar on desktop */}
       <FilterableMessageStack
         messages={messages}
-        effectiveId={effectiveId}
+        effectiveId={savedId ?? effectiveId}
         onSelect={handleSelect}
+        enabledFilters={{ mine: false }}
         initialFilters={{}}
         className={clsx(
           "shrink-0 lg:flex lg:w-[36rem]",
-          selectedId !== undefined ? "hidden" : "w-full",
+          selectedId !== undefined || savedId !== undefined ? "hidden" : "w-full",
         )}
       />
       {/* Triage canvas: full-width on mobile when selected, always visible on desktop */}
       <div
         className={clsx(
           "min-w-0 flex-1 flex-col overflow-hidden",
-          selectedId !== undefined ? "flex" : "hidden lg:flex",
+          selectedId !== undefined || savedId !== undefined ? "flex" : "hidden lg:flex",
         )}
       >
         <button
           type="button"
           className="flex shrink-0 items-center gap-1.5 border-b border-border px-4 py-2 text-sm text-primary lg:hidden"
-          onClick={() => setSelectedId(undefined)}
+          onClick={() => {
+            setSavedId(undefined);
+            setSelectedId(undefined);
+          }}
         >
           <FontAwesomeIcon icon={faChevronLeft} className="text-xs" />
           {t("back")}
@@ -1119,7 +1106,40 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
           incidentClosed={incidentIsClosed}
           hasMessages={result.status !== "ready" || result.data.messages.length > 0}
         >
-          {selectedMessage && !caughtUp && (
+          {savedId !== undefined ? (
+            <div className="flex flex-1 flex-col overflow-hidden">
+              {/* Keep the saved message in view so the confirmation has its context */}
+              {savedMessage && (
+                <div className="max-h-[50%] shrink-0 overflow-y-auto px-5 pt-4 pb-3">
+                  <JournalMessage
+                    showControls={false}
+                    id={savedMessage.id}
+                    incidentId={incidentId ?? ""}
+                    message={savedMessage}
+                    divisions={incidentState.incident?.divisions ?? []}
+                    setEditorMessage={undefined}
+                  />
+                </div>
+              )}
+              <div className="flex min-h-0 flex-1 overflow-y-auto">
+                <TriageSaved
+                  messageNumber={savedMessage?.number ?? 0}
+                  nextNumber={nextPendingMessage?.number}
+                  pendingCount={pendingMessages.filter((m) => m.id !== savedId).length}
+                  onNext={() => goTo(nextPendingId)}
+                  onAdjust={() => goTo(savedId)}
+                >
+                  {savedMessage && (
+                    <PrintSheetAction
+                      asButton
+                      message={savedMessage}
+                      divisions={incidentState.incident?.divisions ?? []}
+                    />
+                  )}
+                </TriageSaved>
+              </div>
+            </div>
+          ) : selectedMessage && !caughtUp ? (
             <ViewTransition key={selectedMessage.id} enter="auto" exit="auto">
               <TriagePanel
                 message={selectedMessage}
@@ -1127,7 +1147,7 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
                 onSaved={() => handleSaved(selectedMessage.id)}
               />
             </ViewTransition>
-          )}
+          ) : undefined}
         </TriageCanvas>
       </div>
     </div>
@@ -1141,6 +1161,59 @@ export type CasualtyDeltas = {
   obdachlose: number;
   eingeschlossene: number;
 };
+
+/**
+ * The divisions of an incident as chips, to assign the message to a division or take it away.
+ * The labels go through divisionLongLabel so the system division (the Nachrichtenkarte) is
+ * shown in the active language and not with the German text stored in the incident.
+ */
+export function DivisionFlowChips({
+  divisions,
+  assignments,
+  onChange,
+}: {
+  divisions: Division[];
+  assignments: Division[];
+  onChange: (assignments: Division[]) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {divisions.map((d) => {
+        const isPresent = assignments.some((e) => e.name === d.name);
+        return (
+          <div key={d.name} className="flex overflow-hidden rounded text-xs font-semibold">
+            <span
+              className={
+                isPresent ? "bg-primary px-3 py-0.5 text-white" : "bg-fg px-3 py-0.5 text-bg"
+              }
+            >
+              {divisionLongLabel(d, t)}
+            </span>
+            {isPresent ? (
+              <button
+                type="button"
+                className="bg-primary/20 px-2 py-0.5 text-primary transition-colors hover:bg-primary/30"
+                onClick={() => onChange(assignments.filter((e) => e.id !== d.id))}
+              >
+                <FontAwesomeIcon icon={faMinus} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="bg-success/20 px-2 py-0.5 text-success transition-colors hover:bg-success/30"
+                onClick={() => onChange([...new Set([...assignments, d])])}
+              >
+                <FontAwesomeIcon icon={faPlus} />
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function CasualtySection({
   value,
@@ -1267,132 +1340,6 @@ function CasualtyRow({
   );
 }
 
-// ── SchadenplatzSelectStep ───────────────────────────────────────────────────
-
-// Multi-select step for picking the Schadenplätz that this message concerns.
-// Newly created Schadenplätz are auto-selected. Shows an empty state when none exist yet.
-function SchadenplatzSelectStep({
-  namedSchadenplaetze,
-  selectedIds,
-  onToggle,
-  incidentId,
-  createSchadenplatz,
-  onCreated,
-  onReplaced,
-  onCancelled,
-}: {
-  namedSchadenplaetze: SchadenplatzWithResources[];
-  selectedIds: string[];
-  onToggle: (id: string) => void;
-  incidentId: string;
-  createSchadenplatz: (args: {
-    incidentId: string;
-    name: string;
-    tempId?: string;
-  }) => Promise<{ id: string; tempId: string }>;
-  onCreated: (id: string) => void;
-  onReplaced: (tempId: string, realId: string) => void;
-  onCancelled: (tempId: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [showNew, setShowNew] = useState(false);
-  const [newSpName, setNewSpName] = useState("");
-  const [creating, setCreating] = useState(false);
-
-  const handleCreate = async () => {
-    if (!newSpName.trim()) return;
-    setCreating(true);
-    const tempId = `__optimistic_sp_${Date.now()}`;
-    onCreated(tempId);
-    try {
-      const result = await createSchadenplatz({ incidentId, name: newSpName.trim(), tempId });
-      if (result.id !== tempId) onReplaced(tempId, result.id);
-      setNewSpName("");
-      setShowNew(false);
-    } catch (e) {
-      onCancelled(tempId);
-      throw e;
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-fg-muted">{t("schadenplatz.selectHint")}</p>
-
-      {namedSchadenplaetze.length === 0 ? (
-        <p className="px-1 text-sm text-fg-muted italic">{t("schadenplatz.noneCreated")}</p>
-      ) : (
-        <div className="space-y-2">
-          {namedSchadenplaetze.map((sp) => {
-            const isSelected = selectedIds.includes(sp.id);
-            return (
-              <label
-                key={sp.id}
-                className={clsx(
-                  "flex cursor-pointer items-center gap-3 rounded border px-3 py-2 text-sm transition-colors",
-                  isSelected
-                    ? "border-primary bg-primary/10"
-                    : "border-border bg-bg-elevated hover:border-primary/40",
-                )}
-              >
-                <input
-                  type="checkbox"
-                  checked={isSelected}
-                  onChange={() => onToggle(sp.id)}
-                  className="h-4 w-4 accent-primary"
-                />
-                <span className="flex-1 font-medium text-fg">{sp.name}</span>
-              </label>
-            );
-          })}
-        </div>
-      )}
-
-      <div className={clsx("pt-2", namedSchadenplaetze.length > 0 && "border-t border-border")}>
-        {!showNew ? (
-          <button
-            type="button"
-            className="text-sm text-primary hover:underline"
-            onClick={() => setShowNew(true)}
-          >
-            + {t("schadenplatz.new")}
-          </button>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <input
-              type="text"
-              value={newSpName}
-              onChange={(e) => setNewSpName(e.target.value)}
-              placeholder={t("schadenplatz.namePlaceholder")}
-              className="w-full rounded border border-border bg-bg-elevated px-2 py-1 text-sm focus:ring-1 focus:ring-primary focus:outline-none"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void handleCreate();
-                if (e.key === "Escape") setShowNew(false);
-              }}
-            />
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="primary"
-                size="xs"
-                disabled={creating || !newSpName.trim()}
-                onClick={() => void handleCreate()}
-              >
-                {t("schadenplatz.create")}
-              </Button>
-              <Button type="button" variant="light" size="xs" onClick={() => setShowNew(false)}>
-                {t("cancel")}
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── Resource display helpers ──────────────────────────────────────────────────
 
 /**
@@ -1438,6 +1385,8 @@ function ResourcePicker({
   iconsLoaded,
   messageTime,
   prioritySpIds,
+  children,
+  hideAvailable = false,
 }: {
   schadenplaetze: SchadenplatzWithResources[];
   allResources: Resource[];
@@ -1449,6 +1398,10 @@ function ResourcePicker({
   iconsLoaded: boolean;
   messageTime: Date;
   prioritySpIds?: string[];
+  /** Rendered between the selected resources and the search/list of available resources. */
+  children?: ReactNode;
+  /** Hides the search and the lists of available / relieved resources (e.g. while alerting a new one). */
+  hideAvailable?: boolean;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -1468,10 +1421,11 @@ function ResourcePicker({
         sp.resources.map((r) => ({
           ...r,
           _spId: sp.id,
-          _spName: sp.isDefault ? t("schadenplatz.defaultHint") : sp.name,
+          // The default Schadenplatz is the incident itself: nothing worth showing per resource.
+          _spName: sp.isDefault ? "" : sp.name,
         })),
       ),
-    [schadenplaetze, t],
+    [schadenplaetze],
   );
 
   // Selected resources: look up in allResourcesById first so ABGELOEST units remain visible
@@ -1483,10 +1437,10 @@ function ResourcePicker({
         const r = allResourcesById.get(id) ?? allAnnotated.find((a) => a.id === id);
         if (!r) return [];
         const sp = schadenplaetze.find((s) => s.id === r.schadenplatzId);
-        const _spName = sp ? (sp.isDefault ? t("schadenplatz.defaultHint") : sp.name) : "";
+        const _spName = sp && !sp.isDefault ? sp.name : "";
         return [{ ...r, _spId: r.schadenplatzId, _spName }];
       }),
-    [selectedIds, allResourcesById, allAnnotated, schadenplaetze, t],
+    [selectedIds, allResourcesById, allAnnotated, schadenplaetze],
   );
 
   // Available: not yet selected, not ABGELOEST, alerted before message time.
@@ -1505,22 +1459,26 @@ function ResourcePicker({
   }, [allAnnotated, selectedIds, messageTime, prioritySpIds]);
 
   const q = search.trim().toLowerCase();
+  // Matches what the row shows: unit, name, damage site, and task / deployment location
+  // (as of the message time, as well as the current values).
+  const matchesQuery = useCallback(
+    (r: Resource & { _spName?: string }) => {
+      const snap = resourceStateAt(r, messageTime);
+      return [
+        qualifiedFormation(t(`resource.formation.${r.formation}`), r.homeLocation?.name),
+        r.name,
+        r._spName,
+        r.hauptaufgabe,
+        r.deploymentLocation?.label,
+        snap.hauptaufgabe,
+        snap.deploymentLabel,
+      ].some((field) => field?.toLowerCase().includes(q));
+    },
+    [q, t, messageTime],
+  );
   const filteredAvailable = useMemo(
-    () =>
-      q
-        ? availableResources.filter((r) => {
-            const qf = qualifiedFormation(
-              t(`resource.formation.${r.formation}`),
-              r.homeLocation?.name,
-            ).toLowerCase();
-            return (
-              qf.includes(q) ||
-              r.name.toLowerCase().includes(q) ||
-              r._spName.toLowerCase().includes(q)
-            );
-          })
-        : availableResources,
-    [availableResources, q, t],
+    () => (q ? availableResources.filter(matchesQuery) : availableResources),
+    [availableResources, q, matchesQuery],
   );
 
   const visibleResources = filteredAvailable.slice(0, visibleCount);
@@ -1528,26 +1486,17 @@ function ResourcePicker({
 
   // Relieved units that can be reactivated; the search applies to them as well.
   const reactivatable = useMemo(
-    () =>
-      relievedResources.filter(
-        (r) =>
-          !selectedIds.has(r.id) &&
-          (!q ||
-            qualifiedFormation(t(`resource.formation.${r.formation}`), r.homeLocation?.name)
-              .toLowerCase()
-              .includes(q) ||
-            r.name.toLowerCase().includes(q)),
-      ),
-    [relievedResources, selectedIds, q, t],
+    () => relievedResources.filter((r) => !selectedIds.has(r.id) && (!q || matchesQuery(r))),
+    [relievedResources, selectedIds, q, matchesQuery],
   );
 
   const toggleEditing = (id: string) => setEditingId((prev) => (prev === id ? null : id));
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Selected resources — compact summary with optional edit panel */}
       {selectedResources.length > 0 && (
-        <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+        <div className="shrink-0 divide-y divide-border overflow-hidden rounded-lg border border-border">
           {selectedResources.map((r) => (
             <SelectedResourceRow
               key={r.id}
@@ -1565,91 +1514,98 @@ function ResourcePicker({
         </div>
       )}
 
+      {children}
+
       {/* Search to filter available resources */}
-      <input
-        type="search"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setVisibleCount(RESOURCE_PAGE_SIZE);
-        }}
-        placeholder={t("resource.search")}
-        className="w-full rounded border border-border bg-bg-elevated px-2 py-1.5 text-sm focus:ring-1 focus:ring-primary focus:outline-none"
-      />
+      {!hideAvailable && (
+        <>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setVisibleCount(RESOURCE_PAGE_SIZE);
+            }}
+            placeholder={t("resource.search")}
+            className="w-full rounded border border-border bg-bg-elevated px-2 py-1.5 text-sm focus:ring-1 focus:ring-primary focus:outline-none"
+          />
 
-      {/* Available resources list with pagination */}
-      {visibleResources.length > 0 ? (
-        <div className="space-y-0">
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-            {visibleResources.map((r) => (
-              <AvailableResourceRow
-                key={r.id}
-                resource={r}
-                currentSpName={r._spName}
-                onSelect={() => {
-                  onToggle(r.id);
-                  setSearch("");
-                  setVisibleCount(RESOURCE_PAGE_SIZE);
-                }}
-                iconsLoaded={iconsLoaded}
-                messageTime={messageTime}
-              />
-            ))}
-          </div>
-          {hasMore && (
-            <button
-              type="button"
-              onClick={() => setVisibleCount((n) => n + RESOURCE_PAGE_SIZE)}
-              className="mt-2 w-full rounded border border-border py-1.5 text-sm text-fg-muted hover:bg-bg-elevated"
-            >
-              {t("resource.showMore", {
-                count: Math.min(RESOURCE_PAGE_SIZE, filteredAvailable.length - visibleCount),
-              })}
-            </button>
-          )}
-        </div>
-      ) : q ? (
-        <p className="px-1 text-sm text-fg-muted italic">{t("resource.noResults")}</p>
-      ) : availableResources.length === 0 &&
-        selectedResources.length === 0 &&
-        relievedResources.length === 0 ? (
-        <p className="px-1 text-sm text-fg-muted italic">{t("resource.noResources")}</p>
-      ) : null}
+          {/* Available resources list with pagination */}
+          {visibleResources.length > 0 ? (
+            <div className="flex flex-1 flex-col">
+              {/* Fills the remaining step height; scrolls internally so the footer stays visible */}
+              <div className="min-h-40 flex-1 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {visibleResources.map((r) => (
+                  <AvailableResourceRow
+                    key={r.id}
+                    resource={r}
+                    currentSpName={r._spName}
+                    onSelect={() => {
+                      onToggle(r.id);
+                      setSearch("");
+                      setVisibleCount(RESOURCE_PAGE_SIZE);
+                    }}
+                    iconsLoaded={iconsLoaded}
+                    messageTime={messageTime}
+                  />
+                ))}
+              </div>
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((n) => n + RESOURCE_PAGE_SIZE)}
+                  className="mt-2 w-full shrink-0 rounded border border-border py-1.5 text-sm text-fg-muted hover:bg-bg-elevated"
+                >
+                  {t("resource.showMore", {
+                    count: Math.min(RESOURCE_PAGE_SIZE, filteredAvailable.length - visibleCount),
+                  })}
+                </button>
+              )}
+            </div>
+          ) : q ? (
+            <p className="px-1 text-sm text-fg-muted italic">{t("resource.noResults")}</p>
+          ) : availableResources.length === 0 &&
+            selectedResources.length === 0 &&
+            relievedResources.length === 0 ? (
+            <p className="px-1 text-sm text-fg-muted italic">{t("resource.noResources")}</p>
+          ) : null}
 
-      {/* Relieved units can be put back into service, e.g. on the next day */}
-      {reactivatable.length > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowRelieved((open) => !open)}
-            aria-expanded={showRelieved || !!q}
-            className="flex w-full items-center gap-2 px-1 py-1 text-left text-sm text-fg-muted hover:text-fg"
-          >
-            <FontAwesomeIcon
-              icon={showRelieved || q ? faChevronDown : faChevronRight}
-              className="text-xs"
-            />
-            {t("resource.relievedSection")} ({reactivatable.length})
-          </button>
-          {(showRelieved || q) && (
-            <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-              {reactivatable.map((r) => (
-                <AvailableResourceRow
-                  key={r.id}
-                  resource={r}
-                  currentSpName=""
-                  onSelect={() => {
-                    onReactivate(r.id);
-                    setSearch("");
-                  }}
-                  actionLabel={t("resource.actions.reactivate")}
-                  iconsLoaded={iconsLoaded}
-                  messageTime={messageTime}
+          {/* Relieved units can be put back into service, e.g. on the next day */}
+          {reactivatable.length > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowRelieved((open) => !open)}
+                aria-expanded={showRelieved || !!q}
+                className="flex w-full items-center gap-2 px-1 py-1 text-left text-sm text-fg-muted hover:text-fg"
+              >
+                <FontAwesomeIcon
+                  icon={showRelieved || q ? faChevronDown : faChevronRight}
+                  className="text-xs"
                 />
-              ))}
+                {t("resource.relievedSection")} ({reactivatable.length})
+              </button>
+              {(showRelieved || q) && (
+                <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                  {reactivatable.map((r) => (
+                    <AvailableResourceRow
+                      key={r.id}
+                      resource={r}
+                      currentSpName=""
+                      onSelect={() => {
+                        onReactivate(r.id);
+                        setSearch("");
+                      }}
+                      actionLabel={t("resource.actions.reactivate")}
+                      iconsLoaded={iconsLoaded}
+                      messageTime={messageTime}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
-        </div>
+        </>
       )}
     </div>
   );
@@ -1805,7 +1761,9 @@ function AvailableResourceRow({
       {actionLabel ? (
         <span className="shrink-0 text-xs font-medium text-primary">{actionLabel}</span>
       ) : (
-        <FontAwesomeIcon icon={faPlus} className="shrink-0 text-sm text-primary/60" />
+        <span className="shrink-0" title={t("resource.actions.addToMessage")}>
+          <FontAwesomeIcon icon={faPlus} className="text-sm text-primary/60" />
+        </span>
       )}
     </button>
   );
@@ -1828,6 +1786,7 @@ function ResourceEditPanel({
   onActionComplete: () => void;
 }) {
   const { t } = useTranslation();
+  const { state: incidentState } = useContext(IncidentContext);
   const [markReady, markReadyState] = useMarkResourceReady();
   const [deploy, deployState] = useDeployResource();
   const [standDown, standDownState] = useStandDownResource();
@@ -1982,7 +1941,11 @@ function ResourceEditPanel({
               >
                 {schadenplaetze.map((sp) => (
                   <option key={sp.id} value={sp.id}>
-                    {sp.isDefault ? t("schadenplatz.defaultHint") : sp.name}
+                    {schadenplatzLabel(
+                      sp,
+                      incidentState.incident?.name,
+                      t("schadenplatz.defaultHint"),
+                    )}
                   </option>
                 ))}
               </select>
@@ -2176,6 +2139,16 @@ function ResourceEditPanel({
             ` · ${t(`medium.${successor.contact.medium}`)}${successor.contact.detail ? `: ${successor.contact.detail}` : ""}`}
         </p>
       )}
+
+      {/* Rare corrections (name, contact, headcount) — collapsed so the actions above stay first.
+          A relieved resource cannot be changed any more. */}
+      {r.status !== "ABGELOEST" && (
+        <ResourceDetailsForm
+          resource={r}
+          messageTime={messageTime}
+          showContact={r.status !== "AUFGEBOTEN"}
+        />
+      )}
     </div>
   );
 }
@@ -2244,6 +2217,8 @@ function AlertResourceForm({
   existingResources,
   relievedResources,
   onReactivate,
+  open,
+  onOpenChange,
   onAlerted,
   onReplaced,
   onCancelled,
@@ -2257,6 +2232,9 @@ function AlertResourceForm({
   /** Relieved units; a match is offered for reactivation instead of creating a duplicate. */
   relievedResources: Resource[];
   onReactivate: (id: string) => void;
+  /** Whether the form is expanded; owned by the parent so it can hide the resource list meanwhile. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onAlerted?: (tempId: string) => void;
   onReplaced?: (tempId: string, realId: string) => void;
   onCancelled?: (tempId: string) => void;
@@ -2265,7 +2243,7 @@ function AlertResourceForm({
   const [alertResource, alertState] = useAlertResource();
 
   const defaultSp = schadenplaetze.find((sp) => sp.isDefault);
-  const [open, setOpen] = useState(false);
+  const setOpen = onOpenChange;
   const [formation, setFormation] = useState<ResourceFormation | null>(null);
   const [name, setName] = useState("");
   const [personnelCount, setPersonnelCount] = useState("");
@@ -2407,9 +2385,43 @@ function AlertResourceForm({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t("resource.fields.namePlaceholder")}
-              className="mt-1 w-full rounded border border-border bg-bg-elevated px-2 py-1.5 text-sm font-normal focus:ring-1 focus:ring-primary focus:outline-none"
+              aria-invalid={identityConflict}
+              className={clsx(
+                "mt-1 w-full rounded border bg-bg-elevated px-2 py-1.5 text-sm font-normal focus:ring-1 focus:outline-none",
+                identityConflict
+                  ? "border-danger focus:ring-danger"
+                  : "border-border focus:ring-primary",
+              )}
             />
           </label>
+          {identityConflict && (
+            <div className="col-span-2 -mt-2 space-y-1" role="alert">
+              {activeConflict && (
+                <p className="text-xs text-danger">{t("resource.validation.duplicateIdentity")}</p>
+              )}
+              {!activeConflict && relievedMatch && (
+                <p className="flex flex-wrap items-center gap-2 text-xs text-danger">
+                  {t("resource.validation.relievedIdentity")}
+                  <Button
+                    type="button"
+                    variant="light"
+                    size="xs"
+                    onClick={() => {
+                      onReactivate(relievedMatch.id);
+                      setOpen(false);
+                      setFormation(null);
+                      setName("");
+                      setPersonnelCount("");
+                      setHauptaufgabe("");
+                      setHomeLocation("");
+                    }}
+                  >
+                    {t("resource.actions.reactivate")}
+                  </Button>
+                </p>
+              )}
+            </div>
+          )}
           <label className="text-xs font-semibold text-fg-muted">
             {t("resource.fields.personnelCount")}
             <input
@@ -2459,30 +2471,6 @@ function AlertResourceForm({
 
       {alertState.error && (
         <p className="text-xs text-danger">{t(`errors.${alertState.error.code}`)}</p>
-      )}
-      {activeConflict && (
-        <p className="text-xs text-danger">{t("resource.validation.duplicateIdentity")}</p>
-      )}
-      {!activeConflict && relievedMatch && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-danger">
-          {t("resource.validation.relievedIdentity")}
-          <Button
-            type="button"
-            variant="light"
-            size="xs"
-            onClick={() => {
-              onReactivate(relievedMatch.id);
-              setOpen(false);
-              setFormation(null);
-              setName("");
-              setPersonnelCount("");
-              setHauptaufgabe("");
-              setHomeLocation("");
-            }}
-          >
-            {t("resource.actions.reactivate")}
-          </Button>
-        </p>
       )}
 
       <div className="flex justify-end gap-2">

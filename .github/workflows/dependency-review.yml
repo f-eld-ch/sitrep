@@ -7,7 +7,11 @@
 #
 # Source repository: https://github.com/actions/dependency-review-action
 name: 'Dependency Review'
-on: [pull_request]
+on:
+  pull_request:
+  # Required check of the merge queue. The action only works on pull requests, so on a merge group the
+  # job passes without scanning: the pull request was scanned before it entered the queue.
+  merge_group:
 
 permissions: read-all
 
@@ -16,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 'Checkout Repository'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: chainguard-actions/actions-checkout@37298d8de412b35988dd165ffae45f45b329d365 # v7.0.1
       - name: 'Dependency Review'
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        if: github.event_name == 'pull_request'
+        uses: chainguard-actions/actions-dependency-review-action@41239d5987c30e57ad63f7f907bef94df96fec01 # v5.0.1
 

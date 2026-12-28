@@ -6,6 +6,7 @@ import {
   byColor,
   ColorForCategory,
   Colors,
+  FREE_COLORS,
   LineTypes,
   type SelectableTypes,
   ZoneTypes,
@@ -201,5 +202,30 @@ describe("ColorForCategory", () => {
       (category) => !ColorForCategory[category],
     );
     expect(uncovered).toEqual([]);
+  });
+});
+
+describe("FREE_COLORS", () => {
+  it("are blue, red, orange, black, yellow and green, in that order", () => {
+    expect(FREE_COLORS.map((c) => c.key)).toEqual([
+      "blue",
+      "red",
+      "orange",
+      "black",
+      "yellow",
+      "green",
+    ]);
+  });
+
+  it("use the colours the types already have for blue, red, orange and black", () => {
+    const own = Object.fromEntries(FREE_COLORS.map((c) => [c.key, c.color]));
+    expect(own).toMatchObject({
+      blue: Colors.Blue,
+      red: Colors.Red,
+      orange: Colors.Orange,
+      black: Colors.Black,
+    });
+    // every colour is a plain #rrggbb, which the swatches turn into a transparent fill
+    for (const { color } of FREE_COLORS) expect(color).toMatch(/^#[0-9a-fA-F]{6}$/);
   });
 });

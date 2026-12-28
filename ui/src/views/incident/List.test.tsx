@@ -1,7 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
 import type { Incident } from "../../types";
 import { IncidentCard, IncidentCards } from "./List";
+
+const mockFlag = vi.hoisted(() => ({ review: false }));
+vi.mock("@openfeature/react-sdk", () => ({
+  useBooleanFlagValue: (key: string) => key === "incident-review" && mockFlag.review,
+}));
 
 const mockNavigate = vi.fn();
 vi.mock("react-router", () => ({
@@ -30,10 +35,12 @@ describe("IncidentCard", () => {
     updatedAt: new Date(),
     deletedAt: null,
     closedAt: null,
+    hasReview: false,
     parentId: null,
     canWrite: true,
     canManage: true,
     canDelete: true,
+    canExport: true,
     canManageAccess: true,
     accessMode: "OPEN_OPERATIONAL" as const,
     divisions: [],
@@ -110,6 +117,61 @@ describe("IncidentCard", () => {
     expect(mockNavigate).toHaveBeenCalled();
   });
 
+  describe("review link", () => {
+    const renderCard = (closedAt: Date | null, hasReview = true) =>
+      render(
+        <IncidentCard
+          incident={{ ...baseIncident, closedAt, hasReview }}
+          closeIncident={mockCloseIncident}
+          reopenIncident={mockReopenIncident}
+          deleteIncident={mockDeleteIncident}
+        />,
+      );
+
+    afterEach(() => {
+      mockFlag.review = false;
+    });
+
+    it("links the review of a closed incident, with the flag", () => {
+      mockFlag.review = true;
+      renderCard(new Date());
+
+      fireEvent.click(screen.getByTestId("review-button"));
+      expect(mockNavigate).toHaveBeenLastCalledWith(`../${baseIncident.id}/review`);
+    });
+
+    it("has none for a closed incident without a review, e.g. an imported one", () => {
+      mockFlag.review = true;
+      renderCard(new Date(), false);
+
+      expect(screen.queryByTestId("review-button")).not.toBeInTheDocument();
+      expect(screen.getByTestId("open-button")).toBeInTheDocument();
+    });
+
+    it("links the interim review of an open incident, with the flag", () => {
+      mockFlag.review = true;
+      renderCard(null, false);
+
+      expect(screen.getByTestId("review-button")).toBeInTheDocument();
+    });
+
+    it("has none for an open incident without the flag", () => {
+      mockFlag.review = false;
+      renderCard(null);
+
+      expect(screen.queryByTestId("review-button")).not.toBeInTheDocument();
+    });
+
+    it("is hidden without the flag, also for a closed incident", () => {
+      mockFlag.review = false;
+      renderCard(new Date());
+
+      expect(screen.queryByTestId("review-button")).not.toBeInTheDocument();
+      // The other actions of a closed incident are not affected.
+      expect(screen.getByTestId("open-button")).toBeInTheDocument();
+    });
+  });
+
   it("calls navigate when edit button is clicked", () => {
     render(
       <IncidentCard
@@ -160,10 +222,12 @@ describe("IncidentCards", () => {
     updatedAt: new Date(),
     deletedAt: null,
     closedAt: null,
+    hasReview: false,
     parentId: null,
     canWrite: true,
     canManage: true,
     canDelete: true,
+    canExport: true,
     canManageAccess: true,
     accessMode: "OPEN_OPERATIONAL" as const,
     divisions: [],

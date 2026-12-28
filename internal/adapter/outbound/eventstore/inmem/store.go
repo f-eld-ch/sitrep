@@ -24,14 +24,15 @@ import (
 
 // Compile-time assertions: verify inmem implementations satisfy their ports.
 var (
-	_ outbound.EventStore     = (*EventStore)(nil)
-	_ outbound.Transactor     = (*Transactor)(nil)
-	_ outbound.EventNotifier  = (*Notifier)(nil)
-	_ outbound.SnapshotStore  = SnapshotStore{}
-	_ outbound.Clock          = WallClock{}
-	_ outbound.IDs            = UUIDGen{}
-	_ outbound.MessageCounter = (*MessageCounter)(nil)
-	_ outbound.Projector      = (*Projector)(nil)
+	_ outbound.EventStore         = (*EventStore)(nil)
+	_ outbound.EventTransferStore = (*EventStore)(nil)
+	_ outbound.Transactor         = (*Transactor)(nil)
+	_ outbound.EventNotifier      = (*Notifier)(nil)
+	_ outbound.SnapshotStore      = SnapshotStore{}
+	_ outbound.Clock              = WallClock{}
+	_ outbound.IDs                = UUIDGen{}
+	_ outbound.MessageCounter     = (*MessageCounter)(nil)
+	_ outbound.Projector          = (*Projector)(nil)
 )
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -49,10 +50,15 @@ type EventStore struct {
 	streams map[streamKey][]eventsourcing.Event
 	global  []eventsourcing.Event
 	seq     atomic.Int64
+	// owners is the in-memory aggregate index: the incident each stream belongs to.
+	owners map[streamKey]uuid.UUID
 }
 
 func NewEventStore() *EventStore {
-	return &EventStore{streams: make(map[streamKey][]eventsourcing.Event)}
+	return &EventStore{
+		streams: make(map[streamKey][]eventsourcing.Event),
+		owners:  make(map[streamKey]uuid.UUID),
+	}
 }
 
 func (s *EventStore) Load(_ context.Context, streamType string, id uuid.UUID) ([]eventsourcing.Event, error) {
@@ -130,6 +136,12 @@ func (s *EventStore) Append(_ context.Context, a eventsourcing.Aggregate) (outbo
 
 	s.streams[key] = existing
 
+	if pending[0].Version == 1 {
+		if owned, ok := a.(eventsourcing.Owned); ok {
+			s.owners[key] = owned.OwnerIncidentID()
+		}
+	}
+
 	a.Root().CommitPending()
 
 	return encodeInmemCursor(lastSeq), nil
@@ -168,6 +180,125 @@ func (s *EventStore) Read(
 	}
 
 	return out, cursor, nil
+}
+
+// ReadIncident implements outbound.EventTransferStore.
+func (s *EventStore) ReadIncident(
+	_ context.Context,
+	incidentID uuid.UUID,
+	after outbound.Cursor,
+	limit int,
+) ([]eventsourcing.Event, outbound.Cursor, error) {
+	afterSeq := decodeInmemCursor(after)
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var (
+		out     []eventsourcing.Event
+		lastSeq int64
+	)
+
+	for i, e := range s.global {
+		eSeq := int64(i + 1)
+		if eSeq <= afterSeq {
+			continue
+		}
+
+		if owner, ok := s.owners[streamKey{streamType: e.StreamType, id: e.StreamID}]; !ok || owner != incidentID {
+			continue
+		}
+
+		out = append(out, e)
+		lastSeq = eSeq
+
+		if len(out) >= limit {
+			break
+		}
+	}
+
+	cursor := after
+	if len(out) > 0 {
+		cursor = encodeInmemCursor(lastSeq)
+	}
+
+	return out, cursor, nil
+}
+
+// AppendReplicated implements outbound.EventTransferStore. Unlike the SQL stores it also
+// refuses a gap in a stream's versions.
+func (s *EventStore) AppendReplicated(
+	_ context.Context,
+	incidentID uuid.UUID,
+	events []eventsourcing.Event,
+) (outbound.Cursor, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+
+	// Encode first so that a bad payload leaves the store untouched.
+	prepared := make([]eventsourcing.Event, 0, len(events))
+
+	for _, e := range events {
+		data, err := json.Marshal(e.Data)
+		if err != nil {
+			return nil, fmt.Errorf("inmem: marshal event data: %w", err)
+		}
+
+		e.Data = jsontext.Value(data)
+
+		if e.Metadata == nil {
+			e.Metadata = map[string]any{}
+		}
+
+		if e.RecordedAt.IsZero() {
+			e.RecordedAt = time.Now()
+		}
+
+		e.RecordedAt = e.RecordedAt.UTC()
+		e.OccurredAt = e.OccurredAt.UTC()
+		prepared = append(prepared, e)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Check every event against the stream as it will look after the earlier events of the
+	// batch, before writing any, so a conflict leaves the store untouched.
+	next := make(map[streamKey]int)
+
+	for _, e := range prepared {
+		key := streamKey{streamType: e.StreamType, id: e.StreamID}
+
+		expected, ok := next[key]
+		if !ok {
+			expected = len(s.streams[key]) + 1
+		}
+
+		if e.Version != expected {
+			return nil, fmt.Errorf("%w: inmem: stream %s/%s expects v%d, got v%d",
+				shared.ErrConflict, e.StreamType, e.StreamID, expected, e.Version)
+		}
+
+		next[key] = expected + 1
+	}
+
+	var lastSeq int64
+
+	for _, e := range prepared {
+		key := streamKey{streamType: e.StreamType, id: e.StreamID}
+
+		lastSeq = s.seq.Add(1)
+
+		s.streams[key] = append(s.streams[key], e)
+		s.global = append(s.global, e)
+
+		if _, ok := s.owners[key]; !ok {
+			s.owners[key] = incidentID
+		}
+	}
+
+	return encodeInmemCursor(lastSeq), nil
 }
 
 func encodeInmemCursor(seq int64) outbound.Cursor {
@@ -285,6 +416,16 @@ func (c *MessageCounter) Next(_ context.Context, incidentID shared.IncidentID) (
 	return c.counters[incidentID.String()], nil
 }
 
+// Seed implements outbound.MessageCounter.
+func (c *MessageCounter) Seed(_ context.Context, incidentID shared.IncidentID, last int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.counters[incidentID.String()] = max(c.counters[incidentID.String()], last)
+
+	return nil
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // Projector — no-op for testing; satisfies outbound.Projector
 // ──────────────────────────────────────────────────────────────────────────────
@@ -300,3 +441,10 @@ func (p *Projector) Run(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
+
+// CursorReached implements outbound.CursorOrder.
+func (s *EventStore) CursorReached(have, want outbound.Cursor) bool {
+	return len(have) >= 8 && decodeInmemCursor(have) >= decodeInmemCursor(want)
+}
+
+var _ outbound.CursorOrder = (*EventStore)(nil)

@@ -98,7 +98,7 @@ func NewLayerFeaturesHandler() *LayerFeaturesHandler {
 }
 
 func (h *LayerFeaturesHandler) Name() string { return "readmodel.layer_features" }
-func (h *LayerFeaturesHandler) Version() int { return 4 }
+func (h *LayerFeaturesHandler) Version() int { return 7 }
 
 func (h *LayerFeaturesHandler) Reset(_ context.Context) error {
 	h.mu.Lock()
@@ -119,7 +119,7 @@ func (h *LayerFeaturesHandler) Handles(st, t string) bool {
 		}
 	case "Feature":
 		switch t {
-		case "Placed", "Moved", "Restyled", "Imported", "Removed", "Restored":
+		case "Placed", "Backdated", "Moved", "Restyled", "Imported", "Removed", "Restored":
 			return true
 		}
 	}
@@ -146,9 +146,10 @@ func (h *LayerFeaturesHandler) applyLayerEvent(e eventsourcing.Event) error {
 	switch e.EventType {
 	case "Created", "Imported":
 		var d struct {
-			IncidentID string `json:"incidentId"`
-			Name       string `json:"name"`
-			Kind       string `json:"kind"`
+			IncidentID string     `json:"incidentId"`
+			Name       string     `json:"name"`
+			Kind       string     `json:"kind"`
+			DeletedAt  *time.Time `json:"deletedAt"`
 		}
 		if err := remarshal(e.Data, &d); err != nil {
 			return err
@@ -165,6 +166,8 @@ func (h *LayerFeaturesHandler) applyLayerEvent(e eventsourcing.Event) error {
 			Name:       d.Name,
 			Kind:       d.Kind,
 			Features:   make(map[uuid.UUID]featureItem),
+			// An imported layer can arrive already deleted.
+			Removed: e.EventType == "Imported" && d.DeletedAt != nil,
 		}
 
 	case "KindAssigned":
@@ -330,6 +333,29 @@ func (h *LayerFeaturesHandler) recordFeatureChange(e eventsourcing.Event) (bool,
 	c, ok, err := featurechange.Decode(e)
 	if err != nil || !ok {
 		return false, err
+	}
+
+	// A re-dating (the Backdated event) moves the placement; it is not a change of its own.
+	if c.Kind == featurechange.Backdated {
+		for _, r := range h.changes {
+			// The placement moves to the time, and the geometry and properties changes older than it
+			// count from it, as in the aggregate. A removal keeps its time: the aggregate does too.
+			if r.FeatureID != e.StreamID {
+				continue
+			}
+
+			switch featurechange.Kind(r.Kind) {
+			case featurechange.Placed:
+				r.EffectiveAt = c.EffectiveAt
+			case featurechange.Moved, featurechange.Restyled, featurechange.Restored:
+				if r.EffectiveAt.Before(c.EffectiveAt) {
+					r.EffectiveAt = c.EffectiveAt
+				}
+			case featurechange.Backdated, featurechange.Removed:
+			}
+		}
+
+		return false, nil
 	}
 
 	var latest *time.Time

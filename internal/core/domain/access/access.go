@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -29,6 +31,9 @@ const (
 	IncidentClose        Action = "incident.close"
 	IncidentReopen       Action = "incident.reopen"
 	IncidentManageAccess Action = "incident.manage_access"
+	// IncidentExport lets a principal take an incident's data out of the server as a bundle. Like
+	// delete it is granted only by an explicit owner or manager role, even on open incidents.
+	IncidentExport       Action = "incident.export"
 	IncidentLinkParent   Action = "incident.link_parent"
 	IncidentUnlinkParent Action = "incident.unlink_parent"
 	MessageRead          Action = "message.read"
@@ -78,7 +83,7 @@ type Grant struct {
 
 // ValidateGrant returns an error when the grant's principal or role is invalid.
 func ValidateGrant(g Grant) error {
-	if err := validatePrincipal(g.Principal); err != nil {
+	if err := validateGrantPrincipal(g.Principal); err != nil {
 		return err
 	}
 
@@ -173,6 +178,15 @@ func (a *IncidentAccess) Grants() []Grant {
 	return grants
 }
 
+// InitializeHidden initializes the access aggregate of an incident that is being copied in:
+// restricted, with no owner and no grants, so that no list shows it and nobody can open it
+// until the copy is complete and access is granted.
+func (a *IncidentAccess) InitializeHidden(actor string, at time.Time) error {
+	eventsourcing.TrackChange(a, AccessInitialized{Mode: Restricted, OwnerSub: nil}, at, meta(actor))
+
+	return nil
+}
+
 // InitializeTemplate initializes the access aggregate as the default-access template.
 // Unlike Initialize, it does not require an owner even in Restricted mode, because
 // the template has no real incident to protect.
@@ -208,7 +222,7 @@ func (a *IncidentAccess) Initialize(ownerSub *string, mode IncidentMode, actor s
 // currently holds on this incident so a principal never holds more than one
 // active role per incident.
 func (a *IncidentAccess) GrantRole(p Principal, role Role, actor string, at time.Time) error {
-	if err := validatePrincipal(p); err != nil {
+	if err := validateGrantPrincipal(p); err != nil {
 		return err
 	}
 
@@ -275,7 +289,10 @@ func (a *IncidentAccess) ChangeAccessMode(mode IncidentMode, actor string, at ti
 		return nil
 	}
 
-	if mode == Restricted && a.directOwnerCount() == 0 {
+	// Only an ownerless incident is claimed by the actor. A group that holds Owner counts as an
+	// owner: otherwise anyone who may switch an open incident to restricted would become its owner
+	// without being one, skipping the rule that only an owner hands out Owner.
+	if mode == Restricted && !a.HasAnyOwner() {
 		if err := a.GrantRole(Principal{Kind: UserPrincipal, ID: actor}, Owner, actor, at); err != nil {
 			return err
 		}
@@ -355,6 +372,26 @@ func validRole(role Role) bool {
 	return role == Owner || role == Manager || role == Editor || role == Viewer
 }
 
+// maxSubjectLength is the longest subject or principal id, in bytes, that a command accepts.
+// OIDC limits the sub claim to 255 ASCII characters. The access read model keeps these values
+// in btree primary keys and indexes, which refuse an entry of a few kilobytes. The access
+// projection halts on a refused insert, so such a value must never reach an event.
+const maxSubjectLength = 256
+
+// checkSubjectFormat rejects a subject or principal id that is too long, is not valid UTF-8 or
+// contains a NUL or another control character. what names the value in the error.
+func checkSubjectFormat(subject, what string) error {
+	if len(subject) > maxSubjectLength {
+		return fmt.Errorf("%w: %s must not exceed %d bytes", shared.ErrInvalidInput, what, maxSubjectLength)
+	}
+
+	if !utf8.ValidString(subject) || strings.ContainsFunc(subject, unicode.IsControl) {
+		return fmt.Errorf("%w: %s must not contain control characters", shared.ErrInvalidInput, what)
+	}
+
+	return nil
+}
+
 func validatePrincipal(p Principal) error {
 	switch p.Kind {
 	case UserPrincipal, GroupPrincipal:
@@ -370,6 +407,16 @@ func validatePrincipal(p Principal) error {
 	}
 
 	return nil
+}
+
+// validateGrantPrincipal is validatePrincipal plus the format limits on the id. Only commands
+// that add a grant use it: revoking a principal stays possible whatever id it already has.
+func validateGrantPrincipal(p Principal) error {
+	if err := validatePrincipal(p); err != nil {
+		return err
+	}
+
+	return checkSubjectFormat(p.ID, "principal id")
 }
 
 func validatePrincipalRole(p Principal, role Role) error {
@@ -442,6 +489,10 @@ func (a *GlobalAccess) Initialize(actor string, at time.Time) error {
 func (a *GlobalAccess) GrantRole(subject string, role GlobalRole, actor string, at time.Time) error {
 	if strings.TrimSpace(subject) == "" || (role != SystemAdmin && role != GroupAdmin) {
 		return fmt.Errorf("%w: invalid global role grant", shared.ErrInvalidInput)
+	}
+
+	if err := checkSubjectFormat(subject, "global role subject"); err != nil {
+		return err
 	}
 
 	if a.HasRole(subject, role) {

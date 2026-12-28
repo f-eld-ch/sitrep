@@ -3,19 +3,22 @@ import {
   faEdit,
   faEye,
   faEyeSlash,
+  faClipboardList,
   faObjectGroup,
   faPlus,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type React from "react";
 import { useContext, useState } from "react";
+import { useMap } from "react-map-gl/maplibre";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
-import { useAddLayer } from "api";
+import { layerToFeatureCollection, useAddLayer } from "api";
 import { Button } from "components/ui";
 import type { Layer } from "types/layer";
 import { layerLabel } from "utils/divisionLabel";
 import { LayerContext, type DrawingLayerState } from "../LayerContext";
+import { FIT_MAX_ZOOM, featureBounds } from "../framing";
 import { MapTimeContext } from "../MapTimeContext";
 
 interface LayerGroup {
@@ -50,6 +53,33 @@ export function groupLayersForControl(
   return groups;
 }
 
+/**
+ * The Nachrichtenkarte is filled by drawing for messages, never by editing the layer itself, so
+ * it keeps its own icon in every state.
+ */
+export function layerIcon(layer: Layer, isInherited: boolean, activeLayerId: string | undefined) {
+  if (layer.kind === "MESSAGE_MAP") return faClipboardList;
+  if (isInherited) return faObjectGroup;
+  return activeLayerId === layer.id ? faEdit : faDrawPolygon;
+}
+
+/**
+ * Whether a layer can be made the active one. A message only draws on the message map layer, and
+ * on the Nachrichtenkarte no other layer is ever active. Outside of drawing for a message every
+ * layer can be picked, the message map layer too: it is then shown as it is, read-only, with the
+ * draw controls off, since it is only ever drawn on for a message.
+ */
+export function canActivateLayer(
+  layer: Layer,
+  drawingMessage: boolean,
+  messageMapOnly: boolean,
+): boolean {
+  if (messageMapOnly) return layer.kind === "MESSAGE_MAP" && drawingMessage;
+  if (drawingMessage) return layer.kind === "MESSAGE_MAP";
+
+  return true;
+}
+
 export function hasOwnLayerGroup(groups: LayerGroup[]): boolean {
   return groups.some((group) => !group.isInherited);
 }
@@ -61,20 +91,37 @@ const ActiveLayersControl: React.FC = () => {
   const [addLayer] = useAddLayer();
   const { incidentId } = useParams();
   const { t } = useTranslation();
-  const { drawingMessage } = useContext(MapTimeContext);
+  const { drawingMessage, messageMapOnly = false } = useContext(MapTimeContext);
+  const { current: map } = useMap();
 
-  // The message map layer is only drawn on for a message, and a message only draws on it.
   const canActivate = (layer: Layer) =>
-    (layer.kind === "MESSAGE_MAP") === (drawingMessage !== undefined);
+    canActivateLayer(layer, drawingMessage !== undefined, messageMapOnly);
+
+  // Picking a layer always shows where its features are, also one that cannot be made active
+  // (the Nachrichtenkarte outside of drawing for a message) or that is already active.
+  const frameLayer = (layer: Layer) => {
+    const bounds = featureBounds(layerToFeatureCollection(layer));
+    if (map === undefined || bounds === undefined) return;
+
+    map.fitBounds(bounds, {
+      animate: true,
+      maxZoom: FIT_MAX_ZOOM,
+      padding: { top: 40, bottom: 40, left: 40, right: 40 },
+    });
+  };
 
   const handleLayerClick = (layer: Layer) => {
+    frameLayer(layer);
     if (!canActivate(layer)) return;
     dispatch({ type: "SET_ACTIVE_LAYER", payload: { layerId: layer.id } });
   };
 
   const handleAddLayer = (name: string) => {
     if (name.trim() === "" || !incidentId) return;
-    void addLayer({ incidentId, name });
+    // The layer just made is the one to draw on: picked as soon as it exists.
+    void addLayer({ incidentId, name }).then(({ layerId }) => {
+      dispatch({ type: "SET_ACTIVE_LAYER", payload: { layerId } });
+    });
     setLayerName("");
     setShowAddLayer(false);
   };
@@ -119,7 +166,7 @@ const ActiveLayersControl: React.FC = () => {
 
   return (
     <div className="text-xs">
-      {!hasOwnGroup && (
+      {!messageMapOnly && !hasOwnGroup && (
         <div>
           <div className="flex items-center border-b border-gray-200 px-3 py-1 text-xs font-semibold text-gray-500 last:border-b-0">
             {t("layerControl.currentIncidentLayers")}
@@ -144,15 +191,14 @@ const ActiveLayersControl: React.FC = () => {
                 <div
                   className={`mr-3 flex flex-1 items-center ${state.activeLayer === s.layer.id ? "font-bold" : ""}`}
                 >
-                  <span className="mr-3 inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center">
+                  <span
+                    className="mr-3 inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center"
+                    title={
+                      s.layer.kind === "MESSAGE_MAP" ? t("layerControl.messageMapHint") : undefined
+                    }
+                  >
                     <FontAwesomeIcon
-                      icon={
-                        isInherited
-                          ? faObjectGroup
-                          : state.activeLayer === s.layer.id
-                            ? faEdit
-                            : faDrawPolygon
-                      }
+                      icon={layerIcon(s.layer, isInherited, state.activeLayer)}
                       size="lg"
                     />
                   </span>
@@ -170,24 +216,27 @@ const ActiveLayersControl: React.FC = () => {
                     >
                       <FontAwesomeIcon icon={s.isVisible ? faEye : faEyeSlash} />
                     </button>
-                    {!isInherited && canActivate(s.layer) && (
-                      <button
-                        className="leading-none transition-colors hover:text-primary"
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleLayerClick(s.layer);
-                        }}
-                      >
-                        <FontAwesomeIcon icon={faEdit} />
-                      </button>
-                    )}
+                    {/* The message map is picked to be looked at, never to be edited on its own. */}
+                    {!isInherited &&
+                      canActivate(s.layer) &&
+                      (s.layer.kind !== "MESSAGE_MAP" || drawingMessage !== undefined) && (
+                        <button
+                          className="leading-none transition-colors hover:text-primary"
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleLayerClick(s.layer);
+                          }}
+                        >
+                          <FontAwesomeIcon icon={faEdit} />
+                        </button>
+                      )}
                   </div>
                 )}
               </div>
             );
           })}
-          {!group.isInherited && addLayerControl}
+          {!messageMapOnly && !group.isInherited && addLayerControl}
         </div>
       ))}
     </div>

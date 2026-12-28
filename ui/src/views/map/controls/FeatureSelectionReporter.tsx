@@ -1,4 +1,4 @@
-import { throttle } from "lodash";
+import throttle from "lodash/throttle";
 import { useContext, useEffect, useState } from "react";
 import { useMap } from "react-map-gl/maplibre";
 import { LayerContext } from "../LayerContext";
@@ -68,11 +68,6 @@ export function FeatureSelectionReporter({
     };
   }, [map, listening, clickLayerIds]);
 
-  const clear = () => {
-    setClicked(undefined);
-    dispatch({ type: "DESELECT_FEATURE", payload: null });
-  };
-
   useEffect(() => {
     if (!listening) return;
 
@@ -92,18 +87,30 @@ export function FeatureSelectionReporter({
   useEffect(() => {
     if (deselectToken === undefined) return;
 
-    clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new token clears
-  }, [deselectToken]);
+    // Both go in one batch. Clearing the click alone, earlier, lets the feature the layer state
+    // still has selected show through for a render, and report an unrelated feature to the host
+    // just after it cleared its filter.
+    // oxlint-disable-next-line react/set-state-in-effect -- Must be batched with the dispatch.
+    setClicked(undefined);
+    dispatch({ type: "DESELECT_FEATURE", payload: null });
+  }, [deselectToken, dispatch]);
 
   // A feature that has not been saved yet has no messages to look up.
   const selected = clicked ?? state.selectedFeature;
   const featureId =
     listening && !isPendingFeature(state.pendingFeatures, selected) ? selected : undefined;
 
+  // The incident the feature belongs to: in a parent incident the map shows the layers of its
+  // sub-incidents, and a feature's messages live in the incident that drew it.
+  const sourceIncidentId =
+    featureId === undefined
+      ? undefined
+      : state.layers.find((l) => l.layer.features.some((f) => f.id === featureId))?.layer
+          .sourceIncidentId;
+
   useEffect(() => {
-    onSelect?.(featureId);
-  }, [featureId, onSelect]);
+    onSelect?.(featureId, sourceIncidentId);
+  }, [featureId, sourceIncidentId, onSelect]);
 
   return <SelectedFeatureHighlight featureId={showRing ? featureId : undefined} />;
 }

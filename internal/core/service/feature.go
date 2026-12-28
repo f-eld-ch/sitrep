@@ -10,7 +10,6 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
@@ -83,7 +82,7 @@ func (s *FeatureService) PlaceFeature(
 	if clientKey == "" || len(clientKey) > maxClientKeyLength {
 		err := shared.ValidationError{Field: "clientKey", Message: "must be 1-128 characters"}
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.FeatureState{}, err
 	}
@@ -151,7 +150,7 @@ func (s *FeatureService) PlaceFeature(
 	})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.FeatureState{}, err
 	}
@@ -179,6 +178,17 @@ func (s *FeatureService) ModifyFeature(
 	slog.DebugContext(ctx, "modifying feature",
 		slog.String("feature_id", id.String()), slog.String("actor", actor.Sub))
 
+	// A time on its own would succeed and change nothing: it is the time of a move or restyle.
+	if geometry == nil && properties == nil && change.EffectiveAt != nil {
+		err := shared.ValidationError{
+			Field: "effectiveAt", Message: "needs a geometry or properties to change",
+		}
+		span.RecordError(err)
+		recordSpanError(span, err)
+
+		return inbound.FeatureState{}, err
+	}
+
 	var state inbound.FeatureState
 
 	err := s.writeFeature(ctx, id, actor, access.LayerWrite, change,
@@ -202,7 +212,7 @@ func (s *FeatureService) ModifyFeature(
 		})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.FeatureState{}, err
 	}
@@ -230,7 +240,7 @@ func (s *FeatureService) RemoveFeature(
 		})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 	}
 
 	return err
@@ -265,7 +275,7 @@ func (s *FeatureService) RestoreFeature(
 		})
 	if err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordSpanError(span, err)
 
 		return inbound.FeatureState{}, err
 	}
@@ -338,6 +348,11 @@ func (s *FeatureService) withRetry(ctx context.Context, id shared.FeatureID, fn 
 		}
 
 		if !isOptimisticConflict(txErr) || attempt == maxFeatureWriteRetries-1 {
+			if isOptimisticConflict(txErr) {
+				slog.WarnContext(ctx, "feature write optimistic conflict, retries exhausted",
+					slog.Int("attempts", maxFeatureWriteRetries), slog.String("feature_id", id.String()))
+			}
+
 			break
 		}
 
@@ -376,7 +391,8 @@ func (s *FeatureService) resolveChange(
 			}
 		}
 
-		return feature.ChangeContext{EffectiveAt: *change.EffectiveAt}, nil
+		// The time the user picks is the feature's time: the placement moves to it.
+		return feature.ChangeContext{EffectiveAt: *change.EffectiveAt, SetsTime: true}, nil
 	}
 
 	if !isMapLayer {

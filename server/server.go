@@ -15,6 +15,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/f-eld-ch/sitrep/internal/core/port/inbound"
 	"github.com/f-eld-ch/sitrep/server/auth"
 )
 
@@ -26,9 +27,11 @@ type Server struct {
 	version        string
 	sha            string
 	allowedOrigins []string
+	readyCheck     func(context.Context) error
 	auth.Enforcer
 	router        *echo.Echo
 	registerAPIV2 func()
+	instanceKeys  inbound.InstanceKeyService
 	tls           *TLSConfig
 	*http.Server
 }
@@ -105,11 +108,21 @@ func cacheControlMiddleWare(next echo.HandlerFunc) echo.HandlerFunc {
 
 		resp.Before(func() {
 			path := c.Request().URL.Path
+			// tile handlers set their own Cache-Control (long for tiles, none for redirects)
+			if isTilePath(path) && resp.Header().Get("Cache-Control") != "" {
+				return
+			}
+
 			if resp.Status == http.StatusOK {
 				if strings.HasPrefix(path, "/assets/") {
 					resp.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 					return
 				}
+				// the public signing keys set their own short cache time
+				if path == "/.well-known/jwks.json" && resp.Header().Get("Cache-Control") != "" {
+					return
+				}
+
 				// map is not immutable, so we set a shorter cache time
 				if strings.HasPrefix(path, "/map/") {
 					resp.Header().Set("Cache-Control", "public, max-age=604800")

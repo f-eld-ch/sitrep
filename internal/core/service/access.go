@@ -61,7 +61,7 @@ func (s *AccessService) GrantIncidentRole(
 	role access.Role,
 	actor identity.Actor,
 ) error {
-	return s.changeIncident(ctx, incidentID, actor, func(a *access.IncidentAccess, at time.Time) error {
+	return s.changeIncident(ctx, incidentID, func(a *access.IncidentAccess, at time.Time) error {
 		if err := requireIncidentAccess(
 			ctx,
 			s.incidentChecker,
@@ -72,16 +72,28 @@ func (s *AccessService) GrantIncidentRole(
 			return err
 		}
 
-		// Allow claiming ownership on ownerless open incidents; otherwise only
-		// users who already hold the Owner role (directly or via group) may grant Owner.
-		if role == access.Owner && a.HasAnyOwner() {
-			isOwner, err := s.incidentChecker.Can(ctx, actor.Sub, incidentID, access.IncidentDelete)
-			if err != nil {
+		// Allow claiming an ownerless open incident; otherwise a role that carries a policy-gated
+		// action may only be handed out by someone who holds that action themselves: Owner by an
+		// owner (directly or via group), Manager by an owner or manager. On an open incident
+		// manage_access is open to everyone, so without this anybody could grant themselves a
+		// role that holds delete or export.
+		if gate, gated := gatedAction(role); gated && a.HasAnyOwner() {
+			if err := requireIncidentAccess(ctx, s.incidentChecker, actor, incidentID, gate); err != nil {
 				return err
 			}
+		}
 
-			if !isOwner {
-				return shared.ErrForbidden
+		// Granting any role to a principal that holds Owner replaces, and so takes away, that
+		// ownership: that needs the same right as RevokeIncidentRole on Owner.
+		if a.HasRole(principal, access.Owner) {
+			if err := requireIncidentAccess(
+				ctx,
+				s.incidentChecker,
+				actor,
+				incidentID,
+				access.IncidentDelete,
+			); err != nil {
+				return err
 			}
 		}
 
@@ -105,6 +117,24 @@ func (s *AccessService) GrantIncidentRole(
 	})
 }
 
+// gatedAction returns the policy-gated action that an actor must hold in order to grant role on an
+// incident that has an owner, and false for the roles that need nothing beyond manage_access. The
+// action is the one that sets the role apart from the role below it: delete for Owner, export for
+// Manager. The access checker keeps both gated on open incidents, so holding it proves an explicit
+// owner or manager role there.
+func gatedAction(role access.Role) (access.Action, bool) {
+	switch role {
+	case access.Owner:
+		return access.IncidentDelete, true
+	case access.Manager:
+		return access.IncidentExport, true
+	case access.Editor, access.Viewer:
+		return "", false
+	default:
+		return "", false
+	}
+}
+
 func (s *AccessService) RevokeIncidentRole(
 	ctx context.Context,
 	incidentID shared.IncidentID,
@@ -112,7 +142,7 @@ func (s *AccessService) RevokeIncidentRole(
 	role access.Role,
 	actor identity.Actor,
 ) error {
-	return s.changeIncident(ctx, incidentID, actor, func(a *access.IncidentAccess, at time.Time) error {
+	return s.changeIncident(ctx, incidentID, func(a *access.IncidentAccess, at time.Time) error {
 		if err := requireIncidentAccess(
 			ctx,
 			s.incidentChecker,
@@ -146,7 +176,7 @@ func (s *AccessService) ChangeIncidentAccessMode(
 ) (access.IncidentMode, error) {
 	var resultMode access.IncidentMode
 
-	err := s.changeIncident(ctx, incidentID, actor, func(a *access.IncidentAccess, at time.Time) error {
+	err := s.changeIncident(ctx, incidentID, func(a *access.IncidentAccess, at time.Time) error {
 		if err := requireIncidentAccess(
 			ctx,
 			s.incidentChecker,
@@ -154,7 +184,9 @@ func (s *AccessService) ChangeIncidentAccessMode(
 			incidentID,
 			access.IncidentManageAccess,
 		); err != nil {
-			if a.Mode() != access.OpenOperational || mode != access.Restricted || a.HasDirectUserOwner() {
+			// Exception: an open incident nobody owns (not even a group) may be claimed by
+			// restricting it.
+			if a.Mode() != access.OpenOperational || mode != access.Restricted || a.HasAnyOwner() {
 				return err
 			}
 		}
@@ -314,9 +346,16 @@ func (s *AccessService) BootstrapFirstSystemAdmin(ctx context.Context, subject s
 func (s *AccessService) changeIncident(
 	ctx context.Context,
 	id shared.IncidentID,
-	actor identity.Actor,
 	fn func(*access.IncidentAccess, time.Time) error,
 ) error {
+	// The default-access template is an access stream like any other, but it is not an incident.
+	// Only the default-access commands, which need system_admin.manage, may change it. Letting it
+	// through here would hand the template to the incident permission check, and that check lets
+	// everybody in while the template is open_operational.
+	if uuid.UUID(id) == access.DefaultAccessTemplateID {
+		return shared.ErrNotFound
+	}
+
 	at := s.clock.Now()
 
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {

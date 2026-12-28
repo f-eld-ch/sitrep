@@ -3,17 +3,14 @@ permissions: read-all
 on:
   issues:
     types: [opened]
-  pull_request:
-    types: [opened]
 jobs:
   run:
     runs-on: ubuntu-latest
     permissions:
       issues: write
-      pull-requests: write
     steps:
     - name: 'Auto-assign issue'
-      uses: pozil/auto-assign-issue@af6beea6bdf1e8eb373f061c5bc168681fc6d011 # v4.0.1
+      uses: chainguard-actions/pozil-auto-assign-issue@9655d22a546170ca263abbe3db53d3a9f80b6d15 # v4.1.0
       with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           assignees: nimdanitro

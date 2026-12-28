@@ -223,3 +223,30 @@ func TestNachrichtenkarteBackfill(t *testing.T) {
 		eventTypes("Message", "00000000-0000-0000-0000-0000000000c1"))
 	assert.Equal(t, 1, layersOf())
 }
+
+// With a raised xid offset the stored xids include it; rolling the migration back would make events
+// unreadable, so it must refuse.
+func TestXIDEpochDownRefusesWhileTheOffsetIsRaised(t *testing.T) {
+	db := scratchDatabase(t)
+	p := provider(t, db)
+
+	_, err := p.Up(t.Context())
+	require.NoError(t, err)
+
+	_, err = db.ExecContext(t.Context(), `UPDATE eventsourcing.xid_epoch SET xid_offset = 1000000`)
+	require.NoError(t, err)
+
+	_, err = p.Down(t.Context())
+	require.ErrorContains(t, err, "holds an offset above 0")
+
+	var offset int64
+
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT xid_offset FROM eventsourcing.xid_epoch`).Scan(&offset))
+	assert.EqualValues(t, 1000000, offset, "nothing was dropped")
+
+	_, err = db.ExecContext(t.Context(), `UPDATE eventsourcing.xid_epoch SET xid_offset = 0`)
+	require.NoError(t, err)
+
+	_, err = p.Down(t.Context())
+	require.NoError(t, err, "with the offset at 0 it is safe to go down")
+}

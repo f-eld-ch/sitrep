@@ -15,6 +15,7 @@ import (
 	sqstore "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite"
 	sqprojection "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/sqlite/projection"
 	sqqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/sqlite"
+	sqtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/sqlite"
 	squser "github.com/f-eld-ch/sitrep/internal/adapter/outbound/user/sqlite"
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 	sqlitemig "github.com/f-eld-ch/sitrep/migrations/sqlite"
@@ -105,6 +106,8 @@ func sqliteFactory(t *testing.T) *conformance.Backend {
 
 	return &conformance.Backend{
 		Store:          store,
+		Transfer:       store,
+		Counter:        sqstore.NewMessageCounter(),
 		Transactor:     transactor,
 		Notifier:       notifier,
 		Queries:        queries,
@@ -113,6 +116,7 @@ func sqliteFactory(t *testing.T) *conformance.Backend {
 		GlobalAccess:   globalChecker,
 		Lock:           lock,
 		Users:          userRepo,
+		Tours:          sqtour.NewRepository(read, write),
 
 		Project: func(ctx context.Context) error {
 			return proj.CatchUp(ctx)
@@ -122,13 +126,6 @@ func sqliteFactory(t *testing.T) *conformance.Backend {
 		},
 		ApplyEvent: func(ctx context.Context, handlerName string, e eventsourcing.Event) error {
 			return proj.ApplySingle(ctx, handlerName, e)
-		},
-
-		Caps: conformance.Capabilities{
-			RevisionIdempotent:          true,
-			PlaceIntoMissingLayerIsNoop: true,
-			FeatureOrderStable:          true,
-			FeatureLookupByID:           true,
 		},
 	}
 }

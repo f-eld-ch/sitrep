@@ -276,18 +276,24 @@ const drawStyle: LayerProps[] = [
         "Schadengebiet",
         "UeberschwemmtesGebiet",
       ],
+      ["!=", "user_noFill", true],
       ["!=", "mode", "static"],
     ],
     paint: {
       "fill-color": ["coalesce", ["get", "user_color"], "#000000"],
       "fill-outline-color": ["coalesce", ["get", "user_color"], "#000000"],
-      "fill-opacity": 0.5,
+      "fill-opacity": 0.33,
     },
   },
   {
     id: "gl-draw-polygon-fill-active",
     type: "fill",
-    filter: ["all", ["==", "active", "true"], ["==", "$type", "Polygon"]],
+    filter: [
+      "all",
+      ["==", "active", "true"],
+      ["==", "$type", "Polygon"],
+      ["!in", "user_zoneType", "UeberschwemmtesGebiet"],
+    ],
     paint: {
       "fill-color": "#fbb03b",
       "fill-outline-color": "#fbb03b",
@@ -310,6 +316,7 @@ const drawStyle: LayerProps[] = [
       "all",
       ["==", "active", "false"],
       ["==", "$type", "Polygon"],
+      ["!in", "user_zoneType", "UeberschwemmtesGebiet"],
       ["!=", "mode", "static"],
     ],
     layout: {
@@ -324,7 +331,12 @@ const drawStyle: LayerProps[] = [
   {
     id: "gl-draw-polygon-stroke-active",
     type: "line",
-    filter: ["all", ["==", "active", "true"], ["==", "$type", "Polygon"]],
+    filter: [
+      "all",
+      ["==", "active", "true"],
+      ["==", "$type", "Polygon"],
+      ["!in", "user_zoneType", "UeberschwemmtesGebiet"],
+    ],
     layout: {
       "line-cap": "round",
       "line-join": "round",
@@ -380,7 +392,6 @@ const drawStyle: LayerProps[] = [
     type: "line",
     filter: [
       "all",
-      ["==", "active", "false"],
       ["==", "$type", "LineString"],
       [
         "in",
@@ -425,7 +436,6 @@ const drawStyle: LayerProps[] = [
     type: "line",
     filter: [
       "all",
-      ["==", "active", "false"],
       ["==", "$type", "LineString"],
       [
         "in",
@@ -453,7 +463,6 @@ const drawStyle: LayerProps[] = [
     type: "line",
     filter: [
       "all",
-      ["==", "active", "false"],
       ["==", "$type", "LineString"],
       [
         "in",
@@ -888,17 +897,18 @@ const displayStyle: LayerProps[] = [
         "Schadengebiet",
         "UeberschwemmtesGebiet",
       ],
+      ["!=", "noFill", true],
     ],
     paint: {
       "fill-color": ["coalesce", ["get", "color"], "#000000"],
       "fill-outline-color": ["coalesce", ["get", "color"], "#000000"],
-      "fill-opacity": 0.5,
+      "fill-opacity": 0.33,
     },
   },
   {
     id: "gl-draw-polygon-stroke-inactive",
     type: "line",
-    filter: ["all", ["==", "$type", "Polygon"]],
+    filter: ["all", ["==", "$type", "Polygon"], ["!in", "zoneType", "UeberschwemmtesGebiet"]],
     layout: {
       "line-cap": "round",
       "line-join": "round",
@@ -1306,6 +1316,8 @@ describe("createTimeLabelStyle", () => {
 
     expect(shape.layout?.["symbol-placement"]).toBe("line");
     expect(shape.layout?.["text-offset"]).toEqual([0, -1]);
+    // Sparse: the time repeats only every 600px along the outline.
+    expect(shape.layout?.["symbol-spacing"]).toBe(600);
   });
 
   it("keeps the time of a symbol above it on the screen when the map is rotated or tilted", () => {

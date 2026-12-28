@@ -2,8 +2,8 @@
   "actions": "Aktionen",
   "add": "hinzufügen",
   "devisionAdd": "Neues Ressort hinzufügen",
+  "removeDivision": "Ressort entfernen",
   "all": "alle",
-  "assignPriority": "Priorität zuweisen",
   "close": "schliessen",
   "cancel": "Abbrechen",
   "closedAt": "Geschlossen",
@@ -64,9 +64,84 @@
   },
   "noNewMessagesAbove": "Keine neuen Meldungen",
   "triageCaughtUp": "Alles triagiert!",
+  "triageSaved": "Triage gespeichert",
+  "triageSavedHint": "Meldung Nr. {{number}} wurde triagiert.",
+  "triageNextPending": "Nächste offene Meldung (Nr. {{number}})",
+  "triageAdjust": "Triage anpassen",
+  "triagePendingCount": "{{count}} Meldungen offen",
   "triageNoMessages": "Noch keine Meldungen erfasst",
   "triageNoMessagesHint": "Es wurde noch keine Meldung erfasst. Meldungen legst du im Editor an, danach erscheinen sie hier zur Triage.",
   "triageIncidentClosed": "Dieses Ereignis ist abgeschlossen. Triage ist nicht mehr möglich.",
+  "review": {
+    "title": "Auswertung",
+    "pdf": "Als PDF speichern",
+    "pdfHint": "Öffnet den Druckdialog. Dort „Als PDF speichern“ wählen.",
+    "interim": "Zwischenstand: Das Ereignis ist noch offen, die Zahlen werden erst mit dem Abschluss endgültig.",
+    "notAvailable": "Für dieses Ereignis gibt es keine Auswertung, weil es aus einem früheren System übernommen wurde.",
+    "duration": "Dauer",
+    "messages": "Meldungen",
+    "closed": "Abgeschlossen",
+    "open": "Offen",
+    "flow": "Meldefluss",
+    "priority": "Triage nach Priorität",
+    "divisions": "Verteilung auf Fachbereiche",
+    "load": "Meldungslast",
+    "rework": "Nacharbeit",
+    "lag": "Erfassungsverzug",
+    "distribution": "Verteilung der Zeiten",
+    "distributionHint": "Wie viele Meldungen wie lange gebraucht haben",
+    "comparisonTitle": "Vergleich mit anderen Ereignissen",
+    "shareLabel": "Anteil",
+    "noPeers": "Keine Vergleichsdaten",
+    "fewPeers": "Zu wenige Vergleichsdaten ({{peers}} andere Ereignisse)",
+    "typical": "typisch {{value}}",
+    "peers": "{{count}} andere Ereignisse",
+    "fasterThan": "Schneller als {{percent}} % der anderen Ereignisse",
+    "higherThan": "Höherer Anteil als {{percent}} % der anderen Ereignisse",
+    "legendThis": "Dieses Ereignis",
+    "legendRange": "Mittlere Hälfte der anderen",
+    "legendMedian": "Median der anderen",
+    "timeToTriage": "Zeit bis zur Triage",
+    "timeToDraw": "Zeit bis zum Einzeichnen",
+    "median": "Median",
+    "p90": "90 % innert",
+    "max": "Maximum",
+    "triaged": "{{completed}} von {{total}} Meldungen triagiert",
+    "drawn": "{{completed}} von {{total}} Meldungen eingezeichnet",
+    "neverTriaged": "{{count}} nie triagiert",
+    "neverDrawn": "{{count}} nie eingezeichnet",
+    "noMessages": "Keine Meldungen erfasst",
+    "noDrawMessages": "Keine Meldung der Nachrichtenkarte zugewiesen",
+    "priorityHigh": "Hohe Priorität",
+    "priorityNormal": "Normale Priorität",
+    "priorityShare": "{{count}} Meldungen ({{percent}} %)",
+    "priorityHint": "Zeit bis zur Triage, nur triagierte Meldungen",
+    "messageCount": "{{count}} Meldungen",
+    "noneTriaged": "Keine triagiert",
+    "assigned": "{{count}} zugewiesen",
+    "acknowledged": "{{acknowledged}} von {{assigned}} quittiert",
+    "drawnOf": "{{acknowledged}} von {{assigned}} eingezeichnet",
+    "unassigned": "Ohne Zuweisung",
+    "unassignedHint": "triagiert, aber keinem Fachbereich zugewiesen",
+    "divisionsHint": "Eine Meldung kann an mehrere Fachbereiche gehen, die Balken ergeben deshalb mehr als die Gesamtzahl. Quittiert: Zeit von der Zuweisung bis zur Quittierung.",
+    "noTriaged": "Keine triagierten Meldungen",
+    "entered": "Eingegangene Meldungen pro {{bucket}}",
+    "backlog": "Unbearbeitete Meldungen am Ende des Zeitraums",
+    "peakEntered": "Spitze: {{count}} Meldungen um {{time}}",
+    "peakBacklog": "Höchststand: {{count}} unbearbeitet um {{time}}",
+    "showTable": "Tabelle anzeigen",
+    "time": "Zeit",
+    "enteredShort": "Eingegangen",
+    "backlogShort": "Unbearbeitet",
+    "bucketMinutes": "{{count}} min",
+    "bucketHours": "{{count}} h",
+    "reworkSummary": "{{reworked}} von {{total}} Meldungen mussten nachbearbeitet werden",
+    "noRework": "Keine Meldung musste nachbearbeitet werden",
+    "moreInfo": "Rückfrage nötig",
+    "reset": "Triage zurückgesetzt",
+    "corrected": "Nach der Triage korrigiert",
+    "lagHint": "Zeit zwischen dem Ereignis, über das eine Meldung berichtet, und ihrer Erfassung"
+  },
   "keybindings": {
     "title": "Tastenkombinationen",
     "nextStep": "Nächster Schritt / Triage abschliessen",
@@ -81,6 +156,7 @@
   "map": "Lagebild",
   "mapview": {
     "rotate": "Richtung drehen",
+    "arrowPosition": "Pfeilposition entlang der Linie",
     "rotation": "Drehung",
     "layer": "Layer",
     "unlock": "Fixierte Signatur lösen",
@@ -90,6 +166,18 @@
       "noLayersFound": "Keine kompatiblen Layers gefunden. WMS Server muss EPSG:3857 Projektion unterstützen."
     },
     "back": "Zurück",
+    "iconPicker": {
+      "search": "Symbol suchen",
+      "placeholder": "Symbol suchen …",
+      "clear": "Suche leeren",
+      "results_one": "{{count}} Ergebnis",
+      "results_other": "{{count}} Ergebnisse",
+      "none": "Keine Symbole für «{{query}}»",
+      "recent": "Zuletzt verwendet",
+      "categories": "Kategorien",
+      "change": "Ändern",
+      "hint": "Tippen, um zu suchen. Mit ↑ ↓ wählen, Enter setzt das Symbol, Esc geht zurück."
+    },
     "labels": {
       "kennzeichnung": "Nähere Kennzeichnung",
       "ortsbezeichnung": "Ortsbezeichnung",
@@ -102,9 +190,22 @@
       "stoffnummerPlaceholder": "4-stellige UN-Nummer",
       "stoffbezeichnung": "Stoffbezeichnung"
     },
+    "freeColor": {
+      "title": "Eigene Farbe",
+      "filled": "Mit Füllung",
+      "outline": "Nur Rand",
+      "colors": {
+        "blue": "Blau",
+        "red": "Rot",
+        "orange": "Orange",
+        "black": "Schwarz",
+        "yellow": "Gelb",
+        "green": "Grün"
+      }
+    },
     "changeTime": {
       "label": "Gültig ab",
-      "hint": "Die Änderung gilt ab diesem Zeitpunkt auf dem Zeitstrahl."
+      "hint": "Das Objekt liegt ab diesem Zeitpunkt auf dem Zeitstrahl, früher oder später, aber nicht in der Zukunft."
     },
     "selectionRing": "Ausgewähltes Objekt hervorheben",
     "pending": {
@@ -147,7 +248,6 @@
   },
   "messageFlow": "Meldefluss",
   "messageSheet": "Meldezettel",
-  "messageTriageTitle": "Triage der Nachricht",
   "messageTimeLocked": "Die Zeit kann nicht mehr geändert werden, weil die Meldung bereits triagiert ist.",
   "messageTimeTooFarInFuture": "Die Nachrichtenzeit darf nicht mehr als fünf Minuten in der Zukunft liegen.",
   "name": "Name",
@@ -176,8 +276,6 @@
   "save": "speichern",
   "saveMoreInfo": "Benötigt mehr Informationen",
   "saveTriage": "Triage abschliessen",
-  "triageAdjust": "Triage anpassen",
-  "triageMessage": "Triagieren",
   "short": "Kürzel",
   "showClosed": "Zeige geschlossene",
   "state": "Stand",
@@ -229,9 +327,74 @@
   "write": "schreiben",
   "updateNotification": "Eine neue Version der Anwendung ist verfügbar. Bitte aktualisieren Sie die Seite mit dem Refresh-Button.",
   "viewChangelog": "Changelog anzeigen",
+  "documentation": "Benutzerhandbuch",
+  "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "Das Dashboard zeigt die Lage des Ereignisses auf einen Blick."
+      },
+      "messages": {
+        "title": "Wichtige Meldungen",
+        "description": "Hier stehen die triagierten Meldungen mit hoher Priorität. Wählen Sie eine aus, um sie vollständig anzuzeigen."
+      },
+      "map": {
+        "title": "Lagebild",
+        "description": "Das Lagebild zeigt die Lage auf der Karte. Wählen Sie ein Objekt aus, um die Meldungen zum Objekt anzuzeigen."
+      },
+      "timeline": {
+        "title": "Zeitpunkt im Einsatzverlauf",
+        "description": "Ziehen Sie den Regler, um das ganze Dashboard zu einem früheren Zeitpunkt anzuzeigen. «Live» kehrt zur Gegenwart zurück."
+      },
+      "figures": {
+        "title": "Personen und Mittel",
+        "description": "Sobald Personen oder Mittel erfasst sind, zeigt das Dashboard deren Zahlen."
+      }
+    },
+    "start": "Rundgang durch diese Seite",
+    "next": "Weiter",
+    "previous": "Zurück",
+    "done": "Fertig",
+    "close": "Rundgang schliessen",
+    "progress": "{{current}} von {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Ereignisse",
+        "description": "Hier finden Sie alle Ereignisse, auf die Sie Zugriff haben. Wählen Sie eines aus, um daran zu arbeiten."
+      },
+      "create": {
+        "title": "Ereignis erstellen",
+        "description": "Hier eröffnen Sie ein neues Ereignis."
+      },
+      "showClosed": {
+        "title": "Geschlossene Ereignisse",
+        "description": "Geschlossene Ereignisse sind ausgeblendet. Hier zeigen Sie sie an, etwa um ein vergangenes Ereignis nachzuschlagen."
+      },
+      "card": {
+        "title": "Ein Ereignis",
+        "description": "Jede Karte zeigt Name, Ort und Eröffnung eines Ereignisses. Das Schloss zeigt, ob der Zugriff eingeschränkt ist. Untergeordnete Ereignisse stehen eingerückt darunter."
+      },
+      "actions": {
+        "title": "Am Ereignis arbeiten",
+        "description": "«Eintreten» öffnet die Übersicht des Ereignisses. Je nach Ihren Rechten können Sie es hier auch bearbeiten oder schliessen."
+      }
+    }
+  },
   "reloadNow": "Jetzt neu laden",
   "applyNextVisit": "Beim nächsten Besuch anwenden",
   "later": "Später",
+  "mapSearch": {
+    "label": "Ort oder Koordinaten suchen",
+    "placeholder": "Ort oder Koordinaten",
+    "searching": "Suche läuft…",
+    "noResults": "Keine Treffer",
+    "error": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen.",
+    "kind": {
+      "kantone": "Kanton",
+      "gg25": "Gemeinde",
+      "zipcode": "PLZ"
+    }
+  },
   "wmsLayerMenu": {
     "selectServer": "WMS-Server auswählen",
     "customServer": "Benutzerdefinierter Server",
@@ -239,7 +402,28 @@
     "fetchLayers": "Layer abrufen",
     "selectLayer": "Layer auswählen"
   },
+  "exportHeader": {
+    "title": "Kartenkopf",
+    "classification": "Klassifizierung",
+    "classifications": {
+      "intern": "Intern",
+      "vertraulich": "Vertraulich",
+      "geheim": "Geheim"
+    },
+    "messageMap": "Nachrichtenkarte",
+    "commandMap": "Führungskarte",
+    "baseMap": "Landeskarte swisstopo",
+    "state": "Stand",
+    "keeper": "Kartenführung",
+    "hint": "Der Kartenkopf steht oben links auf der Karte, bei PDF, PNG, JPEG und WEBP.",
+    "unavailable": "Nicht möglich für Vektor-Export",
+    "baseMapLabel": "Basiskarte",
+    "scaleLabel": "Massstab",
+    "organisation": "Organisation"
+  },
   "layerControl": {
+    "messageMapHint": "Wird über Meldungen gezeichnet",
+    "activeLayerReadOnly": "Nur zum Ansehen",
     "layers": "Layer",
     "currentIncidentLayers": "Aktuelles Ereignis",
     "addLayer": "Layer hinzufügen",
@@ -251,6 +435,7 @@
   "styleController": {
     "autoFrame": "Automatisch ausrichten",
     "maps": "Karten",
+    "notAvailableOffline": "Offline nicht verfügbar",
     "Basiskarte": "Leichte Basiskarte",
     "Satellit": "Satellitenkarte"
   },
@@ -321,7 +506,13 @@
     "FEATURE_NOT_REMOVED": "Das Objekt wurde nicht entfernt.",
     "BEFORE_FEATURE_REMOVED": "Das Objekt kann nicht vor seiner Entfernung wiederhergestellt werden.",
     "MESSAGE_TIME_LOCKED": "Die Zeit einer triagierten Meldung kann nicht geändert werden.",
-    "UNKNOWN": "Ein unbekannter Fehler ist aufgetreten."
+    "SCHADENPLATZ_MERGED": "Der Schadenplatz wurde mit einem anderen zusammengeführt und kann nicht mehr geändert werden.",
+    "UNKNOWN": "Ein unbekannter Fehler ist aufgetreten.",
+    "IMPORT_INVALID": "Die Einsatzdatei ist beschädigt oder unvollständig.",
+    "IMPORT_UNSUPPORTED": "Die Einsatzdatei benötigt eine neuere Version dieses Servers.",
+    "IMPORT_EXISTS": "Dieser Einsatz existiert auf diesem Server bereits. Importiere ihn als Kopie.",
+    "IMPORT_TOO_LARGE": "Die Einsatzdatei ist grösser, als dieser Server annimmt.",
+    "NOT_SUPPORTED": "Das ist auf diesem Server nicht aktiviert."
   },
   "incidentAccess": {
     "title": "Ereigniszugriff",
@@ -459,8 +650,10 @@
       "relieve": "Ablösen",
       "dismiss": "Entlassen",
       "alert": "Aufbieten",
-      "reactivate": "Reaktivieren"
+      "reactivate": "Reaktivieren",
+      "addToMessage": "Zur Meldung hinzufügen"
     },
+    "editDetails": "Angaben korrigieren",
     "fields": {
       "name": "Name des Mittels",
       "namePlaceholder": "Name des Mittels",
@@ -502,6 +695,8 @@
     "deployedAt": "Im Einsatz",
     "relievedAt": "Beendet / Abgelöst",
     "validation": {
+      "nameRequired": "Name ist erforderlich",
+      "personnelCountMin": "Mindestens 1 Person",
       "hauptaufgabeRequired": "Hauptaufgabe ist erforderlich für den Einsatz",
       "einsatzortRequired": "Einsatzort ist erforderlich für den Einsatz",
       "duplicateIdentity": "Ein aktives Mittel mit derselben Formationsbezeichnung, Formation und Name existiert bereits.",
@@ -520,5 +715,75 @@
     "revokeFailed": "Standard-Rolle konnte nicht entzogen werden.",
     "grantFailed": "Standard-Rolle konnte nicht vergeben werden.",
     "roleChangeFailed": "Standard-Rolle konnte nicht geändert werden."
+  },
+  "incidentTransfer": {
+    "importButton": "Importieren",
+    "importTitle": "Einsatz importieren",
+    "importIntro": "Lade eine Einsatzdatei (.sitrep) hoch, die auf diesem oder einem anderen SitRep-Server exportiert wurde.",
+    "chooseFile": "Einsatzdatei",
+    "startUpload": "Hochladen und prüfen",
+    "uploading": "Lade hoch… {{percent}} %",
+    "checking": "Datei wird geprüft…",
+    "previewTitle": "Diese Datei enthält",
+    "incidentName": "Einsatz",
+    "source": "Exportiert von",
+    "sitrepVersion": "Version",
+    "exportedAt": "Exportiert",
+    "timeSpan": "Einträge von",
+    "messages": "Meldungen",
+    "layers": "Ebenen",
+    "features": "Gezeichnete Objekte",
+    "resources": "Mittel",
+    "schadenplaetze": "Schadenplätze",
+    "attachments": "Anhänge",
+    "unsigned": "Diese Datei ist nicht signiert, ihre Herkunft kann nicht überprüft werden.",
+    "unsupported": "Diese Datei verwendet Funktionen, die dieser Server noch nicht kennt ({{types}}). Aktualisiere den Server, um sie zu importieren.",
+    "exists": "Dieser Einsatz existiert auf diesem Server bereits. Importiere ihn als Kopie.",
+    "mode": "Wie soll importiert werden?",
+    "modeCopy": "Als Kopie mit neuen IDs",
+    "modeCopyHelp": "Erstellt einen zweiten, unabhängigen Einsatz. Geeignet, um mit einem vergangenen Einsatz zu üben.",
+    "modeVerbatim": "Unverändert",
+    "modeVerbatimHelp": "Behält alle IDs, um einen Einsatz auf einem Server wiederherzustellen, der ihn nicht hat.",
+    "shift": "Zeiten",
+    "shiftNone": "Ursprüngliche Zeiten behalten",
+    "shiftToNow": "Neuesten Eintrag auf jetzt verschieben",
+    "shiftToTime": "Neuesten Eintrag auf eine gewählte Zeit verschieben",
+    "wholeDays": "Um ganze Tage verschieben (die Tageszeit bleibt in UTC gleich, in Ortszeit kann sie nach einer Sommer-/Winterzeit-Umstellung um eine Stunde abweichen)",
+    "parent": "Unter Einsatz einordnen",
+    "parentNone": "Kein übergeordneter Einsatz",
+    "confirm": "Importieren",
+    "cancel": "Abbrechen",
+    "importing": "Einträge importieren ({{done}} von {{total}})",
+    "done": "Der Einsatz wurde importiert.",
+    "openIncident": "Einsatz öffnen",
+    "importAnother": "Weitere Datei importieren",
+    "failed": "Der Import ist fehlgeschlagen.",
+    "interrupted": "Der Import wurde unterbrochen.",
+    "retry": "Import fortsetzen",
+    "discard": "Import verwerfen",
+    "warnings": "Hinweise",
+    "exportTitle": "Export",
+    "exportHelp": "Lade diesen Einsatz als Datei herunter, die auf diesem oder einem anderen Server importiert werden kann.",
+    "exportAttachments": "Anhänge einschliessen",
+    "exportDownload": "Einsatzdatei herunterladen",
+    "exportPrivacy": "Die Datei enthält alle Meldungen mit ihren Autoren und alle gezeichneten Objekte. Gib sie nur an Personen weiter, die diesen Einsatz sehen dürfen.",
+    "dropOrChoose": "Einsatzdatei hierher ziehen oder klicken, um sie auszuwählen",
+    "dropHere": "Datei hier ablegen",
+    "notABundle": "Nur Einsatzdateien (.sitrep) können importiert werden.",
+    "projecting": "Einsatz wird auf dem Server verarbeitet…",
+    "stepUpload": "Hochladen",
+    "stepReview": "Prüfen",
+    "stepImport": "Importieren",
+    "chooseAnother": "Andere Datei wählen",
+    "signatureVerified": "Signiert von {{signer}}. Die Signatur ist gültig, die Datei stammt also von diesem Server und ist unverändert.",
+    "signatureUnverifiable": "Signiert von {{signer}}, aber der Schlüssel dieses Servers konnte nicht geprüft werden. Die Herkunft ist nicht bestätigt.",
+    "signatureKey": "Schlüssel-ID",
+    "signatureTitleVerified": "Signatur geprüft",
+    "signatureTitleUnverifiable": "Signatur nicht geprüft",
+    "signatureTitleNone": "Nicht signiert",
+    "existsTitle": "Bereits auf diesem Server",
+    "unsupportedTitle": "Neuere Version nötig",
+    "discardNote": "Beim Verwerfen wird auch der teilweise importierte Einsatz entfernt. Das geschieht innerhalb einer Stunde; bis dahin bleibt er unsichtbar.",
+    "finalizedNote": "Der Einsatz wurde vollständig importiert und bleibt bestehen. Nur das Warten auf die Listen ist fehlgeschlagen; versuche es erneut oder schliesse dies."
   }
 }

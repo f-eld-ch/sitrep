@@ -21,6 +21,11 @@ func (s *Server) RegisterRoutes() {
 	s.router.GET("/ping", s.health)
 	s.router.GET("/ready", s.ready)
 
+	// The public signing keys of this server, for verifying what it signed.
+	if s.instanceKeys != nil {
+		s.router.GET("/.well-known/jwks.json", s.jwks)
+	}
+
 	// Build identity. Unauthenticated like the health endpoints: it exposes nothing the
 	// served asset filenames do not already reveal.
 	s.router.GET("/version", s.buildInfo)
@@ -38,6 +43,19 @@ func (s *Server) RegisterRoutes() {
 	oidc.GET("/userinfo", s.UserInfoHandler)
 }
 
+// skipTracing reports whether a request produces no trace (and no HTTP metrics): the health,
+// liveness and readiness probes, which Kubernetes calls every few seconds and which would drown
+// out the real traffic, and static assets and map tiles. route is the matched route pattern,
+// urlPath the requested path.
+func skipTracing(route, urlPath string) bool {
+	switch route {
+	case "/health", "/ping", "/ready", "/api/v2/health":
+		return true
+	}
+
+	return strings.HasPrefix(route, "/assets") || strings.HasPrefix(route, "/map") || isTileDataPath(urlPath)
+}
+
 func (s *Server) RegisterMiddlewares() {
 	s.router.Use(middleware.Recover())
 	s.router.Use(middleware.Secure())
@@ -49,7 +67,7 @@ func (s *Server) RegisterMiddlewares() {
 	if len(s.allowedOrigins) > 0 {
 		s.router.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 			AllowOrigins:  s.allowedOrigins,
-			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodOptions},
+			AllowMethods:  []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodOptions},
 			AllowHeaders:  []string{"Content-Type", "Authorization", "X-Sitrep-Upload"},
 			ExposeHeaders: []string{"Content-Length"},
 		}))
@@ -61,9 +79,7 @@ func (s *Server) RegisterMiddlewares() {
 	s.router.Use(echootel.NewMiddlewareWithConfig(echootel.Config{
 		ServerName: "server",
 		Skipper: func(c *echo.Context) bool {
-			// Skip tracing for health check endpoints
-			return c.Path() == "/health" || strings.HasPrefix(c.Path(), "/assets") ||
-				strings.HasPrefix(c.Path(), "/map")
+			return skipTracing(c.Path(), c.Request().URL.Path)
 		},
 	}))
 

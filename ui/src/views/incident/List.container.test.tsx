@@ -1,13 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { readyResult, loadingResult, errorResult } from "api/testing/results";
+import { TourContext } from "components/tour";
 import { IncidentContextProvider } from "utils";
 import type { Incident } from "../../types";
 import List from "./List";
+import { incidentListTour } from "./tour";
 
 const mockNavigate = vi.fn();
 vi.mock("react-router", () => ({ useNavigate: () => mockNavigate }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+// The cards read the flag of the review; there is no provider in this test.
+vi.mock("@openfeature/react-sdk", () => ({ useBooleanFlagValue: () => false }));
 vi.mock("dayjs", () => ({
   __esModule: true,
   default: () => ({ format: () => "formatted-date" }),
@@ -25,6 +29,7 @@ vi.mock("api", () => ({
   useCloseIncident: vi.fn(() => [noop, noopState]),
   useReopenIncident: vi.fn(() => [noop, noopState]),
   useDeleteIncident: vi.fn(() => [noop, noopState]),
+  useMyGlobalRoles: vi.fn(() => ({ status: "ready", data: { grants: [] } })),
 }));
 
 const baseIncident: Incident = {
@@ -35,10 +40,12 @@ const baseIncident: Incident = {
   updatedAt: null,
   deletedAt: null,
   closedAt: null,
+  hasReview: false,
   parentId: null,
   canWrite: true,
   canManage: true,
   canDelete: true,
+  canExport: true,
   canManageAccess: true,
   accessMode: "OPEN_OPERATIONAL" as const,
   divisions: [],
@@ -116,5 +123,60 @@ describe("List (container)", () => {
     renderList();
     expect(screen.getByText("Closed Regional")).toBeInTheDocument();
     expect(screen.getByText("Open Municipal")).toBeInTheDocument();
+  });
+});
+
+describe("List tour", () => {
+  const closed: Incident = { ...baseIncident, id: "inc-2", closedAt: new Date() };
+
+  function renderWithTour() {
+    const unregister = vi.fn();
+    const register = vi.fn(() => unregister);
+    render(
+      <TourContext.Provider value={{ tour: null, register, start: () => {} }}>
+        <IncidentContextProvider>
+          <List />
+        </IncidentContextProvider>
+      </TourContext.Provider>,
+    );
+    return { register, unregister };
+  }
+
+  it("has every element its tour points at", async () => {
+    const { useIncidents } = await import("api");
+    vi.mocked(useIncidents).mockReturnValue(readyResult({ incidents: [baseIncident] }));
+    renderWithTour();
+    const targets = incidentListTour.steps.flatMap((step) => (step.target ? [step.target] : []));
+    const missing = targets.filter((target) => !document.querySelector(`[data-tour="${target}"]`));
+    expect(missing).toEqual([]);
+  });
+
+  it("has its tour while a card is shown", async () => {
+    const { useIncidents } = await import("api");
+    vi.mocked(useIncidents).mockReturnValue(readyResult({ incidents: [baseIncident] }));
+    const { register } = renderWithTour();
+    expect(register).toHaveBeenCalledWith(incidentListTour);
+  });
+
+  it.each([
+    ["no incidents", []],
+    ["only hidden closed ones", [closed]],
+  ])("has no tour with %s", async (_, incidents) => {
+    const { useIncidents } = await import("api");
+    vi.mocked(useIncidents).mockReturnValue(readyResult({ incidents }));
+    const { register } = renderWithTour();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it("drops its tour when the last card is hidden", async () => {
+    const { useIncidents } = await import("api");
+    vi.mocked(useIncidents).mockReturnValue(readyResult({ incidents: [closed] }));
+    const { register, unregister } = renderWithTour();
+
+    fireEvent.click(screen.getByText("showClosed"));
+    expect(register).toHaveBeenCalledWith(incidentListTour);
+
+    fireEvent.click(screen.getByText("hideClosed"));
+    expect(unregister).toHaveBeenCalled();
   });
 });

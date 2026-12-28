@@ -6,7 +6,8 @@ import {
   legacyIconMatchExpression,
 } from "components/babs/iconResolver";
 import { ANNOTATED_CATEGORIES } from "components/babs/labelSchema";
-import { ZoneTypes } from "components/babs/lineAndZoneTypes";
+import { AREA_FILL_OPACITY, ZoneTypes } from "components/babs/lineAndZoneTypes";
+import { SMOOTHED_ZONE_NAMES } from "components/map/enrichment/registry";
 import type { ExpressionSpecification, FilterSpecification } from "maplibre-gl";
 import type { LayerProps } from "react-map-gl/maplibre";
 
@@ -234,7 +235,15 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
   const propPrefix = options.forDraw ? "user_" : "";
 
   // Generate filter conditions based on mode
-  function createFilter(baseConditions: FilterCondition[]): FilterSpecification {
+  /**
+   * `whileSelected`: the layer also draws a feature that is selected. By default a selected
+   * feature is left to the `-active` styles, which show only its outline; a line type must stay
+   * visible while it is being chosen and edited, so those layers opt in.
+   */
+  function createFilter(
+    baseConditions: FilterCondition[],
+    { whileSelected = false }: { whileSelected?: boolean } = {},
+  ): FilterSpecification {
     // If we're not in draw mode, the filter is simpler
     if (!options.forDraw) {
       return ["all", ...baseConditions] as FilterSpecification;
@@ -290,6 +299,7 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
     // Add active condition for non-vertex, non-icon filters
     if (
       !isIconFilter &&
+      !whileSelected &&
       !conditions.some((cond) => Array.isArray(cond) && cond[0] === "==" && cond[1] === "active")
     ) {
       // Insert active condition at the beginning
@@ -447,11 +457,13 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
         // Every zone type with its own fill treatment above, so a zone is never filled
         // twice. Derived from ZoneTypes so a new zone cannot be missed here.
         ["!in", `${propPrefix}zoneType`, ...SPECIALLY_FILLED_ZONE_NAMES],
+        // An area given a colour of its own can be left unfilled: only its outline is drawn.
+        ["!=", `${propPrefix}noFill`, true],
       ]),
       paint: {
         "fill-color": ["coalesce", ["get", `${propPrefix}color`], "#000000"],
         "fill-outline-color": ["coalesce", ["get", `${propPrefix}color`], "#000000"],
-        "fill-opacity": 0.5,
+        "fill-opacity": AREA_FILL_OPACITY,
       },
     },
     {
@@ -486,7 +498,11 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
     {
       id: "gl-draw-polygon-stroke-inactive",
       type: "line",
-      filter: createFilter([["==", "$type", "Polygon"]]),
+      // Zones drawn as a curve get their outline from the enrichment layer instead.
+      filter: createFilter([
+        ["==", "$type", "Polygon"],
+        ["!in", `${propPrefix}zoneType`, ...SMOOTHED_ZONE_NAMES],
+      ]),
       layout: {
         "line-cap": "round",
         "line-join": "round",
@@ -535,19 +551,22 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
     {
       id: "gl-draw-line-inactive-pattern",
       type: "line",
-      filter: createFilter([
-        ["==", "$type", "LineString"],
+      filter: createFilter(
         [
-          "in",
-          `${propPrefix}lineType`,
-          "unpassierbar",
-          "beabsichtigteErkundung",
-          "durchgeführteErkundung",
-          "Rutschgebiet",
-          "RutschgebietGespiegelt",
-          "rettungsAchse",
+          ["==", "$type", "LineString"],
+          [
+            "in",
+            `${propPrefix}lineType`,
+            "unpassierbar",
+            "beabsichtigteErkundung",
+            "durchgeführteErkundung",
+            "Rutschgebiet",
+            "RutschgebietGespiegelt",
+            "rettungsAchse",
+          ],
         ],
-      ]),
+        { whileSelected: true },
+      ),
       layout: {
         "line-cap": "round",
         "line-join": "round",
@@ -584,20 +603,23 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
     {
       id: "gl-draw-line-inactive-solidlines",
       type: "line",
-      filter: createFilter([
-        ["==", "$type", "LineString"],
+      filter: createFilter(
         [
-          "in",
-          `${propPrefix}lineType`,
-          "schwerBegehbar",
-          "durchgeführteVerschiebung",
-          "durchgeführterEinsatz",
-          // Same solid stroke as durchgeführteVerschiebung, in the feature's red.
-          "brandUebergriffErfolgt",
-          // Debris field: 1116 has no pattern tile, so the catalogue's plain red boundary.
-          "Truemmerbereich",
+          ["==", "$type", "LineString"],
+          [
+            "in",
+            `${propPrefix}lineType`,
+            "schwerBegehbar",
+            "durchgeführteVerschiebung",
+            "durchgeführterEinsatz",
+            // Same solid stroke as durchgeführteVerschiebung, in the feature's red.
+            "brandUebergriffErfolgt",
+            // Debris field: 1116 has no pattern tile, so the catalogue's plain red boundary.
+            "Truemmerbereich",
+          ],
         ],
-      ]),
+        { whileSelected: true },
+      ),
       layout: {
         "line-cap": "round",
         "line-join": "round",
@@ -611,19 +633,22 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
     {
       id: "gl-draw-line-inactive-dashlines",
       type: "line",
-      filter: createFilter([
-        ["==", "$type", "LineString"],
+      filter: createFilter(
         [
-          "in",
-          `${propPrefix}lineType`,
-          "begehbar",
-          "beabsichtigteVerschiebung",
-          "beabsichtigterEinsatz",
-          // Same dashed stroke as beabsichtigteVerschiebung; red comes from the feature's
-          // own `color`, set by the line type.
-          "brandUebergriffGefahr",
+          ["==", "$type", "LineString"],
+          [
+            "in",
+            `${propPrefix}lineType`,
+            "begehbar",
+            "beabsichtigteVerschiebung",
+            "beabsichtigterEinsatz",
+            // Same dashed stroke as beabsichtigteVerschiebung; red comes from the feature's
+            // own `color`, set by the line type.
+            "brandUebergriffGefahr",
+          ],
         ],
-      ]),
+        { whileSelected: true },
+      ),
       layout: {
         "line-cap": "round",
         "line-join": "round",
@@ -856,7 +881,12 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
       {
         id: "gl-draw-polygon-fill-active",
         type: "fill",
-        filter: ["all", ["==", "active", "true"], ["==", "$type", "Polygon"]],
+        filter: [
+          "all",
+          ["==", "active", "true"],
+          ["==", "$type", "Polygon"],
+          ["!in", "user_zoneType", ...SMOOTHED_ZONE_NAMES],
+        ],
         paint: {
           "fill-color": "#fbb03b",
           "fill-outline-color": "#fbb03b",
@@ -875,7 +905,12 @@ export function createMapStyle(options: MapStyleOptions = { forDraw: true }): La
       {
         id: "gl-draw-polygon-stroke-active",
         type: "line",
-        filter: ["all", ["==", "active", "true"], ["==", "$type", "Polygon"]],
+        filter: [
+          "all",
+          ["==", "active", "true"],
+          ["==", "$type", "Polygon"],
+          ["!in", "user_zoneType", ...SMOOTHED_ZONE_NAMES],
+        ],
         layout: {
           "line-cap": "round",
           "line-join": "round",
@@ -971,6 +1006,12 @@ const TIME_LABEL_SIZE: ExpressionSpecification = [
 /** Below this zoom the symbols are too small for a time to be read, so it is left out. */
 const TIME_LABEL_MIN_ZOOM = 15;
 
+/**
+ * Pixels between the repeats of the time of a line or an area along its outline. Sparse: a long
+ * outline stays readable, and a short one still gets its label.
+ */
+const TIME_LABEL_SHAPE_SPACING = 600;
+
 /** Half an icon (48px cell, scaled by the zoom ramp), plus a little air. */
 const TIME_LABEL_POINT_LIFT: ExpressionSpecification = [
   "interpolate",
@@ -1017,7 +1058,7 @@ export function createTimeLabelStyle(): LayerProps[] {
       layout: {
         ...common.layout,
         "symbol-placement": "line",
-        "symbol-spacing": 250,
+        "symbol-spacing": TIME_LABEL_SHAPE_SPACING,
         "text-anchor": "center",
         "text-offset": [0, -1],
         "text-allow-overlap": false,

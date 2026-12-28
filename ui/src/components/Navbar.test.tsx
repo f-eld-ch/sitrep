@@ -1,11 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { IncidentContext, UserContext } from "utils";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import Navbar from "./Navbar";
+import { TourContext } from "./tour";
 
 const mockDispatch = vi.fn();
+
+// The build version comes from `git describe`, which is a release tag on a release commit and
+// something else everywhere else. Tests must not depend on that, so the version is fixed here.
+const build = vi.hoisted(() => ({ version: "v26.10.0" }));
+vi.mock("utils/version", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("utils/version")>()),
+  get CURRENT_VERSION() {
+    return build.version;
+  },
+  CURRENT_SHA: "abc1234",
+}));
 
 // Mock the useTranslation hook. LanguageSwitcher reads i18n off the same hook, so the
 // mock has to supply it or every render of the navbar throws.
@@ -147,6 +159,50 @@ describe("Navbar Component", () => {
     });
   });
 
+  describe("Help links", () => {
+    const renderNavbar = () =>
+      render(
+        <UserContext.Provider value={{ state: userState, dispatch: mockDispatch }}>
+          <MemoryRouter initialEntries={["/"]}>
+            <Routes>
+              <Route path="/" element={<Navbar />} />
+            </Routes>
+          </MemoryRouter>
+        </UserContext.Provider>,
+      );
+
+    it("offers the user documentation in the desktop dropdown and the mobile menu", () => {
+      renderNavbar();
+
+      const docs = screen.getAllByRole("link", { name: "documentation" });
+      expect(docs.length).toBeGreaterThan(0);
+      for (const link of docs) {
+        expect(link).toHaveAttribute("href", "https://sitrep.ch/docs/user/");
+      }
+    });
+
+    it("links the version of a release to its entry on the changelog", () => {
+      build.version = "v26.10.0";
+      renderNavbar();
+
+      for (const link of screen.getAllByRole("link", { name: "v26.10.0" })) {
+        expect(link).toHaveAttribute("href", "https://sitrep.ch/changelog/#v26.10.0");
+      }
+    });
+
+    it("links a dev build to the changelog at its commit", () => {
+      build.version = "v26.10.0-64-g136b9bf0";
+      renderNavbar();
+
+      for (const link of screen.getAllByRole("link", { name: "v26.10.0-64-g136b9bf0" })) {
+        expect(link).toHaveAttribute(
+          "href",
+          "https://github.com/f-eld-ch/sitrep/blob/abc1234/CHANGELOG.md",
+        );
+      }
+    });
+  });
+
   describe("Dark Mode", () => {
     it("toggles dark mode when the button is clicked", () => {
       render(
@@ -165,6 +221,113 @@ describe("Navbar Component", () => {
 
       // Check if the toggle function is called
       expect(mockToggle).toHaveBeenCalled();
+    });
+  });
+
+  describe("Review entry", () => {
+    // Only the flag of the review is on; the others stay off.
+    const withFlag = (on: boolean) =>
+      vi.mocked(useBooleanFlagValue).mockImplementation((key) => on && key === "incident-review");
+
+    afterEach(() => {
+      vi.mocked(useBooleanFlagValue).mockReset();
+      vi.mocked(useBooleanFlagValue).mockReturnValue(false);
+    });
+
+    const renderAtIncident = () =>
+      render(
+        <UserContext.Provider value={{ state: userState, dispatch: mockDispatch }}>
+          <IncidentContext.Provider
+            value={{
+              state: { incident: { id: "inc-1", name: "Lage" }, loadedForId: "inc-1" } as never,
+              dispatch: vi.fn(),
+            }}
+          >
+            <MemoryRouter initialEntries={["/incident/inc-1/dashboard"]}>
+              <Routes>
+                <Route path="/incident/:incidentId/*" element={<Navbar />} />
+              </Routes>
+            </MemoryRouter>
+          </IncidentContext.Provider>
+        </UserContext.Provider>,
+      );
+
+    const reviewLinks = () =>
+      screen
+        .queryAllByRole("link")
+        .filter((a) => a.getAttribute("href") === "/incident/inc-1/review");
+
+    it("is in the incident menu, on desktop and in the mobile menu, with the flag", () => {
+      withFlag(true);
+      renderAtIncident();
+
+      // The mobile menu only exists once it is opened.
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      expect(reviewLinks()).toHaveLength(2);
+    });
+
+    it("is hidden without the flag, in both menus", () => {
+      withFlag(false);
+      renderAtIncident();
+
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      expect(reviewLinks()).toHaveLength(0);
+      // The rest of the incident menu is still there.
+      expect(
+        screen
+          .getAllByRole("link")
+          .some((a) => a.getAttribute("href") === "/incident/inc-1/dashboard"),
+      ).toBe(true);
+    });
+  });
+
+  describe("Tour button", () => {
+    const start = vi.fn();
+    const tour = { id: "incident-list", version: 1, steps: [] };
+
+    beforeEach(() => start.mockClear());
+
+    const renderWithTour = (current: typeof tour | null) =>
+      render(
+        <UserContext.Provider value={{ state: userState, dispatch: mockDispatch }}>
+          <TourContext.Provider value={{ tour: current, register: () => () => {}, start }}>
+            <MemoryRouter initialEntries={["/"]}>
+              <Routes>
+                <Route path="/" element={<Navbar />} />
+              </Routes>
+            </MemoryRouter>
+          </TourContext.Provider>
+        </UserContext.Provider>,
+      );
+
+    it("starts the page's tour, on desktop and in the mobile menu", () => {
+      renderWithTour(tour);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      const buttons = screen.getAllByRole("button", { name: "tour.start" });
+      expect(buttons).toHaveLength(2);
+      for (const button of buttons) fireEvent.click(button);
+
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+
+    it("closes the mobile menu when it starts the tour from there", () => {
+      renderWithTour(tour);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      const menu = screen.getByTestId("navbar-menu");
+      fireEvent.click(within(menu).getByRole("button", { name: "tour.start" }));
+
+      expect(screen.queryByTestId("navbar-menu")).not.toBeInTheDocument();
+    });
+
+    it("is hidden on a page without a tour", () => {
+      renderWithTour(null);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle menu" }));
+
+      expect(screen.queryByRole("button", { name: "tour.start" })).not.toBeInTheDocument();
     });
   });
 
@@ -227,14 +390,6 @@ describe("Navbar Component", () => {
       const hrefs = Array.from(mobile.querySelectorAll("a")).map((a) => a.getAttribute("href"));
 
       expect(hrefs.indexOf(messageMapPath)).toBe(hrefs.indexOf("/incident/inc-1/map") + 1);
-    });
-
-    it("is hidden without the flag, and the Lagebild stays a plain link", () => {
-      vi.mocked(useBooleanFlagValue).mockReturnValue(false);
-      renderAtIncident();
-
-      expect(linksTo(messageMapPath)).toHaveLength(0);
-      expect(linksTo("/incident/inc-1/map").length).toBeGreaterThan(0);
     });
   });
 });

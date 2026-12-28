@@ -31,7 +31,7 @@ func NewLayerFeaturesHandler(db *sql.DB) *LayerFeaturesHandler {
 }
 
 func (h *LayerFeaturesHandler) Name() string { return "readmodel.layer_features" }
-func (h *LayerFeaturesHandler) Version() int { return 4 }
+func (h *LayerFeaturesHandler) Version() int { return 7 }
 func (h *LayerFeaturesHandler) Reset(ctx context.Context) error {
 	if _, err := h.db.ExecContext(ctx, `DELETE FROM readmodel_feature_change`); err != nil {
 		return err
@@ -51,7 +51,7 @@ func (h *LayerFeaturesHandler) Handles(st, t string) bool {
 		}
 	case "Feature":
 		switch t {
-		case "Placed", "Moved", "Restyled", "Imported", "Removed", "Restored":
+		case "Placed", "Backdated", "Moved", "Restyled", "Imported", "Removed", "Restored":
 			return true
 		}
 	}
@@ -97,9 +97,10 @@ func (h *LayerFeaturesHandler) applyLayerEvent(ctx context.Context, tx *sql.Tx, 
 	switch e.EventType {
 	case "Created", "Imported":
 		type created struct {
-			IncidentID string `json:"incidentId"`
-			Name       string `json:"name"`
-			Kind       string `json:"kind"`
+			IncidentID string     `json:"incidentId"`
+			Name       string     `json:"name"`
+			Kind       string     `json:"kind"`
+			DeletedAt  *time.Time `json:"deletedAt"`
 		}
 
 		var d created
@@ -107,11 +108,18 @@ func (h *LayerFeaturesHandler) applyLayerEvent(ctx context.Context, tx *sql.Tx, 
 			return err
 		}
 
+		// An imported layer can arrive already deleted.
+		removed := 0
+		if e.EventType == "Imported" && d.DeletedAt != nil {
+			removed = 1
+		}
+
 		return exec(tx, ctx, `
 			INSERT INTO readmodel_layer_features (id, incident_id, name, kind, geojson, revision, removed)
-			VALUES (?, ?, ?, ?, ?, 0, 0)
-			ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind`,
-			id, d.IncidentID, d.Name, d.Kind, emptyCollection)
+			VALUES (?, ?, ?, ?, ?, 0, ?)
+			ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
+			                               removed = MAX(removed, excluded.removed)`,
+			id, d.IncidentID, d.Name, d.Kind, emptyCollection, removed)
 
 	case "KindAssigned":
 		var d struct {
@@ -406,6 +414,22 @@ func recordFeatureChange(ctx context.Context, tx *sql.Tx, e eventsourcing.Event)
 	}
 
 	featureID := e.StreamID.String()
+
+	// A re-dating (the Backdated event) moves the placement; it is not a change of its own. Setting the time is
+	// idempotent, and so is raising the changes that are older than it.
+	if c.Kind == featurechange.Backdated {
+		// The placement moves to the time, and the geometry and properties changes older than it
+		// count from it, as in the aggregate. A removal keeps its time: the aggregate does too.
+		at := c.EffectiveAt.UTC().Format(sqlitehelpers.TimeLayout)
+		_, err := tx.ExecContext(ctx, `
+			UPDATE readmodel_feature_change SET effective_at = ?
+			WHERE feature_id = ?
+			  AND (change = 'placed' OR (change IN ('moved', 'restyled', 'restored') AND effective_at < ?))`,
+			at, featureID, at)
+
+		return false, err
+	}
+
 	incidentID, layerID := c.IncidentID, c.LayerID
 
 	if c.Kind != featurechange.Placed {

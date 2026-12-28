@@ -1,7 +1,7 @@
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import type { Feature, GeoJsonProperties, Geometry } from "geojson";
-import { apiErrorFromApolloError } from "../errors";
-import { omit } from "lodash";
+import { apiErrorFromApolloError, rethrowAsApiError } from "../errors";
+import { omitBy } from "utils/omitBy";
 import type { CommandHook, CommandState } from "../result";
 import { featureChangeVariable, layersVariables, type FeatureChangeArgs } from "./variables";
 import {
@@ -13,18 +13,23 @@ import {
   RESTORE_FEATURE,
 } from "./documents";
 
+/** Set by the server; they come back on a feature but are not part of what is saved. */
+const SERVER_SET_PROPERTIES = new Set([
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+  "layerId",
+  "featureId",
+]);
+
 export function cleanFeature(f: Feature): Feature<Geometry, GeoJsonProperties> {
   return {
     type: "Feature",
     id: f.id,
     geometry: f.geometry,
-    properties: omit(f.properties as Record<string, unknown>, [
-      "createdAt",
-      "updatedAt",
-      "deletedAt",
-      "layerId",
-      "featureId",
-    ]) as GeoJsonProperties,
+    properties: omitBy(f.properties, (_value, key) =>
+      SERVER_SET_PROPERTIES.has(key),
+    ) as GeoJsonProperties,
   };
 }
 
@@ -115,7 +120,7 @@ export function useAddFeature(): CommandHook<AddFeatureArgs, { featureId: string
           },
         });
       },
-    });
+    }).catch(rethrowAsApiError);
     const featureId = result.data?.addFeature?.id;
     if (!featureId) throw new Error("Failed to add feature");
     return { featureId };
@@ -145,6 +150,10 @@ export function useModifyFeature(): CommandHook<ModifyFeatureArgs> {
           id: args.id,
           geometry: args.currentGeometry,
           properties: args.currentProperties,
+          // A time the user gives is the feature's time: the label follows it at once.
+          ...(args.change?.effectiveAt && !args.change.messageId
+            ? { placedAt: args.change.effectiveAt.toISOString() }
+            : {}),
         },
       } as never,
       update(cache) {
@@ -160,7 +169,7 @@ export function useModifyFeature(): CommandHook<ModifyFeatureArgs> {
           },
         });
       },
-    });
+    }).catch(rethrowAsApiError);
   };
 
   return [modifyFeature, state];
@@ -194,7 +203,7 @@ export function useDeleteFeature(): CommandHook<DeleteFeatureArgs> {
         cache.evict({ id: cache.identify({ __typename: "Feature", id: args.id }) });
         cache.gc();
       },
-    });
+    }).catch(rethrowAsApiError);
   };
 
   return [deleteFeature, state];
@@ -240,7 +249,7 @@ export function useRestoreFeature(): CommandHook<RestoreFeatureArgs> {
           },
         });
       },
-    });
+    }).catch(rethrowAsApiError);
   };
 
   return [restoreFeature, state];
@@ -291,7 +300,7 @@ export function useAddLayer(): CommandHook<AddLayerArgs, { layerId: string }> {
           },
         });
       },
-    });
+    }).catch(rethrowAsApiError);
     const layerId = result.data?.createLayer?.id;
     if (!layerId) throw new Error("Failed to add layer");
     return { layerId };

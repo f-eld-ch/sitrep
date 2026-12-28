@@ -36,6 +36,24 @@ function setup(layers: LayerState["layers"], asOf?: Date) {
   );
 }
 
+const zoneFeature = (placedAt: Date) => ({
+  id: "zone",
+  geometry: {
+    type: "Polygon" as const,
+    coordinates: [
+      [
+        [8, 47],
+        [8.01, 47],
+        [8.01, 47.01],
+        [8, 47.01],
+        [8, 47],
+      ],
+    ],
+  },
+  properties: { color: "#0000ff", zoneType: "UeberschwemmtesGebiet" },
+  placedAt,
+});
+
 const labels = () =>
   JSON.parse(screen.getByTestId("source").dataset.features ?? "{}").features.map(
     (f: { properties: { timeLabel: string; color?: string } }) => [
@@ -65,6 +83,30 @@ describe("TimeLabels", () => {
       ["08:15", "#ff0000"],
       ["09.10.2026 07:30", "#00ff00"],
     ]);
+  });
+
+  it("labels a zone drawn as a curve along the curve, not along its stored polygon", () => {
+    setup(
+      [{ layer: layer([zoneFeature(new Date(2026, 9, 10, 8, 15))] as never), isVisible: true }],
+      asOf,
+    );
+
+    const [shape] = JSON.parse(screen.getByTestId("source").dataset.features ?? "{}").features;
+
+    expect(shape.geometry.type).toBe("LineString");
+    // Far more points than the five of the polygon: it follows the rounded outline.
+    expect(shape.geometry.coordinates.length).toBeGreaterThan(5);
+    expect(shape.properties).toEqual({ color: "#0000ff", timeLabel: "08:15" });
+  });
+
+  it("labels a zone type drawn with straight edges along its polygon", () => {
+    const straight = zoneFeature(new Date(2026, 9, 10, 8, 15));
+    straight.properties.zoneType = "Other";
+    setup([{ layer: layer([straight] as never), isVisible: true }], asOf);
+
+    const [shape] = JSON.parse(screen.getByTestId("source").dataset.features ?? "{}").features;
+
+    expect(shape.geometry.type).toBe("Polygon");
   });
 
   it("skips features without a time and layers that are hidden", () => {

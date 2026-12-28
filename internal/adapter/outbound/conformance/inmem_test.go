@@ -9,6 +9,7 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem"
 	inmemproj "github.com/f-eld-ch/sitrep/internal/adapter/outbound/eventstore/inmem/projection"
 	inmemqueries "github.com/f-eld-ch/sitrep/internal/adapter/outbound/queries/inmem"
+	inmemtour "github.com/f-eld-ch/sitrep/internal/adapter/outbound/tour/inmem"
 	"github.com/f-eld-ch/sitrep/internal/eventsourcing"
 )
 
@@ -44,6 +45,8 @@ func inmemFactory(t *testing.T) *conformance.Backend {
 
 	return &conformance.Backend{
 		Store:          store,
+		Transfer:       store,
+		Counter:        inmem.NewMessageCounter(),
 		Transactor:     transactor,
 		Notifier:       notifier,
 		Queries:        queries,
@@ -51,6 +54,7 @@ func inmemFactory(t *testing.T) *conformance.Backend {
 		IncidentAccess: incidentAccess,
 		GlobalAccess:   globalAccess,
 		Lock:           lock,
+		Tours:          inmemtour.NewRepository(),
 
 		Project: func(ctx context.Context) error {
 			return projector.CatchUp(ctx)
@@ -66,19 +70,6 @@ func inmemFactory(t *testing.T) *conformance.Backend {
 			}
 
 			return fmt.Errorf("no handler named %q", handlerName)
-		},
-
-		// Known divergences in the inmem projection layer.
-		// Each false value corresponds to an open bug in that handler.
-		Caps: conformance.Capabilities{
-			// inmem/projection/layer.go bumps revision unconditionally on Moved/Restyled.
-			RevisionIdempotent: false,
-			// inmem/projection/layer.go errors on Placed into a missing layer.
-			PlaceIntoMissingLayerIsNoop: false,
-			// inmem/projection/layer.go uses a map, not an ordered slice.
-			FeatureOrderStable: false,
-			// queries/postgres/queries.go:553-568 filters on the wrong id column.
-			FeatureLookupByID: false,
 		},
 	}
 }

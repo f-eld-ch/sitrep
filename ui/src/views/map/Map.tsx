@@ -7,13 +7,13 @@ import { BABS_SPRITE_BASE } from "components/babs/iconResolver";
 import EnrichedLayerFeatures, { EnrichedSymbolSource } from "components/map/EnrichedLayerFeatures";
 import type { Feature, FeatureCollection, GeoJsonProperties, Geometry } from "geojson";
 import { clsx } from "clsx";
-import { first, isEqual, throttle } from "lodash";
+import isEqual from "lodash/isEqual";
+import throttle from "lodash/throttle";
 import * as maplibre from "maplibre-gl";
 import { setMaxParallelImageRequests, setWorkerCount, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { faBullseye, faLocationCrosshairs } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -32,12 +32,13 @@ import type { Layer } from "types/layer";
 import {
   cleanFeature,
   layerToFeatureCollection,
-  useAddFeature,
   useDeleteFeature,
   LIVE_POLL_INTERVAL_MS,
   useLayersForIncident,
   useModifyFeature,
 } from "api";
+import { ActiveLayerCard } from "./ActiveLayerCard";
+import { ActiveLayerPill } from "./ActiveLayerPill";
 import ActiveWMSLayers from "./ActiveWMSLayers";
 import { BabsIconController } from "./controls/BabsIconController";
 import DrawControl from "./controls/DrawControl";
@@ -45,18 +46,28 @@ import ExportControl from "./controls/ExportControl";
 import LayerControl from "./controls/LayerControl";
 import SearchControl from "./controls/Searchbox";
 import { MapStyleProvider, StyleController, useMapStyle } from "./controls/StyleController";
+import { swisstopoAttributionHtml, toggleAttributionAt } from "./swisstopoAttribution";
 import { MapTimeContext, type DrawingMessage, type MapTime } from "./MapTimeContext";
-import { isPendingFeature, withPendingFeatures } from "./pending";
+import {
+  consumeCreatedForMessage,
+  hasType,
+  isPendingFeature,
+  saveOpenFeature,
+  withPendingFeatures,
+} from "./pending";
 import { TimeLabels } from "./controls/TimeLabels";
-import { framingCollection } from "./framing";
+import { FIT_MAX_ZOOM, framingCollection } from "./framing";
 import { clickableLayerIds } from "./controls/clickableLayers";
 import { FeatureSelectionReporter } from "./controls/FeatureSelectionReporter";
 import { MapSelectionContext } from "./MapSelectionContext";
 import { TimeControl } from "./controls/TimeControl";
 import { MessageHighlight, MessageHighlightToggle } from "./controls/MessageHighlight";
+import { DrawControlsLock } from "./controls/DrawControlsLock";
 import { PendingFeaturesGuard } from "./controls/PendingFeaturesGuard";
 import { LayerContext, LayersProvider } from "./LayerContext";
+import { useMapLoaded } from "./useMapLoaded";
 import { IncidentContext } from "utils";
+import { omitBy } from "utils/omitBy";
 import { createMapStyle } from "./styleGenerator";
 
 // Initialize maplibregl globals once at module load to avoid repeated side-effects
@@ -100,6 +111,31 @@ function BabsSpriteLanguage() {
   return null;
 }
 
+/**
+ * Makes the short swisstopo attribution ("© swisstopo") expand to the full list on a click or tap.
+ *
+ * MapLibre sanitizes attribution markup, so it cannot carry a script or a <details> element; one
+ * delegated listener on the map container does the toggling instead, and keeps working when the
+ * attribution is rebuilt. Renders nothing.
+ */
+function ExpandableAttribution() {
+  const { current: map } = useMap();
+
+  useEffect(() => {
+    const container = map?.getContainer();
+    if (!container) return;
+
+    const onClick = (event: MouseEvent) => {
+      toggleAttributionAt(event.target);
+    };
+
+    container.addEventListener("click", onClick);
+    return () => container.removeEventListener("click", onClick);
+  }, [map]);
+
+  return null;
+}
+
 interface MapViewOptions {
   embedded?: boolean;
   readOnly?: boolean;
@@ -108,7 +144,7 @@ interface MapViewOptions {
   /** Draw for this message: all changes go to the message map layer and take effect at the message's time. */
   drawingMessage?: DrawingMessage;
   /** Called with the feature the user clicks or selects (undefined when cleared). */
-  onFeatureSelect?: (featureId: string | undefined) => void;
+  onFeatureSelect?: (featureId: string | undefined, sourceIncidentId?: string) => void;
   /** Changing this clears the map's feature selection. */
   deselectToken?: number;
   /** Called when something is drawn, changed or deleted for the message (see MapSelection). */
@@ -125,9 +161,11 @@ interface MapViewOptions {
 function MapView({ embedded = false, readOnly = false, preferredLayerKind }: MapViewOptions) {
   const { selectedStyle: mapStyle } = useMapStyle();
   // The timeline replays the Nachrichtenkarte, so it ships with the operator view.
-  const messageMapEnabled = useBooleanFlagValue("new-triage-view", false);
-  const timelineEnabled = messageMapEnabled && !embedded && !readOnly;
+  const timelineEnabled = !embedded && !readOnly;
   const { i18n } = useTranslation();
+  // The swisstopo credits are published per language. Unlike the style this may change at any time:
+  // the control is keyed by it, so a new language rebuilds only the attribution, not the map.
+  const attributionLanguage = i18n.resolvedLanguage ?? i18n.language;
 
   // Resolved once per basemap style, NOT per language: producing a new style object makes
   // react-map-gl call setStyle, which rebuilds every layer. Language changes are handled
@@ -144,7 +182,7 @@ function MapView({ embedded = false, readOnly = false, preferredLayerKind }: Map
         unSigns: true,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- language is deliberately excluded
-    [mapStyle.style, i18n.resolvedLanguage, i18n.language],
+    [mapStyle.style],
   );
 
   return (
@@ -166,15 +204,26 @@ function MapView({ embedded = false, readOnly = false, preferredLayerKind }: Map
         RTLTextPlugin={undefined}
       >
         <BabsSpriteLanguage />
+        <ExpandableAttribution />
         {!readOnly && <SearchControl />}
-        <AttributionControl position="bottom-left" compact={true} />
+        <AttributionControl
+          key={attributionLanguage}
+          position="bottom-left"
+          compact={true}
+          customAttribution={swisstopoAttributionHtml(attributionLanguage)}
+        />
         {!readOnly && <FullscreenControl position={"top-left"} />}
         <NavigationControl position="top-left" showCompass={true} visualizePitch={true} />
         <ScaleControl unit={"metric"} position={"bottom-left"} />
         {!readOnly && !embedded && <ExportControl position="bottom-left" />}
-        <Layers readOnly={readOnly} stayOnPreferredLayer={preferredLayerKind !== undefined} />
-        {/* A router has one blocker: the operator view has its own, and nothing is pending there. */}
+        <Layers
+          readOnly={readOnly}
+          embedded={embedded}
+          stayOnPreferredLayer={preferredLayerKind !== undefined}
+        />
+        {/* A router has one blocker: the message map's host has its own, which also asks before leaving a message that has work in progress. */}
         {!readOnly && !embedded && <PendingFeaturesGuard />}
+        {!readOnly && <DrawControlsLock />}
         {timelineEnabled && <TimeControl />}
       </MapClass>
     </div>
@@ -183,9 +232,11 @@ function MapView({ embedded = false, readOnly = false, preferredLayerKind }: Map
 
 function Layers({
   readOnly = false,
+  embedded = false,
   stayOnPreferredLayer = false,
 }: {
   readOnly?: boolean;
+  embedded?: boolean;
   stayOnPreferredLayer?: boolean;
 }) {
   const { state } = useContext(LayerContext);
@@ -202,10 +253,12 @@ function Layers({
   const [showRing, setShowRing] = useState(false);
   const activeLayer = incident?.closedAt != null ? undefined : state.activeLayer;
   // Features of layers drawn as plain sources can be clicked; the active layer's selection
-  // comes from the draw control.
+  // comes from the draw control, unless it is shown as a plain source too.
+  const activeLayerDrawn = useActiveLayerDrawn() && !readOnly;
+  const activeLayerCard = state.layers.find((l) => l.layer.id === activeLayer)?.layer;
   const clickLayerIds = clickableLayerIds(
     state.layers
-      .filter((l) => l.isVisible && (readOnly || l.layer?.id !== activeLayer))
+      .filter((l) => l.isVisible && (!activeLayerDrawn || l.layer?.id !== activeLayer))
       .map((l) => l.layer),
     inactiveMapStyle().map((s) => s.id ?? ""),
   );
@@ -226,7 +279,17 @@ function Layers({
             onToggle={() => setHighlightMessage((v) => !v)}
           />
         )}
-        {(!readOnly || stayOnPreferredLayer) && <LayerControl />}
+        {(!readOnly || stayOnPreferredLayer) && (
+          <LayerControl
+            // Which layer is active, and that it cannot be drawn on, where it is picked. The
+            // corners are taken by the search, the zoom and the draw tools.
+            activeLayer={
+              activeLayerCard && !readOnly && !embedded && !drawingMessage ? (
+                <ActiveLayerPill layer={activeLayerCard} readOnly={!activeLayerDrawn} />
+              ) : undefined
+            }
+          />
+        )}
         <StyleController />
       </div>
 
@@ -253,7 +316,7 @@ function Layers({
           }
         />
       )}
-      {!readOnly && <ActiveWMSLayers />}
+      {(!readOnly || stayOnPreferredLayer) && <ActiveWMSLayers />}
       {drawingMessage && (
         <MessageHighlight
           enabled={highlightMessage}
@@ -394,18 +457,7 @@ function ReadOnlyLayers({
 
   return (
     <>
-      {activeLayer && (
-        <div className="maplibregl-ctrl-top-right pointer-events-none m-2">
-          <div className="max-w-64 rounded border border-border bg-bg/95 px-3 py-2 text-sm text-fg shadow-lg backdrop-blur">
-            <p className="truncate font-semibold">{activeLayer.name}</p>
-            {activeLayer.sourceIncidentName && (
-              <p className="mt-0.5 truncate text-xs text-fg-muted">
-                {activeLayer.sourceIncidentName}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
+      {activeLayer && <ActiveLayerCard layer={activeLayer} />}
       <InactiveLayers layers={visibleLayers} />
     </>
   );
@@ -417,9 +469,6 @@ function nextReadOnlyLayerID(layers: Layer[], activeLayerID: string | undefined)
 
   return layers[nextIndex].id;
 }
-
-/** Not closer than this when framing a layer: a lone icon keeps its surroundings. */
-const FIT_MAX_ZOOM = 16;
 
 /** For maps nobody edits live: the operator drawing for a message, and the read-only dashboard map. */
 const SLOW_POLL_INTERVAL_MS = 10_000;
@@ -437,6 +486,10 @@ function LayerFetcher({
   const { asOf, drawingMessage } = useContext(MapTimeContext);
   const syncedLayers = useRef<Layer[] | undefined>(undefined);
   const syncedIncidentId = useRef<string | undefined>(undefined);
+  // The Lagebild opens on a layer to draw on, so a click on the map edits and shows the messages
+  // of what is clicked; the Nachrichtenkarte (read-only there) is picked in the layer menu. An
+  // incident without such a layer opens on the Nachrichtenkarte. Only a map that asks for another
+  // kind starts there.
   const preferredKind = drawingMessage ? "MESSAGE_MAP" : (preferredLayerKind ?? "STANDARD");
 
   // A fixed point in the past does not change while it is looked at, so it is not polled. The
@@ -578,21 +631,39 @@ function useDrawingAllowed(): boolean {
   return onMessageMap === (drawingMessage !== undefined) && !viewingPast && !drawingMessage?.locked;
 }
 
+/**
+ * Whether the draw control paints the active layer: it is the incident's own layer and can be
+ * drawn on right now. Otherwise the layer is shown like any passive one, and its features are
+ * clicked like theirs (the Nachrichtenkarte on the Lagebild, an inherited layer, the past).
+ */
+function useActiveLayerDrawn(): boolean {
+  const { state } = useContext(LayerContext);
+  const { incidentId } = useParams();
+  const drawingAllowed = useDrawingAllowed();
+  const activeLayer = state.layers.find((l) => l.layer.id === state.activeLayer)?.layer;
+
+  return activeLayer !== undefined && activeLayer.sourceIncidentId === incidentId && drawingAllowed;
+}
+
 function ActiveLayer() {
   const fittedLayer = useRef<string | undefined>(undefined);
   const { current: map } = useMap();
+  const mapLoaded = useMapLoaded(map);
   const { state } = useContext(LayerContext);
   const { drawingMessage } = useContext(MapTimeContext);
   const { incidentId } = useParams();
   const activeLayer = useMemo(
-    () => first(state.layers.filter((l) => l.layer.id === state.activeLayer).map((l) => l.layer)),
+    () =>
+      state.layers
+        .filter((l) => l.layer.id === state.activeLayer)
+        .map((l) => l.layer)
+        .at(0),
     [state.layers, state.activeLayer],
   );
-  const isOwnLayer = activeLayer?.sourceIncidentId === incidentId;
-  const drawingAllowed = useDrawingAllowed();
+  const activeLayerDrawn = useActiveLayerDrawn();
   const featureCollection = useMemo(
-    () => withPendingFeatures(activeLayer, state.pendingFeatures),
-    [activeLayer, state.pendingFeatures],
+    () => withPendingFeatures(activeLayer, state.pendingFeatures, state.draftFeatures),
+    [activeLayer, state.pendingFeatures, state.draftFeatures],
   );
 
   // Enrichment follows the geometry under the cursor, not the last saved one, so the flow
@@ -626,7 +697,7 @@ function ActiveLayer() {
 
   useEffect(() => {
     // Drawing for a message frames what the message did instead (see MessageHighlight).
-    if (drawingMessage !== undefined || fittedLayer.current === state.activeLayer || !map?.loaded) {
+    if (drawingMessage !== undefined || fittedLayer.current === state.activeLayer || !mapLoaded) {
       return;
     }
 
@@ -645,7 +716,7 @@ function ActiveLayer() {
       );
       fittedLayer.current = state.activeLayer;
     }
-  }, [drawingMessage, framed, map, state.activeLayer]);
+  }, [drawingMessage, framed, map, mapLoaded, state.activeLayer]);
 
   if (state.activeLayer === undefined) {
     return null;
@@ -653,14 +724,18 @@ function ActiveLayer() {
 
   // Only the draw control paints the active layer's features, so a layer that cannot be
   // drawn on right now is shown like any other passive layer instead of vanishing.
-  if (!isOwnLayer || !drawingAllowed) {
+  if (!activeLayerDrawn) {
     return <InactiveLayer id={state.activeLayer} featureCollection={featureCollection} />;
   }
 
   return (
     <>
       <Draw />
-      <EnrichedLayerFeatures id={state.activeLayer} featureCollection={liveCollection} />
+      <EnrichedLayerFeatures
+        id={state.activeLayer}
+        featureCollection={liveCollection}
+        selectedId={state.selectedFeature}
+      />
     </>
   );
 }
@@ -672,6 +747,7 @@ function Draw() {
   } = useContext(IncidentContext);
   const { incidentId } = useParams();
   const { current: map } = useMap();
+  const mapLoaded = useMapLoaded(map);
   const { asOf, drawingMessage } = useContext(MapTimeContext);
   const { onDrawingChange } = useContext(MapSelectionContext);
   // Changes for a message take effect at the message's time (the server derives it from the id).
@@ -681,19 +757,40 @@ function Draw() {
     [drawingMessage],
   );
 
-  // Features created in this session for a message. Deleting one of them leaves nothing to show
-  // as a ghost, and the feature history may not list them yet to say so.
-  const createdHere = useRef(new Set<string>());
-
-  const [addFeature] = useAddFeature();
   const [modifyFeature] = useModifyFeature();
   const [deleteFeature] = useDeleteFeature();
+
+  // An object drawn for a message and not saved belongs to that message: it does not follow the
+  // user to the next one, and is not left behind when the message is locked. (The host saves
+  // one that has its type before it moves on.)
+  const drawingMessageId = drawingMessage?.id;
+  const drawingMessageLocked = drawingMessage?.locked;
+  useEffect(() => {
+    if (drawingMessageId === undefined) return;
+
+    return () => dispatch({ type: "CLEAR_PENDING_FEATURES", payload: null });
+  }, [dispatch, drawingMessageId, drawingMessageLocked]);
 
   const onSelectionChange = useCallback(
     (e: FeatureEvent) => {
       const features: Feature[] = e.features;
+
+      // An object that is drawn and not saved yet is not left behind half made. One that has its
+      // type is saved by leaving it; one that has none has nothing to save, so the click is
+      // ignored until it is given a type or discarded. Either way the draw control has already
+      // moved on, so it is put back until the save is done.
+      const open = state.pendingFeatures.find((p) => p.id === state.selectedFeature);
+      if (open !== undefined && !features?.some((f) => f.id?.toString() === open.id)) {
+        if (hasType(open)) saveOpenFeature();
+        safeDrawInvoke(state.draw, (d) => {
+          d.changeMode("simple_select", { featureIds: [open.id] });
+        });
+
+        return;
+      }
+
       if (features?.length > 0) {
-        const feature = first(features);
+        const feature = features.at(0);
         dispatch({
           type: "SELECT_FEATURE",
           payload: { id: feature?.id?.toString() },
@@ -702,7 +799,7 @@ function Draw() {
         dispatch({ type: "DESELECT_FEATURE", payload: null });
       }
     },
-    [dispatch],
+    [dispatch, state.draw, state.pendingFeatures, state.selectedFeature],
   );
 
   const onCreate = useCallback(
@@ -715,10 +812,12 @@ function Draw() {
       for (const f of createdFeatures) {
         const feature = cleanFeature(f);
 
-        // Free drawing: the feature stays local until it is saved (with the time it should
-        // take effect at). It remains in the draw control, which keeps it selected, so the
-        // symbol picker and the save popup open on it.
-        if (drawingMessage === undefined && f.id !== undefined) {
+        // A new object stays local until it is saved, on the free map and for a message alike (with
+        // the time it should take effect at, or the message's). It remains in the draw control,
+        // which keeps it selected, so the type picker and the save panel open on it.
+        if (f.id !== undefined) {
+          // The message has work in progress from the moment something is drawn for it.
+          if (drawingMessage) onDrawingChange?.();
           dispatch({
             type: "ADD_PENDING_FEATURE",
             payload: {
@@ -731,40 +830,32 @@ function Draw() {
             },
           });
           dispatch({ type: "SELECT_FEATURE", payload: { id: f.id.toString() } });
-
-          continue;
-        }
-
-        // Drawing for a message: created at once, at the message's time.
-        onDrawingChange?.();
-        void addFeature({
-          layerId: layer,
-          geometry: feature.geometry,
-          clientKey: String(f.id ?? ""),
-          properties: feature.properties,
-          incidentId: incidentId ?? "",
-          change,
-          asOf,
-        }).then(({ featureId }) => {
-          createdHere.current.add(featureId);
-          dispatch({ type: "SELECT_FEATURE", payload: { id: featureId } });
-        });
-
-        if (f.id !== undefined) {
-          state.draw?.delete([f.id.toString()]);
         }
       }
     },
-    [addFeature, asOf, change, dispatch, drawingMessage, incidentId, onDrawingChange, state.draw],
+    [dispatch, drawingMessage, onDrawingChange],
   );
 
   const onUpdate = useCallback(
     (e: FeatureEvent) => {
-      const isPropertyOnly = e.action === "featureDetail";
+      const isGeometryDraft = (id: string) =>
+        state.draftFeatures.some((d) => d.id === id && d.geometry);
       const isGeometryOnly = e.action === "reverseDirection";
+      // The saved state of a feature, to tell whether pressing save changes anything.
+      const savedFeatures = layerToFeatureCollection(
+        state.layers
+          .filter((l) => l.layer.id === state.activeLayer)
+          .map((l) => l.layer)
+          .at(0),
+      ).features;
+      const meaningful = (properties: GeoJsonProperties) =>
+        omitBy(properties, (v) => v === undefined || v === "");
       const updatedFeatures: Feature[] = e.features;
       for (const f of updatedFeatures) {
         const feature = cleanFeature(f);
+        const id = String(feature.id ?? "");
+        // A saved feature with a drafted geometry (a reversed line) sends it along with the rest.
+        const isPropertyOnly = e.action === "featureDetail" && !isGeometryDraft(id);
 
         // Not saved yet: the edit only changes the local copy.
         if (isPendingFeature(state.pendingFeatures, feature.id?.toString())) {
@@ -780,7 +871,37 @@ function Draw() {
           continue;
         }
 
+        // Edited in the panel: kept as a draft until the user saves.
+        if (e.draft) {
+          dispatch({
+            type: "SET_DRAFT_FEATURE",
+            payload: {
+              id,
+              geometry: e.action === "featureDetail" ? undefined : feature.geometry,
+              properties: isGeometryOnly ? undefined : feature.properties,
+            },
+          });
+
+          continue;
+        }
+
+        // Save with nothing changed (and no other time chosen) sends nothing.
+        const saved = savedFeatures.find((x) => String(x.id) === id);
+        if (
+          e.save &&
+          e.effectiveAt === undefined &&
+          saved !== undefined &&
+          isEqual(meaningful(cleanFeature(saved).properties), meaningful(feature.properties)) &&
+          isEqual(cleanFeature(saved).geometry, feature.geometry)
+        ) {
+          dispatch({ type: "CLEAR_DRAFT_FEATURE", payload: { id } });
+
+          continue;
+        }
+
         if (drawingMessage) onDrawingChange?.();
+        // What is sent now is the draft; the cache shows it at once through the optimistic response.
+        dispatch({ type: "CLEAR_DRAFT_FEATURE", payload: { id } });
 
         void modifyFeature({
           id: String(feature.id ?? ""),
@@ -802,6 +923,9 @@ function Draw() {
       incidentId,
       modifyFeature,
       onDrawingChange,
+      state.activeLayer,
+      state.draftFeatures,
+      state.layers,
       state.pendingFeatures,
     ],
   );
@@ -822,7 +946,8 @@ function Draw() {
         if (drawingMessage) onDrawingChange?.();
 
         const removedId = String(feature.id ?? "");
-        const placedThisSession = createdHere.current.delete(removedId);
+        const placedThisSession =
+          drawingMessage !== undefined && consumeCreatedForMessage(removedId, drawingMessage.id);
         if (drawingMessage && !placedThisSession) {
           // Shown as a ghost at once; the feature history confirms it a moment later.
           dispatch({
@@ -872,10 +997,11 @@ function Draw() {
 
   // this is the effect which syncs the drawings
   useEffect(() => {
-    if (state.draw && map?.loaded) {
+    if (state.draw && mapLoaded) {
       const featureCollection: FeatureCollection = withPendingFeatures(
         state.layers.find((l) => l.layer.id === state.activeLayer)?.layer,
         state.pendingFeatures,
+        state.draftFeatures,
       );
 
       safeDrawInvoke(state.draw, (d) => {
@@ -892,16 +1018,17 @@ function Draw() {
     }
   }, [
     state.draw,
-    map?.loaded,
+    mapLoaded,
     state.layers,
     state.activeLayer,
     state.selectedFeature,
     state.pendingFeatures,
+    state.draftFeatures,
   ]);
 
   // this is the effect which syncs the drawings
   useEffect(() => {
-    if (state.draw && map?.loaded) {
+    if (state.draw && mapLoaded) {
       if (!isDrawLike(state.draw)) {
         // eslint-disable-next-line no-console
         console.warn("Draw control missing get/changeMode; skipping selection sync.");
@@ -933,7 +1060,7 @@ function Draw() {
         d.changeMode("simple_select", { featureIds: [state.selectedFeature] });
       });
     }
-  }, [state.draw, map?.loaded, state.selectedFeature]);
+  }, [state.draw, mapLoaded, state.selectedFeature]);
 
   if (incident?.closedAt != null || state.activeLayer === undefined) {
     return;
@@ -1032,6 +1159,8 @@ function MapWithProvder({
   const messageId = drawingMessage?.id;
   const messageTime = drawingMessage?.time.getTime();
   const messageLocked = drawingMessage?.locked;
+  const messageMapOnly =
+    drawingMessage !== undefined || options.preferredLayerKind === "MESSAGE_MAP";
   // Memoized on the values, so a parent re-render with equal dates does not refetch the layers.
   const mapTime = useMemo<MapTime>(
     () => ({
@@ -1041,8 +1170,9 @@ function MapWithProvder({
         messageId === undefined || messageTime === undefined
           ? undefined
           : { id: messageId, time: new Date(messageTime), locked: messageLocked },
+      messageMapOnly,
     }),
-    [asOfTime, hasTimeline, moveOnTimeline, messageId, messageTime, messageLocked],
+    [asOfTime, hasTimeline, moveOnTimeline, messageId, messageTime, messageLocked, messageMapOnly],
   );
 
   const selection = useMemo(
@@ -1076,7 +1206,14 @@ export interface FeatureEvent {
   features: Feature<Geometry, GeoJsonProperties>[];
   /** "featureDetail" = property-only change; "reverseDirection" = geometry-only change; absent or other = geometry+properties change */
   action?: string;
-  /** When a property edit takes effect on the timeline; absent for "now" (or the message's time). */
+  /**
+   * A change to a saved feature made in the feature panel: kept locally and shown, and sent when
+   * the user saves (an event without this flag).
+   */
+  draft?: boolean;
+  /** The user pressed save in the panel: nothing is sent when nothing differs from what is saved. */
+  save?: boolean;
+  /** The feature's time when the user picked one; absent for "now" (or the message's time). */
   effectiveAt?: Date;
 }
 

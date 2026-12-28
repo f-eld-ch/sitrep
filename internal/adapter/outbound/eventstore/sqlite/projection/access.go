@@ -19,13 +19,25 @@ type AccessHandler struct{ db *sql.DB }
 func NewAccessHandler(db *sql.DB) *AccessHandler { return &AccessHandler{db: db} }
 
 func (h *AccessHandler) Name() string      { return "readmodel.access" }
-func (h *AccessHandler) Version() int      { return 5 }
+func (h *AccessHandler) Version() int      { return 6 }
 func (h *AccessHandler) HaltOnError() bool { return true }
 func (h *AccessHandler) Handles(st, _ string) bool {
 	return st == "IncidentAccess" || st == "AccessGroup" || st == "GlobalAccess"
 }
 
+var _ atomicRebuilder = (*AccessHandler)(nil)
+
 func (h *AccessHandler) Reset(ctx context.Context) error {
+	// An atomic rebuild empties the tables inside its transaction. The write handle has a single
+	// connection, so going around that transaction would wait for it forever.
+	var db interface {
+		ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	} = h.db
+
+	if tx, ok := txFromCtx(ctx); ok {
+		db = tx
+	}
+
 	for _, q := range []string{
 		`DELETE FROM readmodel_access_policy`,
 		`DELETE FROM readmodel_global_access`,
@@ -34,7 +46,7 @@ func (h *AccessHandler) Reset(ctx context.Context) error {
 		`DELETE FROM readmodel_incident_access_mode`,
 		`DELETE FROM readmodel_incident_access`,
 	} {
-		if _, err := h.db.ExecContext(ctx, q); err != nil {
+		if _, err := db.ExecContext(ctx, q); err != nil {
 			return err
 		}
 	}
@@ -63,6 +75,22 @@ func (h *AccessHandler) Apply(ctx context.Context, e eventsourcing.Event) error 
 		}
 	default:
 		return nil
+	}
+
+	// An atomic rebuild derives the policies once, in FinishRebuild.
+	if rebuilding(ctx) {
+		return nil
+	}
+
+	return h.rebuildPolicies(ctx, tx)
+}
+
+// FinishRebuild derives the policies from the complete model, once the rebuild transaction has applied every
+// event.
+func (h *AccessHandler) FinishRebuild(ctx context.Context) error {
+	tx, ok := txFromCtx(ctx)
+	if !ok {
+		return fmt.Errorf("access: no transaction in context")
 	}
 
 	return h.rebuildPolicies(ctx, tx)
@@ -258,6 +286,7 @@ func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx *sql.Tx) error {
 	// Block 1: direct user grants.
 	if err := exec(tx, ctx, `
 		WITH roles(role, obj, act) AS (VALUES
+		  ('owner','incident','incident.export'), ('manager','incident','incident.export'),
 		  ('owner','incident','incident.read'),    ('owner','incident','incident.write'),
 		  ('owner','incident','incident.delete'),  ('owner','incident','incident.close'),
 		  ('owner','incident','incident.reopen'),  ('owner','incident','incident.manage_access'),
@@ -293,13 +322,14 @@ func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx *sql.Tx) error {
 		  JOIN roles p ON p.role = a.role
 		 WHERE a.revoked_at IS NULL
 		   AND a.principal_kind = 'user'
-		   AND (m.mode = 'restricted' OR p.act = 'incident.delete')`); err != nil {
+		   AND (m.mode = 'restricted' OR p.act IN ('incident.delete', 'incident.export'))`); err != nil {
 		return err
 	}
 
 	// Block 2: group member grants.
 	if err := exec(tx, ctx, `
 		WITH roles(role, obj, act) AS (VALUES
+		  ('owner','incident','incident.export'), ('manager','incident','incident.export'),
 		  ('owner','incident','incident.read'),    ('owner','incident','incident.write'),
 		  ('owner','incident','incident.delete'),  ('owner','incident','incident.close'),
 		  ('owner','incident','incident.reopen'),  ('owner','incident','incident.manage_access'),
@@ -337,7 +367,7 @@ func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx *sql.Tx) error {
 		  JOIN roles p ON p.role = a.role
 		 WHERE a.revoked_at IS NULL
 		   AND a.principal_kind = 'group'
-		   AND (m.mode = 'restricted' OR p.act = 'incident.delete')`); err != nil {
+		   AND (m.mode = 'restricted' OR p.act IN ('incident.delete', 'incident.export'))`); err != nil {
 		return err
 	}
 

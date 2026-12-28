@@ -1,4 +1,8 @@
 version: "2"
+run:
+  build-tags:
+    - integration
+
 linters:
   default: standard
   enable:
@@ -39,6 +43,7 @@ linters:
     - testifylint
     - thelper
     - unconvert
+    - unparam
     - unqueryvet
     - usestdlibvars
     - usetesting
@@ -46,6 +51,8 @@ linters:
     - whitespace
     - wsl_v5
   exclusions:
+    paths:
+      - internal/adapter/inbound/graphql/generated
     rules:
       - path: internal/cli/otel.go
         linters:
@@ -171,6 +178,9 @@ formatters:
     - gci
     - gofumpt
     - golines
+  exclusions:
+    paths:
+      - internal/adapter/inbound/graphql/generated
   settings:
     golines:
       max-len: 120

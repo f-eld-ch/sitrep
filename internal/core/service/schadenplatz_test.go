@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +101,84 @@ func TestSchadenplatzService_RenameSchadenplatz(t *testing.T) {
 	renamed, err := spSvc.RenameSchadenplatz(ctx(), sp.ID, "Neu", testActor)
 	require.NoError(t, err)
 	assert.Equal(t, "Neu", renamed.Name)
+}
+
+// ── SetSchadenplatzGeometry ───────────────────────────────────────────────────
+
+func TestSchadenplatzService_SetSchadenplatzGeometry(t *testing.T) {
+	incSvc, spSvc := setupSchadenplatzServices(t)
+
+	inc, err := incSvc.CreateIncident(ctx(), "Test", nil, nil, nil, testActor)
+	require.NoError(t, err)
+
+	sp, err := spSvc.CreateSchadenplatz(ctx(), inc.IncidentID, "Zone", nil, testActor)
+	require.NoError(t, err)
+
+	for _, geo := range []string{
+		`{"type":"Point","coordinates":[8.64,46.88]}`,
+		`{"type":"Feature","properties":{"name":"Zone"},"geometry":{"type":"Point","coordinates":[8.64,46.88]}}`,
+		`{"type":"FeatureCollection","features":[]}`,
+	} {
+		state, err := spSvc.SetSchadenplatzGeometry(ctx(), sp.ID, []byte(geo), testActor)
+		require.NoError(t, err)
+		assert.Equal(t, geo, string(state.GeoJSON))
+	}
+
+	cleared, err := spSvc.SetSchadenplatzGeometry(ctx(), sp.ID, nil, testActor)
+	require.NoError(t, err)
+	assert.Empty(t, cleared.GeoJSON, "a nil geometry clears it")
+}
+
+func TestSchadenplatzService_SetSchadenplatzGeometry_InvalidGeoJSONRejected(t *testing.T) {
+	// Assemble the services by hand: the test reads the aggregate back from the repository.
+	factory, store := testStack(t)
+	incRepo := eventstore.NewIncidentRepository(store)
+	spRepo := eventstore.NewSchadenplatzRepository(store)
+
+	incSvc := factory.IncidentService(incRepo, eventstore.NewLayerRepository(store))
+	incSvc.WithSchadenplatzRepository(spRepo)
+
+	spSvc := factory.SchadenplatzService(spRepo, incRepo)
+
+	inc, err := incSvc.CreateIncident(ctx(), "Test", nil, nil, nil, testActor)
+	require.NoError(t, err)
+
+	sp, err := spSvc.CreateSchadenplatz(ctx(), inc.IncidentID, "Zone", nil, testActor)
+	require.NoError(t, err)
+
+	valid := `{"type":"Point","coordinates":[8.64,46.88]}`
+	_, err = spSvc.SetSchadenplatzGeometry(ctx(), sp.ID, []byte(valid), testActor)
+	require.NoError(t, err)
+
+	oversize := `{"type":"Point","coordinates":[1,2],"note":"` +
+		strings.Repeat("a", schadenplatz.MaxGeoJSONSize) + `"}`
+
+	eventsBefore, err := store.Load(ctx(), "Schadenplatz", uuid.UUID(sp.ID))
+	require.NoError(t, err)
+
+	for name, geo := range map[string]string{
+		"not json":             `not json`,
+		"whitespace":           ` `,
+		"not a geojson object": `[1,2]`,
+		"unknown type":         `{"type":"Circle"}`,
+		"nul escape":           `{"type":"Feature","geometry":null,"properties":{"a":"\u0000"}}`,
+		"unpaired surrogate":   `{"type":"Feature","geometry":null,"properties":{"a":"\ud800"}}`,
+		"number out of range":  `{"type":"Point","coordinates":[1e999999,0]}`,
+		"too large":            oversize,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := spSvc.SetSchadenplatzGeometry(ctx(), sp.ID, []byte(geo), testActor)
+			require.ErrorIs(t, err, shared.ErrInvalidInput)
+
+			eventsAfter, err := store.Load(ctx(), "Schadenplatz", uuid.UUID(sp.ID))
+			require.NoError(t, err)
+			assert.Len(t, eventsAfter, len(eventsBefore), "a rejected geometry must not be appended as an event")
+
+			stored, err := spRepo.Load(ctx(), sp.ID)
+			require.NoError(t, err)
+			assert.Equal(t, valid, string(stored.GeoJSON()), "the stored geometry is unchanged")
+		})
+	}
 }
 
 // ── RecordCasualties ──────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/transfer"
 )
 
 // IncidentRepository loads and saves the Incident aggregate.
@@ -24,6 +26,9 @@ type IncidentRepository interface {
 // MessageRepository loads and saves the Message aggregate.
 type MessageRepository interface {
 	Load(ctx context.Context, id shared.MessageID) (*message.Message, error)
+	// LoadMany loads several messages in one round trip. A message that does not exist is left
+	// out of the result.
+	LoadMany(ctx context.Context, ids []shared.MessageID) ([]*message.Message, error)
 	Save(ctx context.Context, a *message.Message) (Cursor, error)
 }
 
@@ -58,6 +63,10 @@ type GlobalAccessRepository interface {
 // The counter row is locked for the duration of the calling transaction.
 type MessageCounter interface {
 	Next(ctx context.Context, incidentID shared.IncidentID) (int, error)
+
+	// Seed raises the counter so that the next number is last+1. It never lowers it. Used
+	// after copying an incident whose messages already carry numbers up to last.
+	Seed(ctx context.Context, incidentID shared.IncidentID, last int) error
 }
 
 // SchadenplatzRepository loads and saves the Schadenplatz aggregate.
@@ -90,4 +99,29 @@ type UserRepository interface {
 type FirstUserRepository interface {
 	UserRepository
 	UpsertAndReportFirst(ctx context.Context, sub, email, name string) (bool, error)
+}
+
+// IncidentTransferRepository loads and saves the IncidentTransfer audit aggregate.
+type IncidentTransferRepository interface {
+	// Load returns shared.ErrNotFound while the incident has never been exported or imported.
+	Load(ctx context.Context, incidentID shared.IncidentID) (*transfer.IncidentTransfer, error)
+	Save(ctx context.Context, a *transfer.IncidentTransfer) (Cursor, error)
+}
+
+// TourCompletion is the newest version of a tour of the UI that a user has completed.
+type TourCompletion struct {
+	TourID      string
+	Version     int
+	CompletedAt time.Time
+}
+
+// TourCompletionRepository persists which tours of the UI each user has completed.
+// Like users, completions are not event-sourced — the table is keyed on sub and tour.
+type TourCompletionRepository interface {
+	// ListTourCompletions returns the tours the user has completed, ordered by tour ID.
+	ListTourCompletions(ctx context.Context, sub string) ([]TourCompletion, error)
+	// SaveTourCompletion records that the user completed the given version of a tour at the given time.
+	// A tour keeps the newest version completed and when it was first completed: completing the same
+	// or an older version again changes nothing.
+	SaveTourCompletion(ctx context.Context, sub, tourID string, version int, at time.Time) error
 }

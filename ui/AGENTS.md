@@ -110,6 +110,9 @@ yarn test --run src/api/incident   # a directory or single file
 yarn test --coverage               # v8 provider → coverage/ (Cobertura XML)
 ```
 
+The coverage figure counts every file under `src/` (except generated `src/gql`, tests and
+`setupTests.ts`), also those no test loads, so an untested file shows up as 0% and not as nothing.
+
 Config is in [vitest.config.ts](vitest.config.ts) (merged onto `vite.config.ts`), not in the Vite
 config itself. Environment is `jsdom`; `globals: true` so `describe`/`it`/`expect` need no import.
 [src/setupTests.ts](src/setupTests.ts) wires up `@testing-library/jest-dom` matchers, per-test
@@ -234,6 +237,14 @@ the message sheet.
 priority, tag relevant divisions, mark it actioned — all via the single `triageMessage` mutation
 (`src/api/message/commands.ts`), which the Go backend applies atomically in one transaction.
 
+### Base map styles
+
+The two swisstopo styles in `src/assets/map/styles/` are generated, not edited: change
+`scripts/update-map-styles/overrides.json` and run `yarn update-map-styles`; see
+[docs/development/Map Styles.md](../docs/development/Map%20Styles.md). A
+hand edit is lost with the next update, and `src/assets/map/styles/mapStyles.test.ts` checks the
+result (B612 fonts only, our tiles, every image in the sprite).
+
 ### Map, layers, and features
 
 Each incident has one or more named layers; each layer holds GeoJSON features drawn by operators.
@@ -249,9 +260,10 @@ Draw flow:
 1. `MapboxDraw` fires create/update/delete; [Map.tsx](src/views/map/Map.tsx) handles them in
    `onCreate` / `onUpdate` / `onDelete`.
 2. Those call `useAddFeature` / `useModifyFeature` / `useDeleteFeature` from `api`.
-3. New feature IDs are derived with **`uuidv3(drawId, uuidv3.URL)`**
-   ([Map.tsx:381](src/views/map/Map.tsx#L381)) — deterministic, not random. Changing this breaks
-   idempotency of re-sent creates.
+3. The UI never makes up a feature ID. It sends the draw id as `clientKey`
+   ([usePendingFeature.ts](src/views/map/usePendingFeature.ts)) and the backend derives the ID from
+   it (`feature.DeriveID`, see the root `AGENTS.md`), so re-sending the same key and payload is
+   idempotent.
 4. `useLayersForIncident` polls every **2 seconds** to sync across clients.
 
 ### Measures and Resource — stubs

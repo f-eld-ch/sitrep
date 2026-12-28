@@ -15,13 +15,34 @@ type AccessHandler struct{ pool *pgxpool.Pool }
 
 func NewAccessHandler(pool *pgxpool.Pool) *AccessHandler { return &AccessHandler{pool: pool} }
 func (h *AccessHandler) Name() string                    { return "readmodel.access" }
-func (h *AccessHandler) Version() int                    { return 5 }
+func (h *AccessHandler) Version() int                    { return 6 }
 func (h *AccessHandler) HaltOnError() bool               { return true }
 func (h *AccessHandler) Handles(streamType, _ string) bool {
 	return streamType == "IncidentAccess" || streamType == "AccessGroup" || streamType == "GlobalAccess"
 }
 
+var _ atomicRebuilder = (*AccessHandler)(nil)
+
 func (h *AccessHandler) Reset(ctx context.Context) error {
+	// An atomic rebuild empties the tables inside its transaction. DELETE leaves the old rows to the readers
+	// until the commit, where TRUNCATE would make them wait for it.
+	if tx, ok := pgxTxFromCtx(ctx); ok {
+		for _, q := range []string{
+			`DELETE FROM readmodel.access_policy`,
+			`DELETE FROM readmodel.global_access`,
+			`DELETE FROM readmodel.access_group_member`,
+			`DELETE FROM readmodel.access_group`,
+			`DELETE FROM readmodel.incident_access_mode`,
+			`DELETE FROM readmodel.incident_access`,
+		} {
+			if err := exec(tx, ctx, q); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
 	_, err := h.pool.Exec(
 		ctx,
 		`TRUNCATE readmodel.access_policy, readmodel.global_access, readmodel.access_group_member, readmodel.access_group, readmodel.incident_access_mode, readmodel.incident_access`,
@@ -51,6 +72,22 @@ func (h *AccessHandler) Apply(ctx context.Context, e eventsourcing.Event) error 
 		}
 	default:
 		return nil
+	}
+
+	// An atomic rebuild derives the policies once, in FinishRebuild.
+	if rebuilding(ctx) {
+		return nil
+	}
+
+	return h.rebuildPolicies(ctx, tx)
+}
+
+// FinishRebuild derives the policies from the complete model, once the rebuild transaction has applied every
+// event.
+func (h *AccessHandler) FinishRebuild(ctx context.Context) error {
+	tx, ok := pgxTxFromCtx(ctx)
+	if !ok {
+		return fmt.Errorf("access: no transaction in context")
 	}
 
 	return h.rebuildPolicies(ctx, tx)
@@ -270,7 +307,14 @@ func (h *AccessHandler) applyGlobal(ctx context.Context, tx pgx.Tx, e eventsourc
 }
 
 func (h *AccessHandler) rebuildPolicies(ctx context.Context, tx pgx.Tx) error {
-	if err := exec(tx, ctx, `TRUNCATE readmodel.access_policy`); err != nil {
+	// TRUNCATE takes an ACCESS EXCLUSIVE lock held until the commit; during an atomic rebuild readers must
+	// keep reading the old table, so delete the rows instead.
+	resetStmt := `TRUNCATE readmodel.access_policy`
+	if rebuilding(ctx) {
+		resetStmt = `DELETE FROM readmodel.access_policy`
+	}
+
+	if err := exec(tx, ctx, resetStmt); err != nil {
 		return err
 	}
 
@@ -280,6 +324,7 @@ SELECT 'user:' || a.principal_id, 'incident:' || a.incident_id, p.object, p.acti
 FROM readmodel.incident_access a
 JOIN readmodel.incident_access_mode m ON m.incident_id = a.incident_id AND m.is_default = FALSE
 JOIN (VALUES
+ ('owner','incident','incident.export'), ('manager','incident','incident.export'),
  ('owner','incident','incident.read'), ('owner','incident','incident.write'), ('owner','incident','incident.delete'),
  ('owner','incident','incident.close'), ('owner','incident','incident.reopen'), ('owner','incident','incident.manage_access'),
  ('owner','incident','incident.link_parent'), ('owner','incident','incident.unlink_parent'), ('owner','message','message.read'),
@@ -298,7 +343,7 @@ JOIN (VALUES
  ('editor','feature','feature.write'),
  ('viewer','incident','incident.read'), ('viewer','message','message.read'), ('viewer','layer','layer.read')
 ) AS p(role, object, action) ON p.role = a.role
-WHERE a.revoked_at IS NULL AND a.principal_kind = 'user' AND (m.mode = 'restricted' OR p.action = 'incident.delete')
+WHERE a.revoked_at IS NULL AND a.principal_kind = 'user' AND (m.mode = 'restricted' OR p.action IN ('incident.delete', 'incident.export'))
 ON CONFLICT DO NOTHING;
 
 INSERT INTO readmodel.access_policy (subject, domain, object, action)
@@ -308,12 +353,13 @@ JOIN readmodel.incident_access_mode m ON m.incident_id = a.incident_id AND m.is_
 JOIN readmodel.access_group_member gm ON gm.group_id::text = a.principal_id AND gm.removed_at IS NULL
 JOIN readmodel.access_group g ON g.id = gm.group_id AND g.archived_at IS NULL
 JOIN (VALUES
+ ('owner','incident','incident.export'), ('manager','incident','incident.export'),
  ('owner','incident','incident.read'), ('owner','incident','incident.write'), ('owner','incident','incident.delete'), ('owner','incident','incident.close'), ('owner','incident','incident.reopen'), ('owner','incident','incident.manage_access'), ('owner','incident','incident.link_parent'), ('owner','incident','incident.unlink_parent'), ('owner','message','message.read'), ('owner','message','message.write'), ('owner','layer','layer.read'), ('owner','layer','layer.create'), ('owner','layer','layer.write'), ('owner','layer','layer.delete'), ('owner','feature','feature.write'),
  ('manager','incident','incident.read'), ('manager','incident','incident.write'), ('manager','incident','incident.close'), ('manager','incident','incident.reopen'), ('manager','incident','incident.manage_access'), ('manager','incident','incident.link_parent'), ('manager','incident','incident.unlink_parent'), ('manager','message','message.read'), ('manager','message','message.write'), ('manager','layer','layer.read'), ('manager','layer','layer.create'), ('manager','layer','layer.write'), ('manager','layer','layer.delete'), ('manager','feature','feature.write'),
  ('editor','incident','incident.read'), ('editor','incident','incident.write'), ('editor','incident','incident.link_parent'), ('editor','incident','incident.unlink_parent'), ('editor','message','message.read'), ('editor','message','message.write'), ('editor','layer','layer.read'), ('editor','layer','layer.create'), ('editor','layer','layer.write'), ('editor','layer','layer.delete'), ('editor','feature','feature.write'),
  ('viewer','incident','incident.read'), ('viewer','message','message.read'), ('viewer','layer','layer.read')
 ) AS p(role, object, action) ON p.role = a.role
-WHERE a.revoked_at IS NULL AND a.principal_kind = 'group' AND (m.mode = 'restricted' OR p.action = 'incident.delete')
+WHERE a.revoked_at IS NULL AND a.principal_kind = 'group' AND (m.mode = 'restricted' OR p.action IN ('incident.delete', 'incident.export'))
 ON CONFLICT DO NOTHING;
 
 INSERT INTO readmodel.access_policy (subject, domain, object, action)

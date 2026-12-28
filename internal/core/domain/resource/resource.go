@@ -76,7 +76,7 @@ func New(id shared.ResourceID) *Resource {
 	eventsourcing.Register(r,
 		Alerted{}, MarkedReady{}, Deployed{}, StoodDown{}, Relieved{}, Reactivated{},
 		SuccessionLinked{}, ReassignedToSchadenplatz{}, DeploymentLocationUpdated{},
-		HauptaufgabeChanged{}, ContactUpdated{}, PersonnelCountUpdated{},
+		HauptaufgabeChanged{}, ContactUpdated{}, PersonnelCountUpdated{}, Renamed{},
 	)
 
 	return r
@@ -352,8 +352,26 @@ func (r *Resource) UpdateContact(contact Contact, actor string, at time.Time) er
 	return nil
 }
 
+// Rename corrects the name of the resource. The name is not time-dependent: a correction
+// replaces it for the whole history.
+func (r *Resource) Rename(name, actor string, at time.Time) error {
+	if r.status == StatusAbgeloest {
+		return shared.ValidationError{Field: "status", Message: "cannot update a relieved resource"}
+	}
+
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return shared.ValidationError{Field: "name", Message: "must not be empty"}
+	}
+
+	eventsourcing.TrackChange(r, Renamed{Name: name}, at, baseMeta(actor))
+
+	return nil
+}
+
 // UpdatePersonnelCount corrects the headcount.
-// A mismatch with the UnitSize triggers ErrUnitSizeMismatch (non-blocking).
+// The unit size follows the headcount (it drives the tactical icon); a count that matches no
+// size leaves the current size in place.
 func (r *Resource) UpdatePersonnelCount(count int, actor string, at time.Time) error {
 	if r.status == StatusAbgeloest {
 		return shared.ValidationError{Field: "status", Message: "cannot update a relieved resource"}
@@ -363,7 +381,12 @@ func (r *Resource) UpdatePersonnelCount(count int, actor string, at time.Time) e
 		return shared.ValidationError{Field: "personnelCount", Message: "must be at least 1"}
 	}
 
-	eventsourcing.TrackChange(r, PersonnelCountUpdated{Count: count}, at, baseMeta(actor))
+	var size UnitSize
+	if s := UnitSizeForCount(count); s != "" && s != r.size {
+		size = s
+	}
+
+	eventsourcing.TrackChange(r, PersonnelCountUpdated{Count: count, Size: size}, at, baseMeta(actor))
 
 	return nil
 }
@@ -508,6 +531,11 @@ func (r *Resource) Transition(e eventsourcing.Event) error {
 		r.contact = &c
 	case PersonnelCountUpdated:
 		r.personnelCount = d.Count
+		if d.Size != "" {
+			r.size = d.Size
+		}
+	case Renamed:
+		r.name = d.Name
 	default:
 		return fmt.Errorf("resource.Transition: unhandled event type %T", e.Data)
 	}

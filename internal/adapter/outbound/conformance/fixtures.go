@@ -45,7 +45,7 @@ func (a *widget) Transition(e eventsourcing.Event) error {
 	return nil
 }
 
-func trackWidget(a *widget, data any) {
+func trackWidget(a eventsourcing.Aggregate, data any) {
 	eventsourcing.TrackChange(a, data, time.Now().UTC(), nil)
 }
 
@@ -66,4 +66,39 @@ func rawEvent(streamType string, streamID uuid.UUID, eventType string, version i
 		OccurredAt: time.Now().UTC(),
 		RecordedAt: time.Now().UTC(),
 	}
+}
+
+// ── Incident-owned widget ─────────────────────────────────────────────────────
+// Like widget, but it belongs to an incident, so the event store indexes it and the
+// transfer sub-suite can read it back by incident.
+
+type ownedWidget struct {
+	root     eventsourcing.Root
+	incident uuid.UUID
+	Name     string
+}
+
+func newOwnedWidget(id, incident uuid.UUID) *ownedWidget {
+	a := &ownedWidget{incident: incident}
+	a.root.SetID(id)
+	eventsourcing.Register(a, widgetCreated{}, widgetRenamed{})
+
+	return a
+}
+
+func (a *ownedWidget) Root() *eventsourcing.Root { return &a.root }
+func (a *ownedWidget) AggregateType() string     { return "OwnedWidget" }
+func (a *ownedWidget) OwnerIncidentID() uuid.UUID {
+	return a.incident
+}
+
+func (a *ownedWidget) Transition(e eventsourcing.Event) error {
+	switch d := e.Data.(type) {
+	case widgetCreated:
+		a.Name = d.Name
+	case widgetRenamed:
+		a.Name = d.Name
+	}
+
+	return nil
 }

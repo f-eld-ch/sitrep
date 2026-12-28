@@ -2,8 +2,8 @@
   "actions": "actions",
   "add": "ajouter",
   "devisionAdd": "ajouter un nouveau domaine",
+  "removeDivision": "supprimer le domaine",
   "all": "tout",
-  "assignPriority": "attribuer la priorité",
   "close": "fermer",
   "cancel": "Annuler",
   "closedAt": "fermé",
@@ -64,9 +64,84 @@
   },
   "noNewMessagesAbove": "Pas de nouveaux messages",
   "triageCaughtUp": "Tout est traité !",
+  "triageSaved": "Triage enregistré",
+  "triageSavedHint": "Le message n° {{number}} a été trié.",
+  "triageNextPending": "Prochain message en attente (n° {{number}})",
+  "triageAdjust": "Ajuster le triage",
+  "triagePendingCount": "{{count}} messages en attente",
   "triageNoMessages": "Aucun message enregistré pour le moment",
   "triageNoMessagesHint": "Aucun message n’a encore été créé. Créez des messages dans l’éditeur et ils apparaîtront ici pour le triage.",
   "triageIncidentClosed": "Cet incident est clôturé. Le triage n'est plus possible.",
+  "review": {
+    "title": "Évaluation",
+    "pdf": "Enregistrer en PDF",
+    "pdfHint": "Ouvre la boîte de dialogue d'impression. Choisir « Enregistrer en PDF ».",
+    "interim": "État intermédiaire : l'événement est encore ouvert, les chiffres ne sont définitifs qu'à la clôture.",
+    "notAvailable": "Il n'y a pas d'évaluation pour cet événement, car il a été repris d'un ancien système.",
+    "duration": "Durée",
+    "messages": "Messages",
+    "closed": "Clos",
+    "open": "Ouvert",
+    "flow": "Flux des messages",
+    "priority": "Triage par priorité",
+    "divisions": "Répartition entre les domaines",
+    "load": "Charge de messages",
+    "rework": "Retraitement",
+    "lag": "Délai de saisie",
+    "distribution": "Répartition des délais",
+    "distributionHint": "Combien de messages ont pris combien de temps",
+    "comparisonTitle": "Comparaison avec d'autres événements",
+    "shareLabel": "Part",
+    "noPeers": "Aucune donnée de comparaison",
+    "fewPeers": "Trop peu de données pour comparer ({{peers}} autres événements)",
+    "typical": "typique {{value}}",
+    "peers": "{{count}} autres événements",
+    "fasterThan": "Plus rapide que {{percent}} % des autres événements",
+    "higherThan": "Part plus élevée que {{percent}} % des autres événements",
+    "legendThis": "Cet événement",
+    "legendRange": "Moitié centrale des autres",
+    "legendMedian": "Médiane des autres",
+    "timeToTriage": "Délai jusqu'au triage",
+    "timeToDraw": "Délai jusqu'au dessin",
+    "median": "Médiane",
+    "p90": "90 % en moins de",
+    "max": "Maximum",
+    "triaged": "{{completed}} messages sur {{total}} triés",
+    "drawn": "{{completed}} messages sur {{total}} dessinés",
+    "neverTriaged": "{{count}} jamais triés",
+    "neverDrawn": "{{count}} jamais dessinés",
+    "noMessages": "Aucun message enregistré",
+    "noDrawMessages": "Aucun message n'a été attribué à la carte des messages",
+    "priorityHigh": "Priorité haute",
+    "priorityNormal": "Priorité normale",
+    "priorityShare": "{{count}} messages ({{percent}} %)",
+    "priorityHint": "Délai jusqu'au triage, messages triés uniquement",
+    "messageCount": "{{count}} messages",
+    "noneTriaged": "Aucun trié",
+    "assigned": "{{count}} attribués",
+    "acknowledged": "{{acknowledged}} sur {{assigned}} acquittés",
+    "drawnOf": "{{acknowledged}} sur {{assigned}} dessinés",
+    "unassigned": "Sans attribution",
+    "unassignedHint": "triés, mais attribués à aucun domaine",
+    "divisionsHint": "Un message peut aller à plusieurs domaines, les barres dépassent donc le total. Acquitté : délai entre l'attribution et l'acquittement.",
+    "noTriaged": "Aucun message trié",
+    "entered": "Messages saisis par {{bucket}}",
+    "backlog": "Messages en attente à la fin de la période",
+    "peakEntered": "Pic : {{count}} messages à {{time}}",
+    "peakBacklog": "Maximum : {{count}} en attente à {{time}}",
+    "showTable": "Afficher le tableau",
+    "time": "Heure",
+    "enteredShort": "Saisis",
+    "backlogShort": "En attente",
+    "bucketMinutes": "{{count}} min",
+    "bucketHours": "{{count}} h",
+    "reworkSummary": "{{reworked}} messages sur {{total}} ont dû être retraités",
+    "noRework": "Aucun message n'a dû être retraité",
+    "moreInfo": "Renvoyé pour complément",
+    "reset": "Triage réinitialisé",
+    "corrected": "Corrigé après le triage",
+    "lagHint": "Temps entre l'événement rapporté par un message et sa saisie"
+  },
   "keybindings": {
     "title": "Raccourcis clavier",
     "nextStep": "Étape suivante / Enregistrer le triage",
@@ -81,6 +156,7 @@
   "map": "Suivi dessiné",
   "mapview": {
     "rotate": "Tourner le signe",
+    "arrowPosition": "Position de la flèche le long de la ligne",
     "rotation": "Rotation",
     "layer": "calque",
     "unlock": "Désamarrer le signe",
@@ -90,6 +166,18 @@
       "noLayersFound": "Aucune calque compatible trouvée. Le serveur WMS doit prendre en charge la projection EPSG:3857."
     },
     "back": "Retour",
+    "iconPicker": {
+      "search": "Rechercher un symbole",
+      "placeholder": "Rechercher un symbole …",
+      "clear": "Effacer la recherche",
+      "results_one": "{{count}} résultat",
+      "results_other": "{{count}} résultats",
+      "none": "Aucun symbole pour «{{query}}»",
+      "recent": "Récemment utilisés",
+      "categories": "Catégories",
+      "change": "Modifier",
+      "hint": "Saisir pour rechercher. Choisir avec ↑ ↓, Entrée place le symbole, Échap pour revenir."
+    },
     "labels": {
       "kennzeichnung": "Désignation",
       "ortsbezeichnung": "Lieu",
@@ -102,9 +190,22 @@
       "stoffnummerPlaceholder": "Numéro ONU à 4 chiffres",
       "stoffbezeichnung": "Désignation de la substance"
     },
+    "freeColor": {
+      "title": "Couleur libre",
+      "filled": "Avec remplissage",
+      "outline": "Contour seul",
+      "colors": {
+        "blue": "Bleu",
+        "red": "Rouge",
+        "orange": "Orange",
+        "black": "Noir",
+        "yellow": "Jaune",
+        "green": "Vert"
+      }
+    },
     "changeTime": {
       "label": "Valable dès",
-      "hint": "La modification s'applique dès ce moment sur la ligne du temps."
+      "hint": "L'objet est placé à ce moment sur la ligne du temps, plus tôt ou plus tard, mais pas dans le futur."
     },
     "selectionRing": "Mettre en évidence l'objet sélectionné",
     "pending": {
@@ -147,7 +248,6 @@
   },
   "messageFlow": "Flux du message",
   "messageSheet": "Feuille de message",
-  "messageTriageTitle": "trier le message",
   "messageTimeLocked": "L'heure ne peut plus être modifiée, car le message a déjà été trié.",
   "messageTimeTooFarInFuture": "L'heure du message ne peut pas être à plus de cinq minutes dans le futur.",
   "name": "nom",
@@ -176,8 +276,6 @@
   "save": "enregistrer",
   "saveMoreInfo": "Besoin de plus d'informations",
   "saveTriage": "Terminer le triage",
-  "triageAdjust": "Ajuster le triage",
-  "triageMessage": "Trier",
   "short": "abréviation",
   "showClosed": "Afficher fermé",
   "state": "était debout",
@@ -229,9 +327,74 @@
   "write": "saisir",
   "updateNotification": "Une nouvelle version de l'application est disponible. Veuillez actualiser la page en cliquant sur le bouton Refresh.",
   "viewChangelog": "Afficher le journal des modifications",
+  "documentation": "Documentation",
+  "tour": {
+    "dashboard": {
+      "welcome": {
+        "title": "Dashboard",
+        "description": "Le dashboard montre la situation de l'événement en un coup d'œil."
+      },
+      "messages": {
+        "title": "Messages prioritaires",
+        "description": "Vous trouvez ici les messages triés de priorité élevée. Choisissez-en un pour l'afficher en entier."
+      },
+      "map": {
+        "title": "Suivi dessiné",
+        "description": "Le suivi dessiné montre la situation sur la carte. Choisissez un objet pour afficher les messages de l'objet."
+      },
+      "timeline": {
+        "title": "Moment dans le déroulement de l'engagement",
+        "description": "Faites glisser le curseur pour afficher tout le dashboard à un moment antérieur. « En direct » revient au présent."
+      },
+      "figures": {
+        "title": "Personnes et moyens",
+        "description": "Dès que des personnes ou des moyens sont saisis, le dashboard en affiche les chiffres."
+      }
+    },
+    "start": "Visite guidée de cette page",
+    "next": "Suivant",
+    "previous": "Retour",
+    "done": "Terminer",
+    "close": "Fermer la visite guidée",
+    "progress": "{{current}} sur {{total}}",
+    "incidentList": {
+      "welcome": {
+        "title": "Événements",
+        "description": "Vous trouvez ici tous les événements auxquels vous avez accès. Choisissez-en un pour y travailler."
+      },
+      "create": {
+        "title": "Créer un événement",
+        "description": "Ouvrez ici un nouvel événement."
+      },
+      "showClosed": {
+        "title": "Événements fermés",
+        "description": "Les événements fermés sont masqués. Affichez-les ici, par exemple pour consulter un événement passé."
+      },
+      "card": {
+        "title": "Un événement",
+        "description": "Chaque carte indique le nom, l'emplacement et l'ouverture d'un événement. Le cadenas indique si l'accès est restreint. Les événements subordonnés figurent en retrait en dessous."
+      },
+      "actions": {
+        "title": "Travailler sur l'événement",
+        "description": "« Entrer » ouvre l'aperçu de l'événement. Selon vos droits, vous pouvez aussi le modifier ou le fermer ici."
+      }
+    }
+  },
   "reloadNow": "Recharger maintenant",
   "applyNextVisit": "Appliquer lors de la prochaine visite",
   "later": "Plus tard",
+  "mapSearch": {
+    "label": "Rechercher un lieu ou des coordonnées",
+    "placeholder": "Lieu ou coordonnées",
+    "searching": "Recherche en cours…",
+    "noResults": "Aucun résultat",
+    "error": "La recherche a échoué. Veuillez réessayer plus tard.",
+    "kind": {
+      "kantone": "Canton",
+      "gg25": "Commune",
+      "zipcode": "NPA"
+    }
+  },
   "wmsLayerMenu": {
     "selectServer": "Sélectionner le serveur WMS",
     "customServer": "Serveur personnalisé",
@@ -239,7 +402,28 @@
     "fetchLayers": "Récupérer les calques",
     "selectLayer": "Sélectionner une calque"
   },
+  "exportHeader": {
+    "title": "En-tête de la carte",
+    "classification": "Classification",
+    "classifications": {
+      "intern": "Interne",
+      "vertraulich": "Confidentiel",
+      "geheim": "Secret"
+    },
+    "messageMap": "Carte des messages",
+    "commandMap": "Carte de conduite",
+    "baseMap": "Carte nationale swisstopo",
+    "state": "État",
+    "keeper": "Tenue de la carte",
+    "hint": "L'en-tête figure en haut à gauche de la carte, pour PDF, PNG, JPEG et WEBP.",
+    "unavailable": "Impossible pour l'export vectoriel",
+    "baseMapLabel": "Carte de base",
+    "scaleLabel": "Échelle",
+    "organisation": "Organisation"
+  },
   "layerControl": {
+    "messageMapHint": "Dessiné via les messages",
+    "activeLayerReadOnly": "Lecture seule",
     "layers": "Calques",
     "currentIncidentLayers": "Événement actuel",
     "addLayer": "Ajouter un calque",
@@ -251,6 +435,7 @@
   "styleController": {
     "autoFrame": "Cadrer automatiquement",
     "maps": "Cartes",
+    "notAvailableOffline": "Indisponible hors ligne",
     "Basiskarte": "Carte de base légère",
     "Satellit": "Carte satellite"
   },
@@ -321,7 +506,13 @@
     "FEATURE_NOT_REMOVED": "L'objet n'a pas été supprimé.",
     "BEFORE_FEATURE_REMOVED": "L'objet ne peut pas être rétabli avant sa suppression.",
     "MESSAGE_TIME_LOCKED": "L'heure d'un message trié ne peut pas être modifiée.",
-    "UNKNOWN": "Une erreur inattendue s'est produite."
+    "SCHADENPLATZ_MERGED": "La zone sinistrée a été fusionnée avec une autre et ne peut plus être modifiée.",
+    "UNKNOWN": "Une erreur inattendue s'est produite.",
+    "IMPORT_INVALID": "Le fichier d'intervention est endommagé ou incomplet.",
+    "IMPORT_UNSUPPORTED": "Le fichier d'intervention nécessite une version plus récente de ce serveur.",
+    "IMPORT_EXISTS": "Cette intervention existe déjà sur ce serveur. Importez-la comme copie.",
+    "IMPORT_TOO_LARGE": "Le fichier d'intervention dépasse la taille acceptée par ce serveur.",
+    "NOT_SUPPORTED": "Ce n'est pas activé sur ce serveur."
   },
   "incidentAccess": {
     "title": "Accès à l'événement",
@@ -371,8 +562,7 @@
   "adminGroups": {
     "title": "Groupes",
     "newGroup": "Nouveau groupe",
-    "name": "Nom du moyen",
-    "namePlaceholder": "Nom du moyen",
+    "name": "Nom du groupe",
     "description": "Description",
     "create": "Créer",
     "cancel": "Annuler",
@@ -460,10 +650,13 @@
       "relieve": "Relever",
       "dismiss": "Libérer",
       "alert": "Alerter",
-      "reactivate": "Réactiver"
+      "reactivate": "Réactiver",
+      "addToMessage": "Ajouter au message"
     },
+    "editDetails": "Corriger les données",
     "fields": {
       "name": "Désignation",
+      "namePlaceholder": "Nom du moyen",
       "formation": "Formation",
       "partner": "Partenaire",
       "size": "Taille de l'unité",
@@ -502,6 +695,8 @@
     "deployedAt": "Engagé",
     "relievedAt": "Terminé / Relévé",
     "validation": {
+      "nameRequired": "Le nom est obligatoire",
+      "personnelCountMin": "Au moins 1 personne",
       "hauptaufgabeRequired": "La tâche principale est requise pour l'engagement",
       "einsatzortRequired": "Le lieu d'engagement est requis pour l'engagement",
       "duplicateIdentity": "Un moyen actif avec la même formation/lieu, le même type de formation et le même nom existe déjà.",
@@ -520,5 +715,75 @@
     "revokeFailed": "Échec de la révocation du rôle par défaut.",
     "grantFailed": "Échec de l'attribution du rôle par défaut.",
     "roleChangeFailed": "Échec de la modification du rôle par défaut."
+  },
+  "incidentTransfer": {
+    "importButton": "Importer",
+    "importTitle": "Importer une intervention",
+    "importIntro": "Téléversez un fichier d'intervention (.sitrep) exporté depuis ce serveur SitRep ou un autre.",
+    "chooseFile": "Fichier d'intervention",
+    "startUpload": "Téléverser et vérifier",
+    "uploading": "Téléversement… {{percent}} %",
+    "checking": "Vérification du fichier…",
+    "previewTitle": "Ce fichier contient",
+    "incidentName": "Intervention",
+    "source": "Exporté par",
+    "sitrepVersion": "Version",
+    "exportedAt": "Exporté",
+    "timeSpan": "Entrées depuis",
+    "messages": "Messages",
+    "layers": "Couches",
+    "features": "Objets dessinés",
+    "resources": "Moyens",
+    "schadenplaetze": "Lieux de sinistre",
+    "attachments": "Pièces jointes",
+    "unsigned": "Ce fichier n'est pas signé, son origine ne peut pas être vérifiée.",
+    "unsupported": "Ce fichier utilise des fonctions que ce serveur ne connaît pas encore ({{types}}). Mettez le serveur à jour pour l'importer.",
+    "exists": "Cette intervention existe déjà sur ce serveur. Importez-la comme copie.",
+    "mode": "Comment importer ?",
+    "modeCopy": "Comme copie avec de nouveaux ID",
+    "modeCopyHelp": "Crée une seconde intervention indépendante. Utile pour s'exercer avec une intervention passée.",
+    "modeVerbatim": "Sans modification",
+    "modeVerbatimHelp": "Conserve tous les ID, pour restaurer une intervention sur un serveur qui ne l'a pas.",
+    "shift": "Heures",
+    "shiftNone": "Conserver les heures d'origine",
+    "shiftToNow": "Décaler l'entrée la plus récente à maintenant",
+    "shiftToTime": "Décaler l'entrée la plus récente à une heure choisie",
+    "wholeDays": "Décaler de jours entiers (l'heure du jour reste la même en UTC, elle peut différer d'une heure en heure locale après un changement d'heure)",
+    "parent": "Rattacher à l'intervention",
+    "parentNone": "Aucune intervention parente",
+    "confirm": "Importer",
+    "cancel": "Annuler",
+    "importing": "Importation des entrées ({{done}} sur {{total}})",
+    "done": "L'intervention a été importée.",
+    "openIncident": "Ouvrir l'intervention",
+    "importAnother": "Importer un autre fichier",
+    "failed": "L'importation a échoué.",
+    "interrupted": "L'importation a été interrompue.",
+    "retry": "Poursuivre l'importation",
+    "discard": "Abandonner l'importation",
+    "warnings": "Remarques",
+    "exportTitle": "Export",
+    "exportHelp": "Téléchargez cette intervention sous forme de fichier importable sur ce serveur ou un autre.",
+    "exportAttachments": "Inclure les pièces jointes",
+    "exportDownload": "Télécharger le fichier d'intervention",
+    "exportPrivacy": "Le fichier contient tous les messages avec leurs auteurs et tous les objets dessinés. Ne le partagez qu'avec des personnes autorisées à voir cette intervention.",
+    "dropOrChoose": "Déposez le fichier d'intervention ici ou cliquez pour le choisir",
+    "dropHere": "Déposez le fichier ici",
+    "notABundle": "Seuls les fichiers d'intervention (.sitrep) peuvent être importés.",
+    "projecting": "Traitement de l'intervention sur le serveur…",
+    "stepUpload": "Téléverser",
+    "stepReview": "Vérifier",
+    "stepImport": "Importer",
+    "chooseAnother": "Choisir un autre fichier",
+    "signatureVerified": "Signé par {{signer}}. La signature est valide : le fichier provient de ce serveur et n'a pas été modifié.",
+    "signatureUnverifiable": "Signé par {{signer}}, mais la clé de ce serveur n'a pas pu être vérifiée. L'origine n'est pas confirmée.",
+    "signatureKey": "ID de la clé",
+    "signatureTitleVerified": "Signature vérifiée",
+    "signatureTitleUnverifiable": "Signature non vérifiée",
+    "signatureTitleNone": "Non signé",
+    "existsTitle": "Déjà sur ce serveur",
+    "unsupportedTitle": "Version plus récente nécessaire",
+    "discardNote": "L'abandon supprime aussi l'intervention importée en partie. Cela se fait dans l'heure ; d'ici là elle reste invisible.",
+    "finalizedNote": "L'intervention a été importée en entier et reste. Seule l'attente de la mise à jour des listes a échoué ; réessayez ou fermez ceci."
   }
 }

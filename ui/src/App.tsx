@@ -8,6 +8,7 @@ import "./tailwind.css";
 import { ApolloProvider } from "@apollo/client/react";
 import { default as client } from "client";
 import { Spinner } from "components";
+import { TourProvider } from "components/tour";
 import { useTranslation } from "react-i18next";
 import { IncidentContextProvider, UserProvider } from "utils";
 import { useDarkMode } from "utils/useDarkMode";
@@ -17,6 +18,7 @@ import {
   Dashboard as IncidentDashboard,
   List as IncidentList,
   New as IncidentNew,
+  Import as IncidentImport,
   AccessPage as IncidentAccessPage,
 } from "views/incident";
 import { List as JournalMessageList, TriageView as JournalTriageView } from "views/journal";
@@ -29,6 +31,7 @@ import { List as RequestList } from "views/measures/requests";
 import { List as TaskList } from "views/measures/tasks";
 import { List as ResourcesList } from "views/resource";
 import { List as CasualtiesList } from "views/casualties";
+import { Review } from "views/review";
 import { Provider as FeatureFlagProvider } from "./FeatureFlags";
 import "./i18n";
 import dayjs from "dayjs";
@@ -79,6 +82,14 @@ const router = createBrowserRouter([
             ),
           },
           {
+            path: "import",
+            element: (
+              <Layout>
+                <IncidentImport />
+              </Layout>
+            ),
+          },
+          {
             path: ":incidentId",
             element: <IncidentRoute />,
             children: [
@@ -123,6 +134,14 @@ const router = createBrowserRouter([
                 element: (
                   <Layout>
                     <CasualtiesList />
+                  </Layout>
+                ),
+              },
+              {
+                path: "review",
+                element: (
+                  <Layout>
+                    <Review />
                   </Layout>
                 ),
               },
@@ -246,7 +265,9 @@ function App() {
         <ApolloProvider client={client}>
           <FeatureFlagProvider>
             <IncidentContextProvider>
-              <RouterProvider router={router} />
+              <TourProvider>
+                <RouterProvider router={router} />
+              </TourProvider>
             </IncidentContextProvider>
           </FeatureFlagProvider>
         </ApolloProvider>

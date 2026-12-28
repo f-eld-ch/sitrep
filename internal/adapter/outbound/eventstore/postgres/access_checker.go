@@ -38,6 +38,11 @@ func (c *IncidentAccessChecker) Can(
 	incidentID shared.IncidentID,
 	action access.Action,
 ) (bool, error) {
+	// The default-access template is an access stream, not an incident: nobody holds incident rights on it.
+	if uuid.UUID(incidentID) == access.DefaultAccessTemplateID {
+		return false, nil
+	}
+
 	var mode access.IncidentMode
 	if err := c.pool.QueryRow(ctx, `SELECT mode FROM readmodel.incident_access_mode WHERE incident_id = $1`, uuid.UUID(incidentID)).
 		Scan(&mode); err != nil {
@@ -64,8 +69,9 @@ func (c *IncidentAccessChecker) Can(
 			return true, nil
 		}
 
-		// Once an owner is set: delete is policy-gated (owner only); everything else is open.
-		if action != access.IncidentDelete {
+		// Once an owner is set: delete (owners) and export (owners and managers) are policy-gated;
+		// everything else is open.
+		if action != access.IncidentDelete && action != access.IncidentExport {
 			return true, nil
 		}
 	}

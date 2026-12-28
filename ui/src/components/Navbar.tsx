@@ -1,13 +1,15 @@
-import { faCalendar, faClock } from "@fortawesome/free-regular-svg-icons";
+import { faCalendar, faCircleQuestion, faClock } from "@fortawesome/free-regular-svg-icons";
 import {
   faArrowsToEye,
   faRectangleList,
   faCaretDown,
   faChevronDown,
+  faChartColumn,
   faClipboard,
   faClipboardCheck,
   faClipboardList,
   faClipboardQuestion,
+  faBook,
   faCodeBranch,
   faCog,
   faExplosion,
@@ -34,8 +36,9 @@ import { useTranslation } from "react-i18next";
 import { NavLink, useParams } from "react-router";
 import { IncidentContext, UserContext } from "utils";
 import { useDarkMode } from "utils/useDarkMode";
-import { CURRENT_SHA, CURRENT_VERSION, changelogUrl } from "utils/version";
+import { CURRENT_SHA, CURRENT_VERSION, DOCUMENTATION_URL, buildChangelogUrl } from "utils/version";
 import LanguageSwitcher from "./LanguageSwitcher";
+import { TourContext } from "./tour";
 
 const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false }) => {
   const [isMenuActive, setIsMenuActive] = useState<boolean>(isActive);
@@ -43,9 +46,9 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
 
   const { state: incidentState } = useContext(IncidentContext);
 
-  const showResources = useBooleanFlagValue("show-resources", false);
   const showTasks = useBooleanFlagValue("show-tasks", false);
-  const showNewTriageView = useBooleanFlagValue("new-triage-view", false);
+  // The review of an incident is being rolled out; remove the flag once it is released to everyone.
+  const showReview = useBooleanFlagValue("incident-review", false);
 
   const incidentId = incidentState.incident?.id;
   const mobileItem = "flex items-center px-4 py-2 gap-2 capitalize w-full";
@@ -99,6 +102,22 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
                     <FontAwesomeIcon icon={faTachographDigital} />
                     <span>{t("dashboard.title")}</span>
                   </NavLink>
+                  {showReview && (
+                    <NavLink
+                      className={({ isActive }) =>
+                        clsx(
+                          "flex w-full items-center gap-2 px-4 py-2 capitalize",
+                          isActive
+                            ? "bg-primary text-white! hover:bg-primary"
+                            : "hover:bg-bg-subtle",
+                        )
+                      }
+                      to={`/incident/${incidentId}/review`}
+                    >
+                      <FontAwesomeIcon icon={faChartColumn} />
+                      <span>{t("review.title")}</span>
+                    </NavLink>
+                  )}
                   <NavLink
                     className={({ isActive }) =>
                       clsx(
@@ -115,13 +134,14 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
               </div>
             )}
             <JournalNavBar />
-            {showResources && <ResourcesNavBar />}
-            {showResources && <CasualtiesNavBar />}
+            <ResourcesNavBar />
+            <CasualtiesNavBar />
             {showTasks && <TasksNavBar />}
             <MapNavBar />
           </div>
           {/* end — clock hides first via container query, user dropdown never shrinks */}
           <div className="flex shrink-0 flex-row items-stretch lg:ml-auto">
+            <TourButton className="flex items-center px-3 hover:bg-bg-subtle" />
             <CurrentTime />
             <UserNavBar />
           </div>
@@ -176,6 +196,20 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
                 <FontAwesomeIcon icon={faTachographDigital} />
                 <span>{t("dashboard.title")}</span>
               </NavLink>
+              {showReview && (
+                <NavLink
+                  className={({ isActive }) =>
+                    clsx(
+                      mobileSubItem,
+                      isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
+                    )
+                  }
+                  to={`/incident/${incidentId}/review`}
+                >
+                  <FontAwesomeIcon icon={faChartColumn} />
+                  <span>{t("review.title")}</span>
+                </NavLink>
+              )}
               <NavLink
                 className={({ isActive }) =>
                   clsx(
@@ -217,24 +251,22 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
                 <FontAwesomeIcon icon={faFilePen} />
                 <span>{t("editor")}</span>
               </NavLink>
-              {showNewTriageView && (
-                <NavLink
-                  className={({ isActive }) =>
-                    clsx(
-                      mobileSubItem,
-                      isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
-                    )
-                  }
-                  to={`/incident/${incidentId}/journal/triage`}
-                >
-                  <FontAwesomeIcon icon={faArrowsToEye} />
-                  <span>{t("triageView")}</span>
-                </NavLink>
-              )}
+              <NavLink
+                className={({ isActive }) =>
+                  clsx(
+                    mobileSubItem,
+                    isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
+                  )
+                }
+                to={`/incident/${incidentId}/journal/triage`}
+              >
+                <FontAwesomeIcon icon={faArrowsToEye} />
+                <span>{t("triageView")}</span>
+              </NavLink>
             </>
           )}
           {/* Resources */}
-          {showResources && incidentId && (
+          {incidentId && (
             <NavLink
               className={({ isActive }) =>
                 clsx(
@@ -249,7 +281,7 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
             </NavLink>
           )}
           {/* Casualties */}
-          {showResources && incidentId && (
+          {incidentId && (
             <NavLink
               className={({ isActive }) =>
                 clsx(
@@ -331,7 +363,7 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
               <span className="capitalize">{t("map")}</span>
             </NavLink>
           )}
-          {showNewTriageView && incidentId && (
+          {incidentId && (
             <NavLink
               className={({ isActive }) =>
                 clsx(
@@ -345,6 +377,12 @@ const Navbar: FunctionComponent<{ isActive?: boolean }> = ({ isActive = false })
               <span>{t("divisionsNames.Karte.description")}</span>
             </NavLink>
           )}
+          {/* The open menu would cover what the tour points at. */}
+          <TourButton
+            className="flex w-full items-center gap-2 px-4 py-2 hover:bg-bg-subtle"
+            withLabel
+            onStart={() => setIsMenuActive(false)}
+          />
           {/* User settings */}
           <UserNavBar />
         </div>
@@ -365,6 +403,38 @@ function DarkModeSwitcher() {
     >
       <FontAwesomeIcon icon={isDarkMode ? faMoon : faSun} />
       <span>{isDarkMode ? "Dark" : "Light"}</span>
+    </button>
+  );
+}
+
+/** Starts the tour of the page on screen; not shown when the page has none. */
+function TourButton({
+  className,
+  withLabel = false,
+  onStart,
+}: {
+  className: string;
+  withLabel?: boolean;
+  onStart?: () => void;
+}) {
+  const { tour, start } = useContext(TourContext);
+  const { t } = useTranslation();
+
+  if (!tour) return;
+
+  return (
+    <button
+      type="button"
+      className={className}
+      title={t("tour.start")}
+      aria-label={t("tour.start")}
+      onClick={() => {
+        onStart?.();
+        start();
+      }}
+    >
+      <FontAwesomeIcon icon={faCircleQuestion} />
+      {withLabel && <span>{t("tour.start")}</span>}
     </button>
   );
 }
@@ -405,9 +475,7 @@ function VersionNavBar() {
       <FontAwesomeIcon icon={faCodeBranch} />
       <span>
         <a
-          /* Deliberately the running build, not the deployed one: this element labels
-             the version the user is currently on. */
-          href={changelogUrl(CURRENT_SHA)}
+          href={buildChangelogUrl(CURRENT_VERSION, CURRENT_SHA)}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -443,6 +511,15 @@ function UserNavBar() {
           <DarkModeSwitcher />
           <LanguageSwitcher />
           <hr className="my-1 border-t border-border" />
+          <a
+            className="flex w-full items-center gap-2 px-4 py-2 hover:bg-bg-subtle"
+            href={DOCUMENTATION_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <FontAwesomeIcon icon={faBook} />
+            <span>{t("documentation")}</span>
+          </a>
           {isAdmin && (
             <NavLink
               className={({ isActive }) =>
@@ -476,6 +553,15 @@ function UserNavBar() {
         </div>
         <DarkModeSwitcher />
         <LanguageSwitcher />
+        <a
+          className="flex items-center gap-2 px-3 py-2 hover:bg-bg-subtle"
+          href={DOCUMENTATION_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <FontAwesomeIcon icon={faBook} />
+          <span>{t("documentation")}</span>
+        </a>
         {isAdmin && (
           <NavLink
             className="flex items-center gap-2 px-3 py-2 hover:bg-bg-subtle"
@@ -501,7 +587,6 @@ function UserNavBar() {
 const JournalNavBar: FunctionComponent = () => {
   const { t } = useTranslation();
   const { state: incidentState } = useContext(IncidentContext);
-  const showNewTriageView = useBooleanFlagValue("new-triage-view", false);
 
   if (!incidentState || !incidentState.incident) return;
 
@@ -535,20 +620,18 @@ const JournalNavBar: FunctionComponent = () => {
           <FontAwesomeIcon icon={faFilePen} />
           <span>{t("editor")}</span>
         </NavLink>
-        {showNewTriageView && (
-          <NavLink
-            className={({ isActive }) =>
-              clsx(
-                "flex w-full items-center gap-2 px-4 py-2 capitalize",
-                isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
-              )
-            }
-            to={`/incident/${incidentId}/journal/triage`}
-          >
-            <FontAwesomeIcon icon={faArrowsToEye} />
-            <span>{t("triageView")}</span>
-          </NavLink>
-        )}
+        <NavLink
+          className={({ isActive }) =>
+            clsx(
+              "flex w-full items-center gap-2 px-4 py-2 capitalize",
+              isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
+            )
+          }
+          to={`/incident/${incidentId}/journal/triage`}
+        >
+          <FontAwesomeIcon icon={faArrowsToEye} />
+          <span>{t("triageView")}</span>
+        </NavLink>
       </div>
     </div>
   );
@@ -643,7 +726,6 @@ const ResourcesNavBar: FunctionComponent = () => {
 const MapNavBar: FunctionComponent = () => {
   const { incidentId } = useParams();
   const { t } = useTranslation();
-  const showNewTriageView = useBooleanFlagValue("new-triage-view", false);
 
   if (!incidentId) return;
 
@@ -662,22 +744,20 @@ const MapNavBar: FunctionComponent = () => {
         <FontAwesomeIcon icon={faMapLocationDot} />
         <span className="hidden xl:inline">{t("map")}</span>
       </NavLink>
-      {showNewTriageView && (
-        <div className="absolute top-full left-0 z-50 hidden min-w-52 overflow-hidden rounded-b-xl border-t border-border bg-bg text-sm whitespace-nowrap text-text shadow-lg group-hover:block [&_a]:text-inherit">
-          <NavLink
-            className={({ isActive }) =>
-              clsx(
-                "flex w-full items-center gap-2 px-4 py-2 capitalize",
-                isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
-              )
-            }
-            to={`/incident/${incidentId}/journal/messagemap`}
-          >
-            <FontAwesomeIcon icon={faMapLocationDot} />
-            <span>{t("divisionsNames.Karte.description")}</span>
-          </NavLink>
-        </div>
-      )}
+      <div className="absolute top-full left-0 z-50 hidden min-w-52 overflow-hidden rounded-b-xl border-t border-border bg-bg text-sm whitespace-nowrap text-text shadow-lg group-hover:block [&_a]:text-inherit">
+        <NavLink
+          className={({ isActive }) =>
+            clsx(
+              "flex w-full items-center gap-2 px-4 py-2 capitalize",
+              isActive ? "bg-primary text-white! hover:bg-primary" : "hover:bg-bg-subtle",
+            )
+          }
+          to={`/incident/${incidentId}/journal/messagemap`}
+        >
+          <FontAwesomeIcon icon={faMapLocationDot} />
+          <span>{t("divisionsNames.Karte.description")}</span>
+        </NavLink>
+      </div>
     </div>
   );
 };

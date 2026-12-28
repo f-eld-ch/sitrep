@@ -5,6 +5,7 @@ package inbound
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -12,6 +13,8 @@ import (
 
 	"github.com/f-eld-ch/sitrep/internal/core/domain/access"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/incident"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/kpi"
+	"github.com/f-eld-ch/sitrep/internal/core/domain/maptile"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/resource"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/schadenplatz"
 	"github.com/f-eld-ch/sitrep/internal/core/domain/shared"
@@ -98,7 +101,7 @@ type AccessService interface {
 type CreateIncidentResult struct {
 	IncidentID shared.IncidentID
 	ParentID   *shared.IncidentID
-	// LayerIDs are the layers requested by the caller (or the default layer).
+	// LayerIDs are the layers requested by the caller; none by default (the message map layer is separate).
 	LayerIDs []shared.LayerID
 	// MessageMapLayerID is the system-managed Nachrichtenkarte layer.
 	MessageMapLayerID shared.LayerID
@@ -189,21 +192,44 @@ type FeatureState struct {
 	Properties map[string]any
 	// MessageIDs are all messages that touched the feature, in first-linked order.
 	MessageIDs []shared.MessageID
-	// PlacedAt is when the feature first appeared on the map timeline; later changes do not move it.
+	// PlacedAt is when the feature first appeared on the map timeline. Later changes do not move it;
+	// a time the user gives a feature on the free map does, earlier or later.
 	PlacedAt time.Time
 }
 
 // FeatureChange says when a feature change takes effect on the map timeline.
 // Changes on the message map layer must carry a MessageID and take effect at that
 // message's time; changes on other layers may carry an explicit EffectiveAt (never in
-// the future). With neither, the change takes effect now.
+// the future), which is the feature's time: a move or restyle puts the placement there, earlier
+// or later (a removal or restore is only dated then). With neither, the change takes effect now.
 type FeatureChange struct {
 	MessageID   *shared.MessageID
 	EffectiveAt *time.Time
 }
 
+// BackfillResult is what BackfillReviewSummaries did.
+type BackfillResult struct {
+	// Recorded incidents got a review headline, Skipped ones had nothing to keep (imported), and
+	// Failed ones could not be worked out.
+	Recorded int
+	Skipped  int
+	Failed   int
+}
+
 // IncidentService is the driving port for incident lifecycle commands.
+//
+//nolint:interfacebloat // All methods operate on the Incident aggregate and belong together as a single port.
 type IncidentService interface {
+	// IncidentReview works out the review of the incident's messages as they are now, nil for an
+	// imported incident. The caller has to have checked that the actor may read the incident.
+	IncidentReview(ctx context.Context, id shared.IncidentID) (*kpi.Report, error)
+	// CompareIncident sets an incident's review headline against the other incidents the actor can
+	// read. The caller has to have checked that the actor may read the incident.
+	CompareIncident(ctx context.Context, id shared.IncidentID, current kpi.Summary) (kpi.Comparison, error)
+	// BackfillReviewSummaries keeps the review headline of the closed incidents that have none or an
+	// out of date one; with force, of all of them.
+	BackfillReviewSummaries(ctx context.Context, actor string, force bool) (BackfillResult, error)
+
 	CreateIncident(
 		ctx context.Context,
 		name string,
@@ -391,6 +417,29 @@ type TimelineService interface {
 	SchadenplaetzeAsOf(ctx context.Context, incidentID shared.IncidentID, asOf time.Time) ([]SchadenplatzState, error)
 }
 
+// TourCompletion is the newest version of a tour of the UI that a user has completed.
+type TourCompletion struct {
+	TourID      string
+	Version     int
+	CompletedAt time.Time
+}
+
+// TourService is the driving port for the tours of the UI a user has completed.
+type TourService interface {
+	// ListTourCompletions returns the tours the actor has completed, ordered by tour ID.
+	ListTourCompletions(ctx context.Context, actor identity.Actor) ([]TourCompletion, error)
+
+	// RecordTourCompletion records that the actor completed a version of a tour and returns the
+	// completion as stored. Completing the same or an older version again changes nothing and
+	// returns the recorded one.
+	RecordTourCompletion(
+		ctx context.Context,
+		tourID string,
+		version int,
+		actor identity.Actor,
+	) (TourCompletion, error)
+}
+
 // SchadenplatzState carries the command result for Schadenplatz write operations.
 type SchadenplatzState struct {
 	ID         shared.SchadenplatzID
@@ -567,6 +616,13 @@ type ResourceService interface {
 		at *time.Time,
 		actor identity.Actor,
 	) (ResourceState, error)
+	Rename(
+		ctx context.Context,
+		id shared.ResourceID,
+		name string,
+		at *time.Time,
+		actor identity.Actor,
+	) (ResourceState, error)
 	HandOver(
 		ctx context.Context,
 		predecessorID shared.ResourceID,
@@ -574,4 +630,280 @@ type ResourceService interface {
 		at *time.Time,
 		actor identity.Actor,
 	) (HandOverState, error)
+}
+
+// TileJSONState is the TileJSON of a tileset plus where its tiles come from.
+type TileJSONState struct {
+	TileJSON maptile.TileJSON
+	// Local is true when the tiles are served by this instance.
+	Local bool
+}
+
+// TileState is the outcome of a tile lookup.
+type TileState struct {
+	// Data is the gzip-compressed MVT. Empty when Redirect or Empty is set.
+	Data []byte
+	// ETag identifies the archive version (empty when Redirect is set).
+	ETag string
+	// Redirect is true when there is no local archive; the caller sends the
+	// client to RedirectURL.
+	Redirect    bool
+	RedirectURL string
+	// Empty is true when the local archive has no tile at the coordinate.
+	Empty bool
+}
+
+// TileService serves swisstopo vector tiles from a local archive when one exists
+// and describes the public swisstopo tiles otherwise.
+type TileService interface {
+	// TileJSON returns the TileJSON for ts. tileBaseURL is the absolute base URL
+	// of the tile endpoint (e.g. "https://host/api/v2/tiles"); it is used only for
+	// local tiles.
+	TileJSON(ctx context.Context, ts maptile.Tileset, tileBaseURL string) (TileJSONState, error)
+
+	// Tile returns one tile, a redirect to swisstopo, or an empty result.
+	Tile(ctx context.Context, ts maptile.Tileset, c maptile.Coord) (TileState, error)
+
+	// Refresh re-checks the local archives now. The updater calls it after each sync so that a
+	// downloaded archive is switched to (and logged) right away.
+	Refresh(ctx context.Context)
+
+	// LocalStatus opens every local archive and reports which tilesets are served locally. It
+	// never contacts swisstopo.
+	LocalStatus(ctx context.Context) []TilesetLocal
+
+	// ETag returns the current archive ETag without reading a tile, so a
+	// conditional request can be answered without a database lookup. It returns
+	// "" when there is no local archive.
+	ETag(ctx context.Context, ts maptile.Tileset) string
+}
+
+// ErrSyncInProgress is returned by TileSyncService.Sync when another sync is running.
+var ErrSyncInProgress = errors.New("tile sync already in progress")
+
+// SyncOutcome is what a sync did for one tileset.
+type SyncOutcome string
+
+const (
+	SyncUpToDate         SyncOutcome = "up_to_date"
+	SyncDownloaded       SyncOutcome = "downloaded"
+	SyncResumed          SyncOutcome = "resumed"
+	SyncSkippedDiskSpace SyncOutcome = "skipped_disk_space"
+	SyncFailed           SyncOutcome = "failed"
+)
+
+// TilesetSync is the result of syncing one tileset.
+type TilesetSync struct {
+	Tileset maptile.Tileset
+	Outcome SyncOutcome
+	// Bytes is the number of bytes downloaded in this run.
+	Bytes int64
+	// Err is set when Outcome is SyncFailed.
+	Err error
+}
+
+// SyncReport is the result of one sync over all tilesets.
+type SyncReport struct {
+	Tilesets []TilesetSync
+}
+
+// TilesetStatus compares the installed archive of a tileset with upstream.
+type TilesetStatus struct {
+	Tileset      maptile.Tileset
+	Installed    bool
+	LocalETag    string
+	LocalSize    int64
+	DownloadedAt time.Time
+	// RemoteETag is empty when upstream could not be reached (see RemoteErr).
+	RemoteETag string
+	RemoteSize int64
+	RemoteErr  string
+	UpToDate   bool
+	// PartSize is the size of a partial download, 0 when there is none.
+	PartSize int64
+}
+
+// PrunedFile is a file removed by Prune.
+type PrunedFile struct {
+	Path string
+	Size int64
+}
+
+// TileSyncService downloads and updates the local tile archives from swisstopo.
+type TileSyncService interface {
+	// Sync brings every tileset up to date, one at a time. It returns ErrSyncInProgress when
+	// another sync is running. A failure of one tileset does not stop the others; it is
+	// reported in the result.
+	Sync(ctx context.Context) (SyncReport, error)
+
+	// Status compares what is installed with what upstream offers.
+	Status(ctx context.Context) ([]TilesetStatus, error)
+
+	// Prune removes archives and partial downloads that are no longer needed.
+	Prune(ctx context.Context) ([]PrunedFile, error)
+}
+
+// TilesetLocal describes the local archive of one tileset, for the startup report.
+type TilesetLocal struct {
+	Tileset maptile.Tileset
+	// Ready is true when the archive exists and could be opened, so tiles are served locally.
+	Ready       bool
+	Size        int64
+	InstalledAt time.Time
+	// Err is set when an archive exists but cannot be used; tiles then fail instead of
+	// falling back, which is why it is worth reporting at startup.
+	Err error
+}
+
+// ExportOptions selects what an export contains.
+type ExportOptions struct {
+	// WithAttachments includes the files attached to messages.
+	WithAttachments bool
+}
+
+// ExportResult reports what an export wrote.
+type ExportResult struct {
+	Events int64
+	Blobs  int
+	// MissingBlobs counts attachments the events mention but whose file could not be found.
+	// They are not in the bundle.
+	MissingBlobs int
+}
+
+// TransferService is the driving port for exporting and importing incidents.
+type TransferService interface {
+	// ExportIncident writes the incident as a bundle to w. Access, existence and options are
+	// checked before the first byte is written, so a caller that streams to an HTTP response
+	// can still answer with an error status until then.
+	ExportIncident(
+		ctx context.Context,
+		id shared.IncidentID,
+		opts ExportOptions,
+		w io.Writer,
+		actor identity.Actor,
+	) (ExportResult, error)
+}
+
+// ImportMode says how an imported incident is placed on this server.
+type ImportMode string
+
+const (
+	// ImportVerbatim keeps every ID. Refused when the incident already exists here.
+	ImportVerbatim ImportMode = "VERBATIM"
+	// ImportCopy gives the incident and everything in it new IDs.
+	ImportCopy ImportMode = "COPY"
+)
+
+// ImportShiftKind selects how the times of an imported incident move.
+type ImportShiftKind string
+
+const (
+	ShiftNone  ImportShiftKind = "NONE"
+	ShiftToNow ImportShiftKind = "TO_NOW"
+	// ShiftToTime moves the newest entry to a given time.
+	ShiftToTime ImportShiftKind = "TO_TIME"
+)
+
+// ImportOptions are chosen when an import is confirmed.
+type ImportOptions struct {
+	Mode ImportMode
+	// Shift moves all times; it needs ImportCopy.
+	Shift ImportShiftKind
+	// ShiftTo is the time the newest entry moves to for ShiftToTime.
+	ShiftTo *time.Time
+	// WholeDays keeps the clock time across daylight saving: the shift is a whole number of days.
+	WholeDays bool
+	// ParentID links the imported incident under an existing one.
+	ParentID *shared.IncidentID
+}
+
+// ImportPreview is what reading an uploaded bundle found out.
+type ImportPreview struct {
+	SourceInstance      string
+	SitrepVersion       string
+	SourceIncidentID    uuid.UUID
+	IncidentName        string
+	ExportedAt          time.Time
+	FirstEventAt        time.Time
+	LastEventAt         time.Time
+	Events              int64
+	Messages            int
+	Layers              int
+	Features            int
+	Resources           int
+	Schadenplaetze      int
+	Attachments         int
+	AttachmentBytes     int64
+	IncludesAttachments bool
+	Unsupported         []string
+	Exists              bool
+	Signed              bool
+	// Signature is NONE, VERIFIED, UNVERIFIABLE or INVALID; see the import service.
+	Signature       string
+	Signer          string
+	SignerKeyID     string
+	SignatureReason string
+}
+
+// ImportStatus is what a client sees of an import.
+type ImportStatus struct {
+	ID            uuid.UUID
+	State         string
+	UploadedBytes int64
+	Preview       *ImportPreview
+	// ProcessedEvents and TotalEvents show the progress of a running import.
+	ProcessedEvents int64
+	TotalEvents     int64
+	IncidentID      *shared.IncidentID
+	// Finalized is true when the incident is complete, even if the import then failed while waiting
+	// for the read models. Only an import that is not finalized leaves a partial, invisible incident.
+	Finalized    bool
+	Warnings     []string
+	ErrorCode    string
+	ErrorMessage string
+}
+
+// ImportService is the driving port for importing incidents.
+type ImportService interface {
+	// BeginImport starts an upload and returns its ID.
+	BeginImport(ctx context.Context, actor identity.Actor) (ImportStatus, error)
+	// AppendImportChunk adds the next chunk of an upload and returns the new size. A chunk that
+	// does not continue the file fails with an error whose size field says where to resume.
+	AppendImportChunk(ctx context.Context, id uuid.UUID, offset int64, r io.Reader, actor identity.Actor) (int64, error)
+	// PreviewImport reads the whole uploaded bundle once and reports what it holds.
+	PreviewImport(ctx context.Context, id uuid.UUID, actor identity.Actor) (ImportStatus, error)
+	// ConfirmImport starts the import in the background; poll ImportStatus for progress.
+	ConfirmImport(ctx context.Context, id uuid.UUID, opts ImportOptions, actor identity.Actor) (ImportStatus, error)
+	GetImportStatus(ctx context.Context, id uuid.UUID, actor identity.Actor) (ImportStatus, error)
+	// DiscardImport removes the upload. An import that is running cannot be discarded.
+	DiscardImport(ctx context.Context, id uuid.UUID, actor identity.Actor) error
+}
+
+// PublicKey is a public signing key of this server, as published for others to verify with.
+type PublicKey struct {
+	KeyID     string
+	Algorithm string
+	// X is the raw public key, unpadded URL-safe base64 (the "x" member of an OKP JWK).
+	X string
+	// Active is true for the key that signs now; retired keys stay listed for verification.
+	Active bool
+}
+
+// InstanceKeyInfo describes the active signing key of this server.
+type InstanceKeyInfo struct {
+	PublicKey
+	CreatedAt time.Time
+	// Encrypted is false when the private key is stored in the clear because no encryption key is
+	// configured.
+	Encrypted bool
+}
+
+// InstanceKeyService is the driving port for the signing key of this server.
+type InstanceKeyService interface {
+	// PublicKeys lists the public keys, the active one first.
+	PublicKeys(ctx context.Context) ([]PublicKey, error)
+	// ActiveKey describes the key that signs.
+	ActiveKey(ctx context.Context) (InstanceKeyInfo, error)
+	// Sign signs message with the active key and returns the key's ID with the signature.
+	Sign(ctx context.Context, message []byte) (keyID string, signature []byte, err error)
 }

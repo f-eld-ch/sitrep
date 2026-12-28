@@ -339,6 +339,172 @@ type Message {
   author: String
 }
 
+"""How long a step took, over the messages that got through it."""
+type KpiDuration {
+  """How many messages the figures are based on."""
+  count: Int!
+  medianSeconds: Float!
+  """90 percent of the messages were at least this fast."""
+  p90Seconds: Float!
+  maxSeconds: Float!
+}
+
+"""How many messages took a time within a range."""
+type KpiBucket {
+  """Included."""
+  fromSeconds: Float!
+  """Excluded. Null for the last range, which has no upper end."""
+  toSeconds: Float
+  count: Int!
+}
+
+"""One key figure of an incident."""
+type KpiMetric {
+  """How many messages it applies to."""
+  total: Int!
+  """How many of those got through."""
+  completed: Int!
+  """Share of messages that got through, from 0 to 1. Null when none applied."""
+  ratio: Float
+  """How long it took the messages that got through. Null when none did."""
+  duration: KpiDuration
+  """
+  How many of them took which time, from shortest to longest range. Empty when none got through.
+  """
+  distribution: [KpiBucket!]!
+}
+
+"""The triage time of the triaged messages of one priority."""
+type ReviewPriorityGroup {
+  count: Int!
+  """Null when none of them has a triage time."""
+  duration: KpiDuration
+}
+
+"""How many messages a division was given, how many it acknowledged, and how long that took."""
+type ReviewDivision {
+  id: ID!
+  """The short name."""
+  name: String!
+  """The full name."""
+  description: String!
+  kind: DivisionKind!
+  """Triaged messages the division was given."""
+  assigned: Int!
+  """Of those, the ones it acknowledged. For the Nachrichtenkarte, acknowledging is drawing."""
+  acknowledged: Int!
+  """From the division being given the message to acknowledging it. Null when none did."""
+  duration: KpiDuration
+}
+
+"""How many messages had to be handled again. A message can be counted in several of them."""
+type ReviewRework {
+  total: Int!
+  """Sent back for more information."""
+  moreInfo: Int!
+  """Their triage was reset."""
+  reset: Int!
+  """Corrected after they had been triaged."""
+  correctedAfterTriage: Int!
+  """Messages with any of the above."""
+  reworked: Int!
+}
+
+"""One stretch of time on the load chart."""
+type ReviewLoadBucket {
+  start: DateTime!
+  """Messages entered in it."""
+  entered: Int!
+  """Messages that were still waiting for their first triage at its end."""
+  backlog: Int!
+}
+
+"""
+How many messages came in over time, and how many were waiting. It covers the time the messages
+were handled, from the first one being entered to the last entry or triage, not the time the
+incident was open.
+"""
+type ReviewLoad {
+  bucketSeconds: Int!
+  buckets: [ReviewLoadBucket!]!
+  peakEntered: Int!
+  peakEnteredAt: DateTime
+  peakBacklog: Int!
+  peakBacklogAt: DateTime
+}
+
+"""
+Where one value of an incident lies among the same value of the other incidents the caller can
+read: the closed ones that kept a review.
+"""
+type ReviewBenchmark {
+  """This incident's value, null when it has none (no message got that far)."""
+  value: Float
+  """How many other incidents have a value."""
+  peers: Int!
+  """Whether there are enough of them to compare with. Without, "betterThan" is null."""
+  sufficient: Boolean!
+  """The lowest value of the other incidents."""
+  lowest: Float!
+  """A quarter of the other incidents are at or below this."""
+  q1: Float!
+  median: Float!
+  """Three quarters of the other incidents are at or below this."""
+  q3: Float!
+  """The highest value of the other incidents."""
+  highest: Float!
+  """
+  The share of the other incidents this one beats, from 0 to 1: the faster one for a time, the
+  higher one for a share of messages. Null without a value or without enough other incidents.
+  """
+  betterThan: Float
+}
+
+"""How an incident's headline compares with the other incidents. Times are in seconds."""
+type ReviewComparison {
+  """The median time to triage."""
+  triageMedian: ReviewBenchmark!
+  """The share of messages that were triaged."""
+  triageRatio: ReviewBenchmark!
+  """The median time to draw."""
+  drawMedian: ReviewBenchmark!
+  """The share of the messages triaged to the Nachrichtenkarte that were drawn."""
+  drawRatio: ReviewBenchmark!
+}
+
+"""
+The review of an incident's messages, for the discussion after the operation. Computed from the
+messages' history: for a closed incident it is always the same, for an open one it is an interim
+status.
+"""
+type IncidentReview {
+  incidentId: ID!
+  """How this incident compares with the other ones. Worked out when asked for."""
+  comparison: ReviewComparison!
+  openedAt: DateTime!
+  """Null while the incident is open."""
+  closedAt: DateTime
+  """The messages the figures are based on."""
+  messageCount: Int!
+  """From a message being entered to it being triaged. Applies to every message."""
+  triage: KpiMetric!
+  """
+  From a message being triaged to the Nachrichtenkarte to it being drawn. Applies to the messages
+  triaged to the Nachrichtenkarte.
+  """
+  draw: KpiMetric!
+  triageHigh: ReviewPriorityGroup!
+  triageNormal: ReviewPriorityGroup!
+  """Every division of the incident, with the triaged messages it was given."""
+  divisions: [ReviewDivision!]!
+  """Triaged messages that no division was given."""
+  unassigned: Int!
+  rework: ReviewRework!
+  """How long after an event it was entered. Null when there are no messages."""
+  reportingLag: KpiDuration
+  load: ReviewLoad!
+}
+
 type Incident {
   id: ID!
   parentId: ID
@@ -358,12 +524,24 @@ type Incident {
   hasCasualtyRecords: Boolean!
   """All messages for this incident, newest first."""
   messages: [Message!]!
+  """
+  The review of this incident's messages, for the discussion after the operation. Null for an
+  imported incident, whose message history is not known.
+  """
+  review: IncidentReview
+  """
+  Whether a review has been worked out and kept for this incident. False for an open incident and
+  for an imported one, whose message history is not known. Cheap, unlike asking for the review.
+  """
+  hasReview: Boolean!
   """Whether the current user has write access to this incident."""
   canWrite: Boolean!
   """Whether the current user can close or reopen this incident."""
   canManage: Boolean!
   """Whether the current user can delete this incident (owner only)."""
   canDelete: Boolean!
+  """Whether the current user can export this incident as a bundle (owners and managers)."""
+  canExport: Boolean!
   """Whether the current user can manage access grants for this incident."""
   canManageAccess: Boolean!
   """Access mode of this incident."""
@@ -389,7 +567,7 @@ type Feature {
   """
   When the feature first appeared on the map timeline: the time of the message it was first drawn
   for, or the effective time on other layers. Later changes (moved, restyled, restored) do not
-  move it.
+  move it; a time given for the feature on another layer does, earlier or later.
   """
   placedAt: DateTime
 }
@@ -423,6 +601,13 @@ type Layer {
   """Revision counter; increments on every feature change. Use for change detection."""
   revision: Int!
   features: [Feature!]!
+}
+
+"""The newest version of a tour of the UI that the logged-in user has completed."""
+type TourCompletion {
+  tourId: ID!
+  version: Int!
+  completedAt: DateTime!
 }
 
 # ─── Queries ──────────────────────────────────────────────────────────────────
@@ -475,6 +660,9 @@ type Query {
 
   """Current default-access template applied to newly created incidents."""
   defaultAccess: DefaultAccess!
+
+  """The tours of the UI the logged-in user has completed, ordered by tour ID."""
+  tourCompletions: [TourCompletion!]!
 }
 
 # ─── Mutation inputs ──────────────────────────────────────────────────────────
@@ -482,8 +670,11 @@ type Query {
 """
 When a feature change takes effect on the map timeline.
 On the message map layer, messageId is required and the change takes effect at that message's
-time. On other layers, messageId is rejected and effectiveAt (never in the future) is optional;
+time. On other layers, messageId is rejected and effectiveAt (any time up to now) is optional;
 without it the change takes effect now.
+For modifyFeature the time given is the feature's time: its start moves there, earlier or later,
+and changes dated before it count from it (not for a feature drawn for a message, whose time is
+the message's). A removal or restore is only dated at the time given; it does not move the start.
 """
 input FeatureChangeInput {
   messageId: ID
@@ -510,7 +701,7 @@ input CreateIncidentInput {
   """Location display name; server creates the Location record."""
   location: String
   divisions: [DivisionInput!]!
-  """Map layers to create alongside the incident. Empty → one default layer."""
+  """Map layers to create alongside the incident. Empty → none: the message map layer always exists, any other layer is created on request."""
   layers: [LayerInput!]!
 }
 
@@ -727,6 +918,9 @@ type Mutation {
   """Correct the headcount of a resource."""
   updatePersonnelCount(id: ID!, count: Int!, at: DateTime): Resource!
 
+  """Correct the name of a resource. Applies to the whole history of the resource."""
+  renameResource(id: ID!, name: String!, at: DateTime): Resource!
+
   """Relieve a resource and deploy its successor in one atomic operation,
   transferring the task and deployment location to the successor."""
   handOver(id: ID!, successorId: ID!, at: DateTime): HandOverResult!
@@ -766,4 +960,136 @@ type Mutation {
   feature gone in between.
   """
   restoreFeature(id: ID!, change: FeatureChangeInput): Feature!
+
+  """
+  Record that the logged-in user completed a version of a tour of the UI, and return the
+  completion as stored: recording an older version than the one stored keeps and returns the
+  newer one. The version must be at least 1.
+  """
+  recordTourCompletion(tourId: ID!, version: Int!): TourCompletion!
+}
+
+# ─── Incident export and import ───────────────────────────────────────────────
+
+"""How an imported incident is placed on this server."""
+enum ImportMode {
+  """Keep every ID. Refused when the incident already exists here."""
+  VERBATIM
+  """Give the incident and everything in it new IDs."""
+  COPY
+}
+
+"""How the times of an imported copy move."""
+enum ImportShiftKind {
+  NONE
+  """Move the newest entry to now."""
+  TO_NOW
+  """Move the newest entry to a chosen time."""
+  TO_TIME
+}
+
+"""Where an import is in its life."""
+enum ImportState {
+  UPLOADING
+  UPLOADED
+  READY
+  IMPORTING
+  """Everything is written; the read models are catching up."""
+  PROJECTING
+  DONE
+  FAILED
+  INTERRUPTED
+}
+
+"""Whether and how the signature of an incident bundle was verified."""
+enum ImportSignature {
+  """Not signed."""
+  NONE
+  """Signed, and it matches the key the signing server publishes."""
+  VERIFIED
+  """Signed, but the signing server's key could not be fetched, so the signature was not checked."""
+  UNVERIFIABLE
+  """Signed, and the signature does not match. Such a bundle is refused before a preview exists."""
+  INVALID
+}
+
+"""What reading an uploaded incident bundle found out."""
+type IncidentImportPreview {
+  sourceInstance: String!
+  sitrepVersion: String!
+  sourceIncidentId: ID!
+  incidentName: String!
+  exportedAt: DateTime!
+  firstEventAt: DateTime!
+  lastEventAt: DateTime!
+  events: Int!
+  messages: Int!
+  layers: Int!
+  features: Int!
+  resources: Int!
+  schadenplaetze: Int!
+  attachments: Int!
+  attachmentBytes: Int!
+  includesAttachments: Boolean!
+  """Event types this server does not know; the import is refused while there are any."""
+  unsupported: [String!]!
+  """The incident already exists on this server."""
+  exists: Boolean!
+  """The bundle carries a signature, whether or not it could be verified."""
+  signed: Boolean!
+  """What is known about who signed it."""
+  signature: ImportSignature!
+  """The server that signed, as the bundle names it. Only trustworthy when signature is VERIFIED."""
+  signer: String!
+  """The ID (fingerprint) of the key that signed."""
+  signerKeyId: String!
+  """Why a signature could not be verified."""
+  signatureReason: String!
+}
+
+"""An incident import: an upload, then a preview, then a background job."""
+type IncidentImport {
+  id: ID!
+  state: ImportState!
+  uploadedBytes: Int!
+  preview: IncidentImportPreview
+  processedEvents: Int!
+  totalEvents: Int!
+  """Set once the import is done."""
+  incidentId: ID
+  """The incident is complete, even if the import then failed while waiting for the lists. Only an import that is not finalized leaves a partial, invisible incident."""
+  finalized: Boolean!
+  warnings: [String!]!
+  errorCode: String
+  errorMessage: String
+}
+
+input ConfirmIncidentImportInput {
+  mode: ImportMode!
+  """Only for COPY."""
+  shiftKind: ImportShiftKind
+  shiftTo: DateTime
+  """Keep clock times across daylight saving: the shift is a whole number of days."""
+  wholeDays: Boolean
+  """Link the imported incident under this one."""
+  parentId: ID
+}
+
+extend type Query {
+  """Progress and result of an import (system administrators)."""
+  incidentImportStatus(id: ID!): IncidentImport!
+}
+
+extend type Mutation {
+  """Start an upload. The file itself goes to PUT /api/v2/incidents/import/:id?offset=N in chunks."""
+  beginIncidentImport: IncidentImport!
+
+  """Read the whole uploaded bundle and report what it holds."""
+  previewIncidentImport(id: ID!): IncidentImport!
+
+  """Start importing in the background; poll incidentImportStatus."""
+  confirmIncidentImport(id: ID!, input: ConfirmIncidentImportInput!): IncidentImport!
+
+  """Remove an upload that was not imported."""
+  discardIncidentImport(id: ID!): ID!
 }
