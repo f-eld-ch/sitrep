@@ -172,8 +172,10 @@ These are known and accepted or planned; none is hidden. The fixable ones are tr
    only (no `includeSubDomains`, no `preload`).
 4. **Without a configured cookie key, a random key is generated at startup.** Sessions then end on
    restart and are not valid across replicas. Production setups set `cookie-key`. The server logs a
-   warning at startup when OIDC is configured without it, and the Helm chart refuses to render more
-   than one replica without `secrets.cookieKey`.
+   warning at startup when OIDC is configured without it. The Helm chart refuses to render more than
+   one replica unless `secrets.cookieKey` or `secrets.existingSecret` is set. With an existing Secret
+   the chart does not check that it holds a `cookie-key` entry (the reference is optional), so that
+   entry must be filled in, and the startup warning is what shows when it is missing.
 5. **Open-operational incidents give every authenticated user read, write and manage rights**, by
    design (see [RBAC](RBAC.md)). Operators who need stricter handling choose the restricted mode or
    a restricted default-access template.
