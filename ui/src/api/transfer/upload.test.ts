@@ -182,4 +182,18 @@ describe("downloadIncidentExport", () => {
       code: "NETWORK_ERROR",
     });
   });
+
+  it("raises NETWORK_ERROR when the connection breaks while the body is read", async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError("network error"));
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+
+    await expect(downloadIncidentExport("inc-1", true)).rejects.toMatchObject({
+      code: "NETWORK_ERROR",
+    });
+    expect(clicked).toEqual([]);
+  });
 });

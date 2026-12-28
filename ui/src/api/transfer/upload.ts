@@ -136,7 +136,14 @@ export async function downloadIncidentExport(
     throw errorForStatus({ status: response.status, body: { error: detail } });
   }
 
-  const blob = await response.blob();
+  // The headers are in, but the body can still break off on the way (a dropped connection).
+  let blob: Blob;
+  try {
+    blob = await response.blob();
+  } catch {
+    throw new ApiError("NETWORK_ERROR");
+  }
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
