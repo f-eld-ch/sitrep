@@ -46,6 +46,13 @@ func (w *lazyHeaderWriter) Write(p []byte) (int, error) {
 // streamed as it is produced, so memory stays flat however large the incident is.
 func exportIncident(transfers inbound.TransferService) echo.HandlerFunc {
 	return func(c *echo.Context) error {
+		// CSRF: the export writes an audit event and costs a full scan, and a GET navigation
+		// from another site carries the Lax session cookie. Requiring a custom header forces
+		// a preflight on cross-origin requests, so the UI fetches the bundle instead of linking it.
+		if c.Request().Header.Get("X-Sitrep-Upload") != "1" {
+			return c.JSON(http.StatusForbidden, map[string]string{"error": "missing X-Sitrep-Upload header"})
+		}
+
 		actor, err := identity.ActorFrom(c.Request().Context())
 		if err != nil {
 			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthenticated"})

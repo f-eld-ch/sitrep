@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useBooleanFlagValue } from "@openfeature/react-sdk";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { incidentExportUrl } from "api";
+import { downloadIncidentExport, isApiError } from "api";
 
 /**
  * Export section of the incident editor: downloads the incident as a bundle. Shown to people who
@@ -14,8 +14,22 @@ function IncidentExportSection({ incidentId }: { incidentId: string }) {
   // Incident export and import is being rolled out; remove the flag once it is released to everyone.
   const enabled = useBooleanFlagValue("incident-export-import", false);
   const [withAttachments, setWithAttachments] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   if (!enabled) return null;
+
+  const download = async () => {
+    setBusy(true);
+    setErrorCode(null);
+    try {
+      await downloadIncidentExport(incidentId, withAttachments);
+    } catch (e) {
+      setErrorCode(isApiError(e) ? e.code : "UNKNOWN");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div
@@ -33,16 +47,22 @@ function IncidentExportSection({ incidentId }: { incidentId: string }) {
         {t("incidentTransfer.exportAttachments")}
       </label>
       <p className="mb-3 text-xs text-fg-muted">{t("incidentTransfer.exportPrivacy")}</p>
-      {/* A plain link: the browser streams the download with the session cookie. */}
-      <a
-        href={incidentExportUrl(incidentId, withAttachments)}
-        download
-        className="inline-flex items-center gap-1.5 rounded border border-border bg-bg-subtle px-3 py-1 text-sm font-medium text-fg hover:bg-border"
+      {/* A button, not a link: the export is fetched with a CSRF header (see downloadIncidentExport). */}
+      <button
+        type="button"
+        onClick={download}
+        disabled={busy}
+        className="inline-flex items-center gap-1.5 rounded border border-border bg-bg-subtle px-3 py-1 text-sm font-medium text-fg hover:bg-border disabled:opacity-60"
         data-testid="export-download"
       >
         <FontAwesomeIcon icon={faDownload} />
         {t("incidentTransfer.exportDownload")}
-      </a>
+      </button>
+      {errorCode && (
+        <p className="mt-2 text-sm text-red-600" role="alert" data-testid="export-error">
+          {t(`errors.${errorCode}`)}
+        </p>
+      )}
     </div>
   );
 }

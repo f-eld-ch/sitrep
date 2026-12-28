@@ -7,4 +7,4 @@ export {
   useUploadImport,
 } from "./commands";
 export { useImportStatus } from "./queries";
-export { incidentExportUrl } from "./upload";
+export { downloadIncidentExport, incidentExportUrl } from "./upload";

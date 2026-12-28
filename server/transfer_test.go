@@ -40,9 +40,12 @@ func (f *fakeTransfer) ExportIncident(
 }
 
 func exportRequest(id, query string) *http.Request {
-	return httptest.NewRequestWithContext(
+	req := httptest.NewRequestWithContext(
 		context.Background(), http.MethodGet, "/api/v2/incidents/"+id+"/export"+query, nil,
 	)
+	req.Header.Set("X-Sitrep-Upload", "1")
+
+	return req
 }
 
 func serveExport(t *testing.T, f *fakeTransfer, req *http.Request) *httptest.ResponseRecorder {
@@ -69,6 +72,18 @@ func TestExportIncident_StreamsABundleWithDownloadHeaders(t *testing.T) {
 	assert.Contains(t, rec.Header().Get("Content-Disposition"), "incident-"+id+".sitrep")
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.True(t, f.got.WithAttachments)
+}
+
+func TestExportIncident_RequiresTheCSRFHeader(t *testing.T) {
+	f := &fakeTransfer{write: "bundle-bytes"}
+	req := exportRequest(uuid.NewString(), "?attachments=true")
+	req.Header.Del("X-Sitrep-Upload")
+
+	rec := serveExport(t, f, req)
+
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "bundle-bytes")
+	assert.False(t, f.got.WithAttachments, "the export must not run without the header")
 }
 
 func TestExportIncident_RejectsBadInput(t *testing.T) {

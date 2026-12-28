@@ -105,3 +105,45 @@ export async function uploadBundle(
 export function incidentExportUrl(incidentId: string, withAttachments: boolean): string {
   return `/api/v2/incidents/${incidentId}/export?attachments=${withAttachments}`;
 }
+
+/**
+ * Downloads an incident as a bundle and offers it to the user as a file.
+ *
+ * The export is fetched, not linked: the server only answers requests that carry the
+ * X-Sitrep-Upload header, which a page on another site cannot add to a navigation (CSRF).
+ */
+export async function downloadIncidentExport(
+  incidentId: string,
+  withAttachments: boolean,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(incidentExportUrl(incidentId, withAttachments), {
+      credentials: "same-origin",
+      headers: { "X-Sitrep-Upload": "1" },
+    });
+  } catch {
+    throw new ApiError("NETWORK_ERROR");
+  }
+
+  if (!response.ok) {
+    let detail: string | undefined;
+    try {
+      detail = ((await response.json()) as { error?: string }).error;
+    } catch {
+      // an empty or non-JSON error page from a proxy
+    }
+    throw errorForStatus({ status: response.status, body: { error: detail } });
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `incident-${incidentId}.sitrep`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // The download has started once click() returns; release the blob afterwards.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
