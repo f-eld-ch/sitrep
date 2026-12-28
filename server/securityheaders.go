@@ -90,7 +90,8 @@ func isJSONContentType(contentType string) bool {
 // Strict-Transport-Security when asked to. Only the UI document and JSON responses get a policy.
 // Attachments, exports and tiles are left alone: a policy on a PDF can stop the browser's own
 // viewer, and those responses already carry nosniff and a fixed content type. So is the GraphQL
-// playground, which cannot run under the page policy.
+// playground document, which cannot run under the page policy; the JSON the playground route
+// answers with (a 401, say) gets the data policy like any other.
 func securityHeadersMiddleware(opts securityHeaderOptions) echo.MiddlewareFunc {
 	hstsValue := "max-age=" + strconv.FormatInt(int64(hstsMaxAge/time.Second), 10)
 	page := pagePolicy(opts.plainHTTP)
@@ -109,10 +110,7 @@ func securityHeadersMiddleware(opts securityHeaderOptions) echo.MiddlewareFunc {
 					h.Set("Strict-Transport-Security", hstsValue)
 				}
 
-				// The route that matched, not the URL: without introspection there is no playground
-				// route, and the SPA fallback answers that URL with the UI document, which needs
-				// its policy.
-				if h.Get("Content-Security-Policy") != "" || c.Path() == playgroundPath {
+				if h.Get("Content-Security-Policy") != "" {
 					return
 				}
 
@@ -120,6 +118,13 @@ func securityHeadersMiddleware(opts securityHeaderOptions) echo.MiddlewareFunc {
 
 				switch {
 				case strings.HasPrefix(contentType, "text/html"):
+					// Only the playground document is exempt, and by the route that matched, not
+					// the URL: without introspection there is no playground route, and the SPA
+					// fallback answers that URL with the UI document, which needs its policy.
+					if c.Path() == playgroundPath {
+						return
+					}
+
 					h.Set("Content-Security-Policy", page)
 				case isJSONContentType(contentType):
 					h.Set("Content-Security-Policy", dataPolicy)

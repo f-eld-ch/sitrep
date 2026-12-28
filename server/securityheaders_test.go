@@ -228,3 +228,19 @@ func TestSecurityHeaders_GraphQLResponseJSONGetsTheDataPolicy(t *testing.T) {
 		})
 	}
 }
+
+// Only the playground document is exempt: the JSON its route answers with, a 401 for a missing
+// session for instance, gets the data policy.
+func TestSecurityHeaders_PlaygroundRouteJSONGetsTheDataPolicy(t *testing.T) {
+	e := echo.New()
+	e.Use(securityHeadersMiddleware(securityHeaderOptions{}))
+	e.GET(playgroundPath, func(c *echo.Context) error {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	})
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, playgroundPath, nil))
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, dataPolicy, rec.Header().Get("Content-Security-Policy"))
+}
