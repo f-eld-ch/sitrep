@@ -335,8 +335,8 @@
         "description": "Das Dashboard zeigt die Lage des Ereignisses auf einen Blick."
       },
       "messages": {
-        "title": "Wichtige Meldungen",
-        "description": "Hier stehen die triagierten Meldungen mit hoher Priorität. Wählen Sie eine aus, um sie vollständig anzuzeigen."
+        "title": "Schlüsselmeldungen",
+        "description": "Hier stehen die triagierten Schlüsselmeldungen. Wählen Sie eine aus, um sie vollständig anzuzeigen."
       },
       "map": {
         "title": "Lagebild",
@@ -364,7 +364,7 @@
       },
       "create": {
         "title": "Ereignis erstellen",
-        "description": "Hier eröffnen Sie ein neues Ereignis."
+        "description": "Hier erstellen Sie ein neues Ereignis."
       },
       "showClosed": {
         "title": "Geschlossene Ereignisse",
@@ -376,7 +376,7 @@
       },
       "actions": {
         "title": "Am Ereignis arbeiten",
-        "description": "«Eintreten» öffnet die Übersicht des Ereignisses. Je nach Ihren Rechten können Sie es hier auch bearbeiten oder schliessen."
+        "description": "«Eintreten» öffnet das Dashboard des Ereignisses. Je nach Ihren Rechten können Sie es hier auch bearbeiten oder schliessen."
       }
     }
   },

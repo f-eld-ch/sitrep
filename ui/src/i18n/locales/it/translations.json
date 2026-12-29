@@ -335,8 +335,8 @@
         "description": "Il dashboard mostra la situazione dell'incidente a colpo d'occhio."
       },
       "messages": {
-        "title": "Messaggi prioritari",
-        "description": "Qui trova i messaggi triati con priorità alta. Ne scelga uno per vederlo per intero."
+        "title": "Notizie chiave",
+        "description": "Qui trova le notizie chiave triate. Ne scelga una per vederla per intero."
       },
       "map": {
         "title": "Aggiornamento grafico",
@@ -364,7 +364,7 @@
       },
       "create": {
         "title": "Creare un incidente",
-        "description": "Qui apre un nuovo incidente."
+        "description": "Qui crea un nuovo incidente."
       },
       "showClosed": {
         "title": "Incidenti chiusi",
@@ -376,7 +376,7 @@
       },
       "actions": {
         "title": "Lavorare sull'incidente",
-        "description": "«Accedere» apre il quadro dell'incidente. In base ai Suoi diritti, qui può anche modificarlo o chiuderlo."
+        "description": "«Accedere» apre il dashboard dell'incidente. In base ai Suoi diritti, qui può anche modificarlo o chiuderlo."
       }
     }
   },
