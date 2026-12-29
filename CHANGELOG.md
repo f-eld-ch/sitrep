@@ -1,3 +1,33 @@
+## [unreleased]
+
+### ⛰️  Features
+
+- *(server)* Send the CSP as an HTTP header and add opt-in HSTS ([#2336](https://github.com/f-eld-ch/sitrep/issues/2336)) - ([532526c](https://github.com/f-eld-ch/sitrep/commit/532526c1d92f4c42187a3736c605b0a5e2a674e7))
+
+### 🐛 Bug Fixes
+
+- *(cli)* Warn when cookie-key is not set, document rate limiting ([#2338](https://github.com/f-eld-ch/sitrep/issues/2338)) - ([c138373](https://github.com/f-eld-ch/sitrep/commit/c1383733bd1b3c8c8234793186667e46ff7e7f2c))
+- *(deps)* Update node-gyp to 13 to pull in tar 8 ([#2332](https://github.com/f-eld-ch/sitrep/issues/2332)) - ([9a696a8](https://github.com/f-eld-ch/sitrep/commit/9a696a8e7996924c178e9d49c338181f73e09f3e))
+- *(export)* Report a broken download as a network error ([#2337](https://github.com/f-eld-ch/sitrep/issues/2337)) - ([5de0b09](https://github.com/f-eld-ch/sitrep/commit/5de0b09c263b04aade28c6bc09deafe082ee0e88))
+- *(export)* Require the CSRF header on incident export ([#2334](https://github.com/f-eld-ch/sitrep/issues/2334)) - ([ce40f19](https://github.com/f-eld-ch/sitrep/commit/ce40f19dd0f46df89a376be534f0ecaff72591ad))
+
+### 🧪 Testing
+
+- *(projection)* Wait for the checkpoint before stopping the projector ([#2333](https://github.com/f-eld-ch/sitrep/issues/2333)) - ([ecc1410](https://github.com/f-eld-ch/sitrep/commit/ecc14109f69ec2feb90ef59ffe0fb076896cbb5c))
+
+### ⚙️  Other
+
+- *(deps)* Bump react-i18next from 18.0.4 to 18.0.5 in /ui ([#2324](https://github.com/f-eld-ch/sitrep/issues/2324)) - ([45d361f](https://github.com/f-eld-ch/sitrep/commit/45d361f96f97150230ea2f70bab6cc96f6f3f6ff))
+- *(deps)* Bump github.com/jackc/pgx/v5 ([#2327](https://github.com/f-eld-ch/sitrep/issues/2327)) - ([c2a0700](https://github.com/f-eld-ch/sitrep/commit/c2a0700f027e2375fab549fdfba3db608423976f))
+- *(deps)* Bump react-map-gl from 8.1.3 to 8.2.0 in /ui ([#2322](https://github.com/f-eld-ch/sitrep/issues/2322)) - ([f1d279e](https://github.com/f-eld-ch/sitrep/commit/f1d279ecb14cd591d6fe9b9234969e50bb489324))
+- *(deps)* Bump i18next from 27.2.16 to 27.2.17 in /ui ([#2323](https://github.com/f-eld-ch/sitrep/issues/2323)) - ([5c56dc5](https://github.com/f-eld-ch/sitrep/commit/5c56dc50839e967cd35ba0ce71bffc35c87b7f3b))
+- *(deps)* Bump @uiw/react-md-editor from 4.2.7 to 4.2.8 in /ui ([#2321](https://github.com/f-eld-ch/sitrep/issues/2321)) - ([42d44af](https://github.com/f-eld-ch/sitrep/commit/42d44af8ebc51e94c33058a2e94a4137f55b81e3))
+- *(deps)* Bump github.com/zitadel/oidc/v3 from 3.55.1 to 3.56.0 ([#2319](https://github.com/f-eld-ch/sitrep/issues/2319)) - ([3e27ed9](https://github.com/f-eld-ch/sitrep/commit/3e27ed92412614c96f653b928cfb349eeae7c7a1))
+- *(scorecard)* Use the upstream actions in the Scorecard job ([#2335](https://github.com/f-eld-ch/sitrep/issues/2335)) - ([884ed2b](https://github.com/f-eld-ch/sitrep/commit/884ed2b3c7ba0f99908b66e4464555410abeb4d2))
+- Support the merge queue ([#2331](https://github.com/f-eld-ch/sitrep/issues/2331)) - ([e8f1c45](https://github.com/f-eld-ch/sitrep/commit/e8f1c45e458d2fac3e8c6eb80901d15c6a6b7839))
+- Use Chainguard postgres in compose files and integration tests ([#2330](https://github.com/f-eld-ch/sitrep/issues/2330)) - ([2b9755f](https://github.com/f-eld-ch/sitrep/commit/2b9755fc0781101e3662cf8c21862a2505d28db6))
+
+
 ## [26.12.5](https://github.com/f-eld-ch/sitrep/compare/v26.12.4..v26.12.5) - 2026-12-22
 
 ### ⛰️  Features
