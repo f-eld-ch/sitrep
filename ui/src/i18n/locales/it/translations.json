@@ -361,6 +361,32 @@
         "description": "Ogni scheda mostra mittente, destinatario, ora, priorità, stato di triage e contenuto di un messaggio. Sotto sono indicati i settori a cui è assegnato."
       }
     },
+    "map": {
+      "welcome": {
+        "title": "Aggiornamento grafico",
+        "description": "Nell'aggiornamento grafico disegna la situazione sulla carta. Scelga un oggetto per vedere i messaggi dell'oggetto."
+      },
+      "search": {
+        "title": "Ricerca",
+        "description": "Cerchi un luogo o delle coordinate. La carta si sposta direttamente lì."
+      },
+      "draw": {
+        "title": "Disegnare",
+        "description": "Disegni punti, linee e superfici sul livello attivo, poi assegni un simbolo all'oggetto."
+      },
+      "layers": {
+        "title": "Livelli",
+        "description": "Qui sceglie il livello su cui disegna, mostra o nasconde i livelli e aggiunge livelli WMS."
+      },
+      "style": {
+        "title": "Mappe",
+        "description": "Qui cambia la mappa di base, per esempio con la mappa satellitare."
+      },
+      "timeline": {
+        "title": "Momento nello svolgimento dell'intervento",
+        "description": "Trascini il cursore per vedere la carta in un momento precedente. È allora in sola lettura. «In diretta» torna al presente."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

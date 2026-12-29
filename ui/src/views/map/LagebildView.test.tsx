@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TourContext } from "components/tour";
 import LagebildView from "./LagebildView";
+import { mapTour } from "./tour";
 
 const mocks = vi.hoisted(() => ({
   featureMessageIds: { current: undefined as string[] | undefined },
@@ -87,6 +89,43 @@ const selectFeature = (featureId: string | undefined, sourceIncidentId?: string)
 };
 
 describe("LagebildView", () => {
+  describe("tour", () => {
+    const unregister = vi.fn();
+    const register = vi.fn(() => unregister);
+    const renderWithTour = () =>
+      render(
+        <TourContext.Provider value={{ tour: null, register, start: () => {} }}>
+          <LagebildView />
+        </TourContext.Provider>,
+      );
+    const reportDrawTools = (shown: boolean) => {
+      const onDrawToolsChange = mocks.mapProps.last?.onDrawToolsChange as (s: boolean) => void;
+
+      act(() => onDrawToolsChange(shown));
+    };
+
+    beforeEach(() => {
+      register.mockClear();
+      unregister.mockClear();
+    });
+
+    it("has no tour until the draw tools are on the map", () => {
+      renderWithTour();
+
+      expect(register).not.toHaveBeenCalled();
+    });
+
+    it("has its tour while the draw tools are on the map", () => {
+      renderWithTour();
+
+      reportDrawTools(true);
+      expect(register).toHaveBeenCalledWith(mapTour);
+
+      reportDrawTools(false);
+      expect(unregister).toHaveBeenCalled();
+    });
+  });
+
   describe("in an incident with sub-incidents", () => {
     it("looks the messages of a feature up in the incident that drew it", () => {
       render(<LagebildView />);

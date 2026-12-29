@@ -78,13 +78,14 @@ export function TimeControl() {
       ref={overlay}
       className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-2"
     >
-      <TimelineSlider
-        className="pointer-events-auto max-w-2xl"
-        asOf={asOf}
-        onAsOfChange={setAsOf}
-        start={start}
-        tickTimes={[...messageTimes, ...featureTimes]}
-      />
+      <div className="pointer-events-auto w-full max-w-2xl" data-tour="map-timeline">
+        <TimelineSlider
+          asOf={asOf}
+          onAsOfChange={setAsOf}
+          start={start}
+          tickTimes={[...messageTimes, ...featureTimes]}
+        />
+      </div>
     </div>
   );
 }

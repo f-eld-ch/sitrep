@@ -361,6 +361,32 @@
         "description": "Jede Karte zeigt Absender, Empfänger, Zeit, Priorität, Triage Status und Inhalt einer Meldung. Darunter stehen die Ressorts, denen sie zugewiesen ist."
       }
     },
+    "map": {
+      "welcome": {
+        "title": "Lagebild",
+        "description": "Im Lagebild zeichnen Sie die Lage auf der Karte. Wählen Sie ein Objekt aus, um die Meldungen zum Objekt anzuzeigen."
+      },
+      "search": {
+        "title": "Suche",
+        "description": "Suchen Sie einen Ort oder Koordinaten. Die Karte springt direkt dorthin."
+      },
+      "draw": {
+        "title": "Zeichnen",
+        "description": "Zeichnen Sie Punkte, Linien und Flächen auf den aktiven Layer und weisen Sie dem Objekt danach ein Symbol zu."
+      },
+      "layers": {
+        "title": "Layer",
+        "description": "Hier wählen Sie den Layer, auf den Sie zeichnen, blenden Layer ein oder aus und fügen WMS-Layer hinzu."
+      },
+      "style": {
+        "title": "Karten",
+        "description": "Hier wechseln Sie die Basiskarte, etwa zur Satellitenkarte."
+      },
+      "timeline": {
+        "title": "Zeitpunkt im Einsatzverlauf",
+        "description": "Ziehen Sie den Regler, um die Karte zu einem früheren Zeitpunkt anzuzeigen. Dann ist sie nur zum Ansehen. «Live» kehrt zur Gegenwart zurück."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

@@ -1597,3 +1597,17 @@ describe("the draw control's own configuration", () => {
     });
   });
 });
+
+describe("reporting the draw tools", () => {
+  it("tells the host whether the draw tools are on the map", () => {
+    const onDrawToolsChange = vi.fn();
+    renderMap({ onDrawToolsChange });
+    expect(onDrawToolsChange).toHaveBeenLastCalledWith(false);
+
+    dispatch({ type: "SET_DRAW", payload: { draw: fakeDraw() } });
+    expect(onDrawToolsChange).toHaveBeenLastCalledWith(true);
+
+    dispatch({ type: "SET_DRAW", payload: { draw: undefined } });
+    expect(onDrawToolsChange).toHaveBeenLastCalledWith(false);
+  });
+});

@@ -361,6 +361,32 @@
         "description": "Chaque carte indique l'expéditeur, le destinataire, l'heure, la priorité, le statut de triage et le contenu d'un message. En dessous figurent les domaines auxquels il est attribué."
       }
     },
+    "map": {
+      "welcome": {
+        "title": "Suivi dessiné",
+        "description": "Dans le suivi dessiné, vous dessinez la situation sur la carte. Choisissez un objet pour afficher les messages de l'objet."
+      },
+      "search": {
+        "title": "Recherche",
+        "description": "Recherchez un lieu ou des coordonnées. La carte s'y rend directement."
+      },
+      "draw": {
+        "title": "Dessiner",
+        "description": "Dessinez des points, des lignes et des surfaces sur le calque actif, puis attribuez un symbole à l'objet."
+      },
+      "layers": {
+        "title": "Calques",
+        "description": "Ici, vous choisissez le calque sur lequel vous dessinez, affichez ou masquez des calques et ajoutez des calques WMS."
+      },
+      "style": {
+        "title": "Cartes",
+        "description": "Ici, vous changez de carte de base, par exemple pour la carte satellite."
+      },
+      "timeline": {
+        "title": "Moment dans le déroulement de l'engagement",
+        "description": "Faites glisser le curseur pour afficher la carte à un moment antérieur. Elle est alors en lecture seule. « En direct » revient au présent."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

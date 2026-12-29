@@ -18,6 +18,9 @@ vi.mock("@mapbox/mapbox-gl-draw", () => ({
     constructor(options: unknown) {
       mocks.drawOptions.push(options);
     }
+    onAdd() {
+      return document.createElement("div");
+    }
   },
 }));
 
@@ -99,6 +102,13 @@ describe("DrawControl", () => {
     unmount();
 
     expect(dispatch).toHaveBeenLastCalledWith({ type: "SET_DRAW", payload: { draw: undefined } });
+  });
+
+  it("marks its buttons for the tours", () => {
+    render(tree({ activeLayer: "l1", ...handlers() }));
+    const draw = dispatch.mock.calls[0][0].payload.draw;
+
+    expect(draw.onAdd(fakeMap).dataset.tour).toBe("map-draw");
   });
 
   it("reports what is drawn on the layer that is active at that moment", () => {

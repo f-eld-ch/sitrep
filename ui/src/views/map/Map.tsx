@@ -151,6 +151,8 @@ interface MapViewOptions {
   onDrawingChange?: () => void;
   /** Called when the map's own timeline slider is moved; undefined is live. */
   onTimeChange?: (asOf: Date | undefined) => void;
+  /** Called with whether the draw tools are on the map, whenever that changes. */
+  onDrawToolsChange?: (shown: boolean) => void;
   /**
    * The kind of layer to show first. A read-only map showing it stays on it instead of cycling
    * through all layers. Without one, a map for drawing starts on a standard layer.
@@ -158,7 +160,22 @@ interface MapViewOptions {
   preferredLayerKind?: Layer["kind"];
 }
 
-function MapView({ embedded = false, readOnly = false, preferredLayerKind }: MapViewOptions) {
+/** Tells the host whether the draw tools are on the map. Renders nothing. */
+function DrawToolsReporter({ onChange }: { onChange: (shown: boolean) => void }) {
+  const { state } = useContext(LayerContext);
+  const shown = state.draw !== undefined;
+
+  useEffect(() => onChange(shown), [onChange, shown]);
+
+  return null;
+}
+
+function MapView({
+  embedded = false,
+  readOnly = false,
+  preferredLayerKind,
+  onDrawToolsChange,
+}: MapViewOptions) {
   const { selectedStyle: mapStyle } = useMapStyle();
   // The timeline replays the Nachrichtenkarte, so it ships with the operator view.
   const timelineEnabled = !embedded && !readOnly;
@@ -225,6 +242,7 @@ function MapView({ embedded = false, readOnly = false, preferredLayerKind }: Map
         {!readOnly && !embedded && <PendingFeaturesGuard />}
         {!readOnly && <DrawControlsLock />}
         {timelineEnabled && <TimeControl />}
+        {onDrawToolsChange && <DrawToolsReporter onChange={onDrawToolsChange} />}
       </MapClass>
     </div>
   );
