@@ -55,7 +55,7 @@ services:
         target: /var/lib/postgresql/data
         volume: {}
   dex:
-    image: docker.io/dexidp/dex:v2.46.1
+    image: cgr.dev/f-eld/dex:v2.46.1
     environment:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}

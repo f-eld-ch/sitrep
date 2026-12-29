@@ -18,7 +18,7 @@ services:
         published: "15432"
         protocol: tcp
   dex:
-    image: docker.io/dexidp/dex:latest
+    image: cgr.dev/f-eld/dex:latest
     environment:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
