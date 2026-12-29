@@ -335,8 +335,8 @@
         "description": "Le dashboard montre la situation de l'événement en un coup d'œil."
       },
       "messages": {
-        "title": "Messages prioritaires",
-        "description": "Vous trouvez ici les messages triés de priorité élevée. Choisissez-en un pour l'afficher en entier."
+        "title": "Renseignements-clés",
+        "description": "Vous trouvez ici les renseignements-clés triés. Choisissez-en un pour l'afficher en entier."
       },
       "map": {
         "title": "Suivi dessiné",
@@ -364,7 +364,7 @@
       },
       "create": {
         "title": "Créer un événement",
-        "description": "Ouvrez ici un nouvel événement."
+        "description": "Créez ici un nouvel événement."
       },
       "showClosed": {
         "title": "Événements fermés",
@@ -376,7 +376,7 @@
       },
       "actions": {
         "title": "Travailler sur l'événement",
-        "description": "« Entrer » ouvre l'aperçu de l'événement. Selon vos droits, vous pouvez aussi le modifier ou le fermer ici."
+        "description": "« Entrer » ouvre le dashboard de l'événement. Selon vos droits, vous pouvez aussi le modifier ou le fermer ici."
       }
     }
   },

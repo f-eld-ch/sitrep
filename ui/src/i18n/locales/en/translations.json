@@ -335,8 +335,8 @@
         "description": "The dashboard shows the situation of the incident at a glance."
       },
       "messages": {
-        "title": "High-priority messages",
-        "description": "Here are the triaged messages with high priority. Choose one to see it in full."
+        "title": "Key messages",
+        "description": "Here are the triaged key messages. Choose one to see it in full."
       },
       "map": {
         "title": "Situation map",
@@ -364,7 +364,7 @@
       },
       "create": {
         "title": "Create an incident",
-        "description": "Open a new incident here."
+        "description": "Create a new incident here."
       },
       "showClosed": {
         "title": "Closed incidents",
@@ -376,7 +376,7 @@
       },
       "actions": {
         "title": "Work on the incident",
-        "description": "\"Enter\" opens the incident's overview. Depending on your rights, you can also edit or close it here."
+        "description": "\"Enter\" opens the incident's dashboard. Depending on your rights, you can also edit or close it here."
       }
     }
   },
