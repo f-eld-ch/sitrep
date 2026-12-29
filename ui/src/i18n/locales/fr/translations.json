@@ -329,6 +329,24 @@
   "viewChangelog": "Afficher le journal des modifications",
   "documentation": "Documentation",
   "tour": {
+    "editor": {
+      "welcome": {
+        "title": "Éditeur",
+        "description": "Dans l'éditeur, vous saisissez les messages de l'événement."
+      },
+      "medium": {
+        "title": "Communication",
+        "description": "Choisissez comment le message a été transmis. Le formulaire s'adapte, par exemple avec le canal pour la radio."
+      },
+      "form": {
+        "title": "Saisir un message",
+        "description": "Saisissez l'expéditeur, le destinataire, l'heure et le contenu, avec des pièces jointes au besoin. L'heure reste sur maintenant tant que vous ne la modifiez pas."
+      },
+      "messages": {
+        "title": "Messages saisis",
+        "description": "Vous trouvez ici les messages saisis, le plus récent en haut. « Éditer » reprend dans le formulaire un message qui n'est pas encore trié."
+      }
+    },
     "journal": {
       "welcome": {
         "title": "Journal d'intervention",

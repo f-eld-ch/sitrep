@@ -329,6 +329,24 @@
   "viewChangelog": "Show changelog",
   "documentation": "Documentation",
   "tour": {
+    "editor": {
+      "welcome": {
+        "title": "Editor",
+        "description": "In the editor you record the messages of the incident."
+      },
+      "medium": {
+        "title": "Communication",
+        "description": "Choose how the message was passed on. The form adapts, for example with the channel for radio."
+      },
+      "form": {
+        "title": "Record a message",
+        "description": "Enter sender, receiver, time and content, with attachments if needed. The time stays at now until you change it."
+      },
+      "messages": {
+        "title": "Recorded messages",
+        "description": "Here are the recorded messages, newest first. \"Edit\" takes a message that is not yet triaged into the form."
+      }
+    },
     "journal": {
       "welcome": {
         "title": "Operation journal",

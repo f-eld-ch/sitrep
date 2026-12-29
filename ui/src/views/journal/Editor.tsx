@@ -28,6 +28,7 @@ import {
 import { IncidentContext } from "utils";
 import { MediumForm, RadioChannelDetailInput } from "./EditorForms";
 import { FormRow } from "./EditorForms/FormRow";
+import { EditorTour } from "./editorTour";
 import { default as List } from "./List";
 import { default as JournalMessage } from "./Message";
 import {
@@ -223,6 +224,7 @@ function Editor() {
 
   return (
     <EditorContext.Provider value={contextValue}>
+      {!incidentIsClosed && messagesResult.status === "ready" && <EditorTour />}
       <div className="flex flex-col gap-6 lg:flex-row">
         <div className="min-w-0 flex-1">
           <PageTitle level={1} className="mb-4">
@@ -481,7 +483,10 @@ function InputBox({
         </div>
       )}
 
-      <div className="mb-3 flex flex-col items-start xl:flex-row xl:gap-4">
+      <div
+        className="mb-3 flex flex-col items-start xl:flex-row xl:gap-4"
+        data-tour="editor-medium"
+      >
         <div className="mb-1 w-full xl:mb-0 xl:w-32 xl:shrink-0 xl:pt-1.5 xl:text-right">
           <label htmlFor={mediumId} className="text-sm font-bold capitalize">
             {t("mediumName")}
@@ -517,6 +522,7 @@ function InputBox({
           onSave();
         }}
         noValidate
+        data-tour="editor-form"
       >
         <MediumForm
           medium={state.media}

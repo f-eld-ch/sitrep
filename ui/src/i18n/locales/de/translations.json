@@ -329,6 +329,24 @@
   "viewChangelog": "Changelog anzeigen",
   "documentation": "Benutzerhandbuch",
   "tour": {
+    "editor": {
+      "welcome": {
+        "title": "Editor",
+        "description": "Im Editor erfassen Sie die Meldungen des Ereignisses."
+      },
+      "medium": {
+        "title": "Kommunikation",
+        "description": "Wählen Sie, wie die Meldung übermittelt wurde. Das Formular passt sich an, bei Funk etwa mit dem Kanal."
+      },
+      "form": {
+        "title": "Meldung erfassen",
+        "description": "Erfassen Sie Absender, Empfänger, Zeit und Inhalt, bei Bedarf mit Anhängen. Die Zeit steht auf jetzt, bis Sie sie ändern."
+      },
+      "messages": {
+        "title": "Erfasste Meldungen",
+        "description": "Hier stehen die erfassten Meldungen, die neueste zuoberst. Eine Meldung, die noch nicht triagiert ist, übernehmen Sie mit «bearbeiten» ins Formular."
+      }
+    },
     "journal": {
       "welcome": {
         "title": "Einsatzjournal",
