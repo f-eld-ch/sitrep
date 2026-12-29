@@ -4,7 +4,8 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import de from "../../i18n/locales/de/translations.json";
 import { ApiError } from "api";
-import { readyResult } from "api/testing/results";
+import { loadingResult, readyResult } from "api/testing/results";
+import { TourContext } from "components/tour";
 import { IncidentContext } from "utils";
 import {
   Medium,
@@ -15,6 +16,7 @@ import {
   type Message,
 } from "types";
 import Editor, { MessageEditorForm, type MessageEditorFormHandle } from "./Editor";
+import { editorTour } from "./editorTour";
 
 // The real locale file, so a missing translation fails the test.
 function lookup(key: string | string[]): string {
@@ -92,8 +94,12 @@ let createState: { loading: boolean; error: ApiError | undefined };
 function renderEditor({
   incident = null as Partial<Incident> | null,
   messages = [] as Message[],
+  loading = false,
+  register = vi.fn(() => vi.fn()),
 } = {}) {
-  api.useIncidentMessages.mockReturnValue(readyResult({ messages, incidentDivisions: [] }));
+  api.useIncidentMessages.mockReturnValue(
+    loading ? loadingResult() : readyResult({ messages, incidentDivisions: [] }),
+  );
   const router = createMemoryRouter(
     [
       {
@@ -113,7 +119,11 @@ function renderEditor({
     ],
     { initialEntries: ["/incident/i1/journal/edit"] },
   );
-  render(<RouterProvider router={router} />);
+  render(
+    <TourContext.Provider value={{ tour: null, register, start: () => {} }}>
+      <RouterProvider router={router} />
+    </TourContext.Provider>,
+  );
   return router;
 }
 
@@ -484,6 +494,35 @@ describe("Editor", () => {
     fireEvent.click(screen.getByRole("button", { name: t("close") }));
 
     expect(await screen.findByText("message list page")).toBeInTheDocument();
+  });
+
+  describe("tour", () => {
+    it("has every element its tour points at, also without messages", () => {
+      renderEditor();
+      const targets = editorTour.steps.flatMap((step) => (step.target ? [step.target] : []));
+      const missing = targets.filter(
+        (target) => !document.querySelector(`[data-tour="${target}"]`),
+      );
+      expect(missing).toEqual([]);
+    });
+
+    it("has its tour once the messages are loaded", () => {
+      const register = vi.fn(() => vi.fn());
+      renderEditor({ register });
+      expect(register).toHaveBeenCalledWith(editorTour);
+    });
+
+    it("has no tour while the messages load", () => {
+      const register = vi.fn(() => vi.fn());
+      renderEditor({ loading: true, register });
+      expect(register).not.toHaveBeenCalled();
+    });
+
+    it("has no tour on a closed incident, which has no form", () => {
+      const register = vi.fn(() => vi.fn());
+      renderEditor({ incident: { closedAt: new Date() }, register });
+      expect(register).not.toHaveBeenCalled();
+    });
   });
 });
 
