@@ -329,6 +329,20 @@
   "viewChangelog": "Changelog anzeigen",
   "documentation": "Benutzerhandbuch",
   "tour": {
+    "journal": {
+      "welcome": {
+        "title": "Einsatzjournal",
+        "description": "Das Einsatzjournal zeigt alle Meldungen des Ereignisses, die neueste zuoberst."
+      },
+      "filters": {
+        "title": "Filter",
+        "description": "Hier filtern Sie die Meldungen nach Triage Status, Priorität und Ressort."
+      },
+      "message": {
+        "title": "Eine Meldung",
+        "description": "Jede Karte zeigt Absender, Empfänger, Zeit, Priorität, Triage Status und Inhalt einer Meldung. Darunter stehen die Ressorts, denen sie zugewiesen ist."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

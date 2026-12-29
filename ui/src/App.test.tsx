@@ -71,7 +71,7 @@ vi.mock("views/incident", () => ({
   AccessPage: () => <p>incident access</p>,
 }));
 vi.mock("views/journal", () => ({
-  List: () => <p>journal messages</p>,
+  JournalPage: () => <p>journal messages</p>,
   TriageView: () => <p>journal triage</p>,
 }));
 vi.mock("views/journal/Editor", () => ({ default: () => <p>journal editor</p> }));

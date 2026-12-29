@@ -21,7 +21,7 @@ import {
   Import as IncidentImport,
   AccessPage as IncidentAccessPage,
 } from "views/incident";
-import { List as JournalMessageList, TriageView as JournalTriageView } from "views/journal";
+import { JournalPage, TriageView as JournalTriageView } from "views/journal";
 const JournalEditor = lazy(() => import("views/journal/Editor"));
 const JournalMessageMapView = lazy(() => import("views/journal/MessageMapView"));
 import { Layout, LayoutMarginLess } from "views/Layout";
@@ -198,7 +198,7 @@ const router = createBrowserRouter([
                     path: "messages",
                     element: (
                       <Layout>
-                        <JournalMessageList showControls={false} autoScroll={true} />
+                        <JournalPage />
                       </Layout>
                     ),
                   },

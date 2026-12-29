@@ -329,6 +329,20 @@
   "viewChangelog": "Show changelog",
   "documentation": "Documentation",
   "tour": {
+    "journal": {
+      "welcome": {
+        "title": "Operation journal",
+        "description": "The operation journal shows all messages of the incident, newest first."
+      },
+      "filters": {
+        "title": "Filter",
+        "description": "Filter the messages here by triage status, priority and division."
+      },
+      "message": {
+        "title": "A message",
+        "description": "Each card shows a message's sender, receiver, time, priority, triage status and content. Below are the divisions it is assigned to."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

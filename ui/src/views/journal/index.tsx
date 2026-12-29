@@ -1,4 +1,5 @@
 export { default as List } from "./List";
+export { default as JournalPage } from "./JournalPage";
 export { default as Message } from "./Message";
 export { MessageStack } from "./MessageStack";
 export { FilterableMessageStack } from "./FilterableMessageStack";

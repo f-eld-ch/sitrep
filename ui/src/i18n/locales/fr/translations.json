@@ -329,6 +329,20 @@
   "viewChangelog": "Afficher le journal des modifications",
   "documentation": "Documentation",
   "tour": {
+    "journal": {
+      "welcome": {
+        "title": "Journal d'intervention",
+        "description": "Le journal d'intervention montre tous les messages de l'événement, le plus récent en haut."
+      },
+      "filters": {
+        "title": "Filtre",
+        "description": "Filtrez ici les messages par statut de triage, priorité et domaine."
+      },
+      "message": {
+        "title": "Un message",
+        "description": "Chaque carte indique l'expéditeur, le destinataire, l'heure, la priorité, le statut de triage et le contenu d'un message. En dessous figurent les domaines auxquels il est attribué."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

@@ -3,7 +3,13 @@ import { renderHook } from "@testing-library/react";
 import { Medium, PriorityStatus, TriageStatus } from "types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { graphQlError } from "../testing/mutations";
-import { useIncidentMessages, useJournalMessages, useMessageForTriage } from "./queries";
+import { GET_INCIDENT_MESSAGES } from "./documents";
+import {
+  useHasIncidentMessages,
+  useIncidentMessages,
+  useJournalMessages,
+  useMessageForTriage,
+} from "./queries";
 import { ApiError } from "../errors";
 
 vi.mock("@apollo/client/react", () => ({ useQuery: vi.fn() }));
@@ -189,6 +195,37 @@ describe("useJournalMessages", () => {
       variables: { incidentId: "inc-1" },
       pollInterval: 5000,
     });
+  });
+});
+
+describe("useHasIncidentMessages", () => {
+  it.each([
+    [true, "messages", { incident: { id: "inc-1", divisions: [], messages: [wireMessage] } }],
+    [false, "no messages", { incident: { id: "inc-1", divisions: [], messages: [] } }],
+    [false, "no incident", { incident: null }],
+    [false, "nothing loaded yet", undefined],
+  ])("is %s with %s", (expected, _, data) => {
+    mockQuery({ data });
+    const { result } = renderHook(() => useHasIncidentMessages("inc-1"));
+
+    expect(result.current).toBe(expected);
+  });
+
+  it("reads the query of the messages without polling", () => {
+    mockQuery({ data: undefined });
+    renderHook(() => useHasIncidentMessages("inc-1"));
+
+    const options = vi.mocked(useQuery).mock.calls[0]![1];
+    expect(vi.mocked(useQuery).mock.calls[0]![0]).toBe(GET_INCIDENT_MESSAGES);
+    expect(options).toMatchObject({ variables: { incidentId: "inc-1" }, skip: false });
+    expect(options).not.toHaveProperty("pollInterval");
+  });
+
+  it("asks for nothing without an incident", () => {
+    mockQuery({ data: undefined });
+    renderHook(() => useHasIncidentMessages(""));
+
+    expect(vi.mocked(useQuery).mock.calls[0]![1]).toMatchObject({ skip: true });
   });
 });
 

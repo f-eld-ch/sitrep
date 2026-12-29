@@ -329,6 +329,20 @@
   "viewChangelog": "Mostra il log delle modifiche",
   "documentation": "Documentazione",
   "tour": {
+    "journal": {
+      "welcome": {
+        "title": "Giornale d'intervento",
+        "description": "Il giornale d'intervento mostra tutti i messaggi dell'incidente, il più recente in alto."
+      },
+      "filters": {
+        "title": "Filtri",
+        "description": "Qui filtra i messaggi per stato di triage, priorità e settore."
+      },
+      "message": {
+        "title": "Un messaggio",
+        "description": "Ogni scheda mostra mittente, destinatario, ora, priorità, stato di triage e contenuto di un messaggio. Sotto sono indicati i settori a cui è assegnato."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

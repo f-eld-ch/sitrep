@@ -60,6 +60,19 @@ export function useIncidentMessages(
   };
 }
 
+/**
+ * Whether the incident has messages, without converting them. Reads the query of
+ * useIncidentMessages and does not poll: it follows what other reads of it fetch.
+ */
+export function useHasIncidentMessages(incidentId: string): boolean {
+  const { data } = useQuery(GET_INCIDENT_MESSAGES, {
+    variables: { incidentId },
+    skip: !incidentId,
+  });
+
+  return (data?.incident?.messages.length ?? 0) > 0;
+}
+
 /** @deprecated use useIncidentMessages */
 export function useJournalMessages(incidentId: string): QueryResult<IncidentMessagesData> {
   return useIncidentMessages(incidentId);
