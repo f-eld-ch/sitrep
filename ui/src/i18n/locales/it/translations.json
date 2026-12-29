@@ -361,6 +361,32 @@
         "description": "Ogni scheda mostra mittente, destinatario, ora, priorità, stato di triage e contenuto di un messaggio. Sotto sono indicati i settori a cui è assegnato."
       }
     },
+    "triage": {
+      "welcome": {
+        "title": "Triage",
+        "description": "Nel triage elabora i messaggi in arrivo: assegna i settori, registra persone e mezzi."
+      },
+      "messages": {
+        "title": "Messaggi",
+        "description": "Qui trova i messaggi dell'incidente. Il più vecchio non ancora sottoposto a triage è già selezionato."
+      },
+      "filters": {
+        "title": "Filtri",
+        "description": "Mostri solo i messaggi senza triage o solo le notizie chiave."
+      },
+      "steps": {
+        "title": "Passi",
+        "description": "Il triage passa passo per passo per Messaggio, Flusso dei messaggi, Persone e Mezzi. Qui vede a quale passo si trova."
+      },
+      "actions": {
+        "title": "Concludere",
+        "description": "«Avanti» porta al passo successivo; nell'ultimo conclude con «Completare il triage». «Ha bisogno di più informazioni» segna il messaggio quando mancano indicazioni per il triage. «Modulo di notifica» stampa il messaggio."
+      },
+      "keys": {
+        "title": "Scorciatoie da tastiera",
+        "description": "Con la tastiera è più veloce. Qui trova le scorciatoie da tastiera."
+      }
+    },
     "map": {
       "welcome": {
         "title": "Aggiornamento grafico",

@@ -361,6 +361,32 @@
         "description": "Each card shows a message's sender, receiver, time, priority, triage status and content. Below are the divisions it is assigned to."
       }
     },
+    "triage": {
+      "welcome": {
+        "title": "Triage",
+        "description": "In the triage you work through the incoming messages: assign divisions, record people and resources."
+      },
+      "messages": {
+        "title": "Messages",
+        "description": "Here are the messages of the incident. The oldest one not triaged yet is already selected."
+      },
+      "filters": {
+        "title": "Filter",
+        "description": "Show only untriaged messages or only key messages."
+      },
+      "steps": {
+        "title": "Steps",
+        "description": "The triage leads step by step through Message, reporting flow, People and Resources. Here you see which step you are at."
+      },
+      "actions": {
+        "title": "Finish",
+        "description": "\"Next\" takes you to the next step; in the last one you finish with \"Complete triage\". \"Needs more information\" marks the message when details for the triage are missing. \"message sheet\" prints the message."
+      },
+      "keys": {
+        "title": "Keyboard shortcuts",
+        "description": "The keyboard is faster. Here you find the keyboard shortcuts."
+      }
+    },
     "map": {
       "welcome": {
         "title": "Situation map",

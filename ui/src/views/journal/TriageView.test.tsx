@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { forwardRef, useImperativeHandle, type ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "api/errors";
+import { TourContext } from "components/tour";
 import { errorResult, loadingResult, readyResult } from "api/testing/results";
 import type { IncidentResourcesData, MessageForTriageData } from "api";
 import { PriorityStatus, TriageStatus, type Message } from "types";
@@ -17,6 +18,7 @@ import {
   testLanguage,
 } from "./triageTestKit";
 import TriageView from "./TriageView";
+import { triageTour } from "./triageTour";
 
 const h = vi.hoisted(() => ({
   messages: undefined as unknown,
@@ -175,6 +177,64 @@ beforeEach(() => {
   setMessages(message("m1"));
   setResources();
   setForTriage();
+});
+
+describe("TriageView tour", () => {
+  const register = vi.fn(() => vi.fn());
+  const renderWithTour = (closed = false) =>
+    render(
+      <TourContext.Provider value={{ tour: null, register, start: () => {} }}>
+        <Providers closed={closed}>
+          <TriageView />
+        </Providers>
+      </TourContext.Provider>,
+    );
+  const setWideScreen = (wide: boolean) => vi.stubGlobal("matchMedia", () => ({ matches: wide }));
+
+  beforeEach(() => {
+    setWideScreen(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("has the elements of the triage its tour points at", () => {
+    renderWithTour();
+    // The message list and its filters are checked in the test of FilterableMessageStack.
+    const targets = triageTour.steps.flatMap((step) =>
+      step.target && !step.target.startsWith("message-stack") ? [step.target] : [],
+    );
+    const missing = targets.filter((target) => !document.querySelector(`[data-tour="${target}"]`));
+
+    expect(missing).toEqual([]);
+  });
+
+  it("has its tour while a message is being triaged", () => {
+    renderWithTour();
+
+    expect(register).toHaveBeenCalledWith(triageTour);
+  });
+
+  it("has no tour on a narrow screen", () => {
+    setWideScreen(false);
+    renderWithTour();
+
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it("has no tour when no message is left to triage", () => {
+    setMessages(message("m1", { triageId: TriageStatus.Triaged }));
+    renderWithTour();
+
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it("has no tour on a closed incident", () => {
+    renderWithTour(true);
+
+    expect(register).not.toHaveBeenCalled();
+  });
 });
 
 describe("TriageView list states", () => {

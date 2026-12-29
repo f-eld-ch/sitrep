@@ -3,6 +3,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Medium, PriorityStatus, TriageStatus, type Message } from "types";
 import { FilterableMessageStack } from "./FilterableMessageStack";
+import { triageTour } from "./triageTour";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 // The real stack observes scrolling; only the rows it was given matter here.
@@ -132,5 +133,20 @@ describe("FilterableMessageStack focus", () => {
 
       expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
     });
+  });
+});
+
+describe("FilterableMessageStack tour", () => {
+  it("has the elements the triage tour points at in it", () => {
+    render(
+      <FilterableMessageStack messages={MESSAGES} effectiveId={undefined} onSelect={() => {}} />,
+    );
+    const targets = triageTour.steps.flatMap((step) =>
+      step.target?.startsWith("message-stack") ? [step.target] : [],
+    );
+    const missing = targets.filter((target) => !document.querySelector(`[data-tour="${target}"]`));
+
+    expect(targets).not.toEqual([]);
+    expect(missing).toEqual([]);
   });
 });

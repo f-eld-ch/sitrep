@@ -75,6 +75,7 @@ import { default as JournalMessage, PrintSheetAction } from "./Message";
 import { buildMessageList } from "./listUtils";
 import { FilterableMessageStack } from "./FilterableMessageStack";
 import { TriageCanvas, TriageSaved } from "./TriageCanvas";
+import { TriageTour } from "./triageTour";
 import { IncidentContext } from "utils";
 import { divisionLongLabel } from "utils/divisionLabel";
 import { schadenplatzLabel } from "utils/schadenplatz";
@@ -82,6 +83,9 @@ import { useBabsIcons } from "components/babs/useBabsIcons";
 import { BabsIcon, BabsIconProvider } from "@f-eld-ch/babs-react";
 
 export type InitialStrategy = "oldest-pending" | "newest" | "none";
+
+/** Wide enough to show the message list and the triage side by side. */
+const WIDE_SCREEN = "(min-width: 1024px)";
 
 type StepDef = { key: string; label: string };
 
@@ -97,6 +101,7 @@ function Stepper({
   return (
     <nav
       aria-label="steps"
+      data-tour="triage-steps"
       className="scrollbar-none flex shrink-0 flex-col items-center border-r border-border px-3 py-4 lg:w-full lg:flex-row lg:items-center lg:gap-1 lg:overflow-x-auto lg:border-r-0 lg:px-5 lg:py-3"
     >
       {steps.map((step, idx) => {
@@ -855,7 +860,10 @@ function PanelForm(props: { message: Message; incidentId: string; onSaved: () =>
         </div>
 
         {/* Footer: back / next / triage actions */}
-        <footer className="flex shrink-0 items-center gap-2 border-t border-border px-5 py-4">
+        <footer
+          className="flex shrink-0 items-center gap-2 border-t border-border px-5 py-4"
+          data-tour="triage-actions"
+        >
           {safeIndex > 0 && (
             <Button
               type="button"
@@ -1010,7 +1018,7 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
           id === undefined &&
           selectedId === undefined &&
           autoLockedId !== undefined &&
-          !window.matchMedia("(min-width: 1024px)").matches
+          !window.matchMedia(WIDE_SCREEN).matches
         ) {
           setSelectedId(autoLockedId);
         } else {
@@ -1069,9 +1077,18 @@ function TriageView({ filters, initialStrategy = "oldest-pending" }: TriageViewP
   const nextPendingMessage = messages.find((m) => m.id === nextPendingId);
 
   const selectedMessage = messages.find((m) => m.id === effectiveId);
+  // The tour points at the list and at the steps of a message being triaged, side by side.
+  const showsTour =
+    !incidentIsClosed &&
+    savedId === undefined &&
+    !caughtUp &&
+    (selectedMessage?.triageId === TriageStatus.Pending ||
+      selectedMessage?.triageId === TriageStatus.Reset) &&
+    (window.matchMedia?.(WIDE_SCREEN).matches ?? false);
 
   return (
     <div className="mt-[2.75rem] flex grow overflow-hidden bg-bg">
+      {showsTour && <TriageTour />}
       {/* Stack: full-width on mobile when nothing selected, sidebar on desktop */}
       <FilterableMessageStack
         messages={messages}

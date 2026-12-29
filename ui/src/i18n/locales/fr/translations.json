@@ -361,6 +361,32 @@
         "description": "Chaque carte indique l'expéditeur, le destinataire, l'heure, la priorité, le statut de triage et le contenu d'un message. En dessous figurent les domaines auxquels il est attribué."
       }
     },
+    "triage": {
+      "welcome": {
+        "title": "Triage",
+        "description": "Dans le triage, vous traitez les messages reçus : attribuer des domaines, saisir les personnes et les moyens."
+      },
+      "messages": {
+        "title": "Messages",
+        "description": "Vous trouvez ici les messages de l'événement. Le plus ancien qui n'est pas encore trié est déjà sélectionné."
+      },
+      "filters": {
+        "title": "Filtre",
+        "description": "Affichez seulement les messages non triés ou seulement les renseignements-clés."
+      },
+      "steps": {
+        "title": "Étapes",
+        "description": "Le triage passe étape par étape par Message, Flux du message, Personnes et Moyens. Vous voyez ici à quelle étape vous êtes."
+      },
+      "actions": {
+        "title": "Terminer",
+        "description": "« Suivant » mène à l'étape suivante ; à la dernière, vous terminez avec « Terminer le triage ». « Besoin de plus d'informations » marque le message lorsqu'il manque des indications pour le triage. « Feuille de message » imprime le message."
+      },
+      "keys": {
+        "title": "Raccourcis clavier",
+        "description": "Avec le clavier, c'est plus rapide. Vous trouvez ici les raccourcis clavier."
+      }
+    },
     "map": {
       "welcome": {
         "title": "Suivi dessiné",
