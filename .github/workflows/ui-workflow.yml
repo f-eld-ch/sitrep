@@ -27,7 +27,7 @@ jobs:
         with: 
           fetch-depth: 0
       
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: chainguard-actions/actions-setup-node@e48c216084bced86b5920cab79ca959830ec540e # v7.2.0
         with:
           node-version-file: ".nvmrc"
           cache: yarn
