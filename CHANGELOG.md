@@ -10,6 +10,7 @@
 - *(deps)* Update node-gyp to 13 to pull in tar 8 ([#2332](https://github.com/f-eld-ch/sitrep/issues/2332)) - ([9a696a8](https://github.com/f-eld-ch/sitrep/commit/9a696a8e7996924c178e9d49c338181f73e09f3e))
 - *(export)* Report a broken download as a network error ([#2337](https://github.com/f-eld-ch/sitrep/issues/2337)) - ([5de0b09](https://github.com/f-eld-ch/sitrep/commit/5de0b09c263b04aade28c6bc09deafe082ee0e88))
 - *(export)* Require the CSRF header on incident export ([#2334](https://github.com/f-eld-ch/sitrep/issues/2334)) - ([ce40f19](https://github.com/f-eld-ch/sitrep/commit/ce40f19dd0f46df89a376be534f0ecaff72591ad))
+- *(tour)* Use the established terminology in the tour texts ([#2340](https://github.com/f-eld-ch/sitrep/issues/2340)) - ([f3c88b5](https://github.com/f-eld-ch/sitrep/commit/f3c88b5f9b9bb52a5cce2d880d5c1ba167b87dda))
 
 ### 🧪 Testing
 
