@@ -361,6 +361,32 @@
         "description": "Jede Karte zeigt Absender, Empfänger, Zeit, Priorität, Triage Status und Inhalt einer Meldung. Darunter stehen die Ressorts, denen sie zugewiesen ist."
       }
     },
+    "triage": {
+      "welcome": {
+        "title": "Triage",
+        "description": "In der Triage arbeiten Sie die eingegangenen Meldungen ab: Ressorts zuweisen, Personen und Mittel erfassen."
+      },
+      "messages": {
+        "title": "Meldungen",
+        "description": "Hier stehen die Meldungen des Ereignisses. Die älteste noch nicht triagierte ist bereits ausgewählt."
+      },
+      "filters": {
+        "title": "Filter",
+        "description": "Zeigen Sie nur nicht triagierte Meldungen oder nur Schlüsselmeldungen an."
+      },
+      "steps": {
+        "title": "Schritte",
+        "description": "Die Triage führt Schritt für Schritt durch Meldung, Meldefluss, Personen und Mittel. Hier sehen Sie, bei welchem Schritt Sie sind."
+      },
+      "actions": {
+        "title": "Abschliessen",
+        "description": "«Weiter» führt zum nächsten Schritt, im letzten schliessen Sie mit «Triage abschliessen» ab. «Benötigt mehr Informationen» markiert die Meldung, wenn für die Triage Angaben fehlen. «Meldezettel» druckt die Meldung."
+      },
+      "keys": {
+        "title": "Tastenkombinationen",
+        "description": "Mit der Tastatur geht es schneller. Hier sehen Sie die Tastenkombinationen."
+      }
+    },
     "map": {
       "welcome": {
         "title": "Lagebild",
