@@ -329,6 +329,24 @@
   "viewChangelog": "Mostra il log delle modifiche",
   "documentation": "Documentazione",
   "tour": {
+    "editor": {
+      "welcome": {
+        "title": "Editore",
+        "description": "Nell'editore registra i messaggi dell'incidente."
+      },
+      "medium": {
+        "title": "Comunicazione",
+        "description": "Scelga come è stato trasmesso il messaggio. Il modulo si adatta, ad esempio con il canale per la radio."
+      },
+      "form": {
+        "title": "Registrare un messaggio",
+        "description": "Inserisca mittente, destinatario, ora e contenuto, se necessario con allegati. L'ora resta su adesso finché non la modifica."
+      },
+      "messages": {
+        "title": "Messaggi registrati",
+        "description": "Qui trova i messaggi registrati, il più recente in alto. «Modificare» riprende nel modulo un messaggio non ancora triato."
+      }
+    },
     "journal": {
       "welcome": {
         "title": "Giornale d'intervento",
