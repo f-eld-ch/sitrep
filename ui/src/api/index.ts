@@ -100,6 +100,7 @@ export type {
 } from "./message";
 export {
   useCreateMessage,
+  useHasIncidentMessages,
   useIncidentMessages,
   useJournalMessages,
   useMessageForTriage,

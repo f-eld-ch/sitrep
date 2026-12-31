@@ -17,4 +17,9 @@ export {
   useUploadAttachment,
 } from "./commands";
 export type { IncidentMessagesData, JournalMessagesData, MessageForTriageData } from "./queries";
-export { useIncidentMessages, useJournalMessages, useMessageForTriage } from "./queries";
+export {
+  useHasIncidentMessages,
+  useIncidentMessages,
+  useJournalMessages,
+  useMessageForTriage,
+} from "./queries";

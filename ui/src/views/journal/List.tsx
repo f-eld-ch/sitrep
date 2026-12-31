@@ -74,7 +74,7 @@ function List(props: {
     <>
       <div className="print:hidden">
         <PageTitle className="mb-3">{t("journal")}</PageTitle>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2" data-tour="journal-filters">
           {/* Triage filter */}
           <div className="group relative">
             <span className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-center text-xs text-fg-muted/50 transition-colors group-focus-within:text-fg-muted group-hover:text-fg-muted">
@@ -207,15 +207,16 @@ function Messages(props: {
   return (
     <>
       {props.messages.map((message) => (
-        <JournalMessage
-          key={message.id}
-          id={message.id}
-          incidentId={props.incidentId}
-          message={message}
-          divisions={props.divisions}
-          showControls={props.showControls}
-          setEditorMessage={props.setEditorMessage}
-        />
+        <div key={message.id} data-tour="journal-message">
+          <JournalMessage
+            id={message.id}
+            incidentId={props.incidentId}
+            message={message}
+            divisions={props.divisions}
+            showControls={props.showControls}
+            setEditorMessage={props.setEditorMessage}
+          />
+        </div>
       ))}
     </>
   );
