@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { useIncidentMessages } from "api/message";
 import { FilterableMessageStack } from "views/journal/FilterableMessageStack";
 import { Map as IncidentMap } from "./index";
+import { MapTour } from "./tour";
 import { useFeatureMessageIds } from "./useFeatureMessageIds";
 
 /** How often the messages are refreshed while the side stack is open. */
@@ -29,6 +30,7 @@ export default function LagebildView() {
   const [selectedMessageId, setSelectedMessageId] = useState<string | undefined>();
   // The point in time the map's slider shows; undefined is live.
   const [asOf, setAsOf] = useState<Date | undefined>();
+  const [drawTools, setDrawTools] = useState(false);
   const messageIds = useFeatureMessageIds(featureId);
   const open = messageIds !== undefined;
   // The journal is only needed once there is a feature with messages to show.
@@ -55,6 +57,7 @@ export default function LagebildView() {
 
   return (
     <div className="relative flex grow">
+      {drawTools && <MapTour />}
       {open && (
         // Over the map, not beside it: the map keeps its size when the stack comes and goes, so it
         // does not resize and redraw. Just the messages, as cards, with no backdrop of their own.
@@ -82,6 +85,7 @@ export default function LagebildView() {
         onFeatureSelect={selectFeature}
         deselectToken={deselectToken}
         onTimeChange={setAsOf}
+        onDrawToolsChange={setDrawTools}
       />
     </div>
   );

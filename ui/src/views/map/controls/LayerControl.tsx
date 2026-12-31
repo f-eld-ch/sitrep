@@ -15,7 +15,7 @@ function LayerPanel({ activeLayer }: { activeLayer?: ReactNode }) {
 
   if (!active) {
     return (
-      <div className="flex items-center gap-1 self-end">
+      <div className="flex items-center gap-1 self-end" data-tour="map-layers">
         {activeLayer}
         <div className="maplibregl-ctrl maplibregl-ctrl-group mb-0! text-black">
           <button type="button" className="maplibregl-ctrl-icon" onClick={() => setActive(true)}>

@@ -361,6 +361,32 @@
         "description": "Each card shows a message's sender, receiver, time, priority, triage status and content. Below are the divisions it is assigned to."
       }
     },
+    "map": {
+      "welcome": {
+        "title": "Situation map",
+        "description": "On the situation map you draw the situation on the map. Choose an object to see the messages for this object."
+      },
+      "search": {
+        "title": "Search",
+        "description": "Search for a place or coordinates. The map jumps right there."
+      },
+      "draw": {
+        "title": "Draw",
+        "description": "Draw points, lines and areas on the active layer, then give the object a symbol."
+      },
+      "layers": {
+        "title": "Layers",
+        "description": "Here you choose the layer you draw on, show or hide layers and add WMS layers."
+      },
+      "style": {
+        "title": "Maps",
+        "description": "Here you switch the base map, for example to the satellite map."
+      },
+      "timeline": {
+        "title": "Point in the incident timeline",
+        "description": "Drag the slider to see the map at an earlier point in time. It is then read-only. \"Live\" returns to the present."
+      }
+    },
     "dashboard": {
       "welcome": {
         "title": "Dashboard",

@@ -285,6 +285,7 @@ function SearchControl() {
       )}
       <div
         className="relative"
+        data-tour="map-search"
         ref={wrapper}
         onBlur={(e) => {
           if (!wrapper.current?.contains(e.relatedTarget as Node | null)) setOpen(false);

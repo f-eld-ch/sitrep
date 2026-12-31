@@ -65,7 +65,17 @@ function DrawControl(props: DrawControlProps) {
    */
   // @ts-expect-error - Map$1 issue in definitivelyTyped: https://github.com/DefinitelyTyped/DefinitelyTyped/pull/70497
   const draw = useControl<MapboxDraw>(
-    () => new MapboxDraw(props),
+    () => {
+      const control = new MapboxDraw(props);
+      // Marks the buttons of the draw tools for the tours, as they are not rendered by React.
+      const onAdd = control.onAdd.bind(control);
+      control.onAdd = (map) => {
+        const container = onAdd(map);
+        container.dataset.tour = "map-draw";
+        return container;
+      };
+      return control;
+    },
     ({ map }) => bindDrawEvents(map, "on", listeners),
     ({ map }) => bindDrawEvents(map, "off", listeners),
     { position: props.position },
