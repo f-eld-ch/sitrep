@@ -3,10 +3,12 @@
 ### ⛰️  Features
 
 - *(server)* Send the CSP as an HTTP header and add opt-in HSTS ([#2336](https://github.com/f-eld-ch/sitrep/issues/2336)) - ([532526c](https://github.com/f-eld-ch/sitrep/commit/532526c1d92f4c42187a3736c605b0a5e2a674e7))
+- *(tour)* Add the tour of the journal ([#2342](https://github.com/f-eld-ch/sitrep/issues/2342)) - ([335e98a](https://github.com/f-eld-ch/sitrep/commit/335e98aeb1d17290e97c71c28b25c3ad992619aa))
 
 ### 🐛 Bug Fixes
 
 - *(cli)* Warn when cookie-key is not set, document rate limiting ([#2338](https://github.com/f-eld-ch/sitrep/issues/2338)) - ([c138373](https://github.com/f-eld-ch/sitrep/commit/c1383733bd1b3c8c8234793186667e46ff7e7f2c))
+- *(deps)* Update glob and minimatch to fix Dependabot alerts ([#2350](https://github.com/f-eld-ch/sitrep/issues/2350)) - ([f99d24a](https://github.com/f-eld-ch/sitrep/commit/f99d24a06500f582288d5206d8e08d3ff8afb816))
 - *(deps)* Update node-gyp to 13 to pull in tar 8 ([#2332](https://github.com/f-eld-ch/sitrep/issues/2332)) - ([9a696a8](https://github.com/f-eld-ch/sitrep/commit/9a696a8e7996924c178e9d49c338181f73e09f3e))
 - *(export)* Report a broken download as a network error ([#2337](https://github.com/f-eld-ch/sitrep/issues/2337)) - ([5de0b09](https://github.com/f-eld-ch/sitrep/commit/5de0b09c263b04aade28c6bc09deafe082ee0e88))
 - *(export)* Require the CSRF header on incident export ([#2334](https://github.com/f-eld-ch/sitrep/issues/2334)) - ([ce40f19](https://github.com/f-eld-ch/sitrep/commit/ce40f19dd0f46df89a376be534f0ecaff72591ad))
@@ -18,6 +20,9 @@
 
 ### ⚙️  Other
 
+- *(deps)* Bump the npm_and_yarn group across 1 directory with 2 updates ([#2349](https://github.com/f-eld-ch/sitrep/issues/2349)) - ([685ab9a](https://github.com/f-eld-ch/sitrep/commit/685ab9a7d9efc31d7647661457dd018a4fd40a90))
+- *(deps)* Bump proj4 ([#2344](https://github.com/f-eld-ch/sitrep/issues/2344)) - ([b8c0c41](https://github.com/f-eld-ch/sitrep/commit/b8c0c416718e78d0d4afce5ae2b15877a02580b6))
+- *(deps)* Bump github.com/jackc/pgx/v5 ([#2348](https://github.com/f-eld-ch/sitrep/issues/2348)) - ([10065ad](https://github.com/f-eld-ch/sitrep/commit/10065ad4177927dd81ddbf3d307d8dfe4f8a0db6))
 - *(deps)* Bump react-i18next from 18.0.4 to 18.0.5 in /ui ([#2324](https://github.com/f-eld-ch/sitrep/issues/2324)) - ([45d361f](https://github.com/f-eld-ch/sitrep/commit/45d361f96f97150230ea2f70bab6cc96f6f3f6ff))
 - *(deps)* Bump github.com/jackc/pgx/v5 ([#2327](https://github.com/f-eld-ch/sitrep/issues/2327)) - ([c2a0700](https://github.com/f-eld-ch/sitrep/commit/c2a0700f027e2375fab549fdfba3db608423976f))
 - *(deps)* Bump react-map-gl from 8.1.3 to 8.2.0 in /ui ([#2322](https://github.com/f-eld-ch/sitrep/issues/2322)) - ([f1d279e](https://github.com/f-eld-ch/sitrep/commit/f1d279ecb14cd591d6fe9b9234969e50bb489324))
